@@ -174,7 +174,8 @@
     },
     {
       "paths": [
-        "cb_file_manager/integration_test/media_kit_playback_e2e_test.dart"
+        "cb_file_manager/integration_test/media_kit_playback_e2e_test.dart",
+        "cb_file_manager/integration_test/media_kit_seek_observation.dart"
       ],
       "suites": ["media_kit_playback"]
     },

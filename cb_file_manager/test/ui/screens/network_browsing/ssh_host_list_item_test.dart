@@ -1,4 +1,5 @@
 import 'package:cb_file_manager/config/languages/english_localizations.dart';
+import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:cb_file_manager/services/ssh/ssh_profile_store.dart';
 import 'package:cb_file_manager/ui/screens/ssh/ssh_connection_status.dart';
 import 'package:cb_file_manager/ui/screens/ssh/ssh_host_list_item.dart';
@@ -218,15 +219,19 @@ void main() {
             ),
           ),
         );
-    String step(String key) => tester
-        .widget<Text>(
-          find.descendant(
-            of: find.byKey(ValueKey(key)),
-            matching: find.byType(Text),
-          ),
-        )
-        .textSpan!
-        .toPlainText();
+    String step(String key) {
+      // An active step also renders CbLoadingText in its icon slot. Read
+      // the rich status label, not the decorative loading glyph.
+      final label = find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Text && widget.textSpan != null,
+        ),
+      );
+      expect(label, findsOneWidget);
+      return tester.widget<Text>(label).textSpan!.toPlainText();
+    }
+
     String tooltip() => tester.widget<Tooltip>(find.byType(Tooltip)).message!;
 
     await pump(
@@ -262,7 +267,14 @@ void main() {
     );
     expect(find.byKey(const ValueKey('ssh-step-proxy')), findsNothing);
     expect(step('ssh-step-ssh'), 'SSH Authenticating…');
+    final loading = find.descendant(
+      of: find.byKey(const ValueKey('ssh-step-ssh')),
+      matching: find.byType(CbLoadingText),
+    );
+    expect(loading, findsOneWidget);
+    expect(tester.widget<CbLoadingText>(loading).compact, isTrue);
     expect(tooltip(), contains('Proxy: Direct connection'));
+    expect(tooltip(), contains('SSH: Authenticating…'));
     expect(tester.takeException(), isNull);
   });
 }

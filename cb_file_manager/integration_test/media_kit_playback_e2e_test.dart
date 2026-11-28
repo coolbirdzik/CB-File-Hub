@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cb_file_manager/services/media/media_kit_playback.dart';
+import 'package:cb_file_manager/helpers/core/user_preferences.dart';
 import 'package:cb_file_manager/ui/components/video/video_player/video_player.dart'
     as app;
 import 'package:cb_file_manager/ui/components/video/video_player/video_player_fast_seek.dart';
@@ -17,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mk;
 import 'e2e_helpers.dart';
+import 'media_kit_seek_observation.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -376,6 +378,16 @@ void main() {
     testWidgets('streamed video stays visible while seeking and controls auto-hide', (
       tester,
     ) async {
+      // Other suites share the sandbox, so make the held-key step deterministic.
+      final preferences = UserPreferences.instance;
+      final oldStep = await preferences.getVideoKeyboardSeekSeconds();
+      final oldAcceleration = await preferences.getVideoSeekAcceleration();
+      addTearDown(() async {
+        await preferences.setVideoKeyboardSeekSeconds(oldStep);
+        await preferences.setVideoSeekAcceleration(oldAcceleration);
+      });
+      expect(await preferences.setVideoKeyboardSeekSeconds(4), isTrue);
+      expect(await preferences.setVideoSeekAcceleration(false), isTrue);
       final surfaceKey = GlobalKey();
       final errors = <String>[];
       var stage = 'mount';
@@ -593,26 +605,30 @@ void main() {
         // Hold real keyboard events: previews must move before key-up, and
         // releasing must restore the state from before the hold.
         for (final scenario in [
-          // Three ticks preview +12 s from 10 s. More would park the preview at
-          // the end of the 30 s clip while playing; the EOF event can then land
-          // after the next scenario's reset and leave state.playing false while
-          // mpv is running.
-          (key: LogicalKeyboardKey.arrowRight, paused: false, ticks: 3),
-          (key: LogicalKeyboardKey.arrowLeft, paused: false, ticks: 20),
-          (key: LogicalKeyboardKey.arrowLeft, paused: true, ticks: 20),
+          (key: LogicalKeyboardKey.arrowRight, paused: false, origin: 9),
+          (key: LogicalKeyboardKey.arrowLeft, paused: false, origin: 20),
+          (key: LogicalKeyboardKey.arrowLeft, paused: true, origin: 20),
         ]) {
-          await controller.seek(const Duration(seconds: 10));
-          if (scenario.paused) {
-            await playback.pause();
-          } else {
-            await playback.play();
-          }
+          // Reset while paused, through the same playback wrapper as the UI.
+          // In particular, a rewind from 20 s leaves a broad observation
+          // window below 12 s rather than racing a brief <2 s window at zero.
+          final origin = Duration(seconds: scenario.origin);
+          await playback.pause();
+          await playback.seek(origin);
           await waitForPlayback(
-            'keyboard seek reset to 10 seconds (${scenario.key.keyLabel}, paused=${scenario.paused})',
+            'keyboard seek reset to ${scenario.origin} seconds (${scenario.key.keyLabel})',
             () =>
                 !controller.state.completed &&
-                controller.state.playing == !scenario.paused &&
-                (controller.state.position.inSeconds - 10).abs() <= 1,
+                !controller.state.playing &&
+                (controller.state.position - origin).abs() <=
+                    const Duration(milliseconds: 500),
+          );
+          if (!scenario.paused) await playback.play();
+          await waitForPlayback(
+            'keyboard seek playback state (${scenario.key.keyLabel}, paused=${scenario.paused})',
+            () =>
+                !controller.state.completed &&
+                controller.state.playing == !scenario.paused,
           );
           final playerFocus = Focus.of(tester.element(find.byType(mk.Video)))
               .ancestors
@@ -622,16 +638,23 @@ void main() {
           playerFocus.requestFocus();
           await tester.pump();
           expect(playerFocus.hasPrimaryFocus, isTrue);
-          final before = controller.state.position;
-          bool hasKeyboardSeekPreview() =>
-              controller.state.playing == !scenario.paused &&
-              (scenario.key == LogicalKeyboardKey.arrowRight
-                  ? controller.state.position >
-                        before + const Duration(seconds: 8)
-                  : controller.state.position <
-                        before - const Duration(seconds: 8));
-          await tester.sendKeyDownEvent(scenario.key);
+          final observation = HeldSeekObservation(
+            origin: controller.state.position,
+            forward: scenario.key == LogicalKeyboardKey.arrowRight,
+            paused: scenario.paused,
+          );
+          final holdClock = Stopwatch()..start();
+          void observe(Duration position) => observation.observe(
+            position,
+            playing: controller.state.playing,
+            completed: controller.state.completed,
+            elapsed: holdClock.elapsed,
+          );
+          final positions = controller.stream.position.listen(observe);
+          stage =
+              'keyboard seek preview (${scenario.key.keyLabel}, paused=${scenario.paused})';
           try {
+            await tester.sendKeyDownEvent(scenario.key);
             await tester.pump();
             expect(
               tester
@@ -639,36 +662,60 @@ void main() {
                   .isFastSeeking,
               isTrue,
             );
-            // Observe the preview while repeating, rather than only after a
-            // fixed hold. Rewind reaches zero quickly, then live playback moves
-            // forward again. On a slow runner a two-second hold can miss the
-            // entire <2s observation window and wait until EOF for it to return.
-            for (
-              var tick = 0;
-              tick < scenario.ticks && !hasKeyboardSeekPreview();
-              tick++
-            ) {
+            // Stop repeating as soon as a real position event proves a seek.
+            // The timer owns the repeats; platform key-repeat events are consumed.
+            for (var tick = 0; tick < 30 && !observation.observed; tick++) {
               await tester.sendKeyRepeatEvent(scenario.key);
               await tester.pump(const Duration(milliseconds: 100));
+              observe(controller.state.position);
             }
             await waitForPlayback(
               'keyboard seek preview (${scenario.key.keyLabel}, paused=${scenario.paused})',
-              hasKeyboardSeekPreview,
+              () {
+                observe(controller.state.position);
+                return observation.observed;
+              },
             );
+            expect(controller.state.completed, isFalse);
+            expect(controller.state.playing, !scenario.paused);
             await checkVisibleFrame('held-arrow-${scenario.key.keyLabel}');
           } finally {
-            await tester.sendKeyUpEvent(scenario.key);
+            try {
+              await tester.sendKeyUpEvent(scenario.key);
+            } finally {
+              await positions.cancel();
+            }
           }
           await waitForPlayback(
             'keyboard seek released playback (paused=${scenario.paused})',
-            () => controller.state.playing == !scenario.paused,
+            () =>
+                !controller.state.completed &&
+                controller.state.playing == !scenario.paused,
           );
           if (!scenario.paused) {
-            final releasedAt = controller.state.position;
+            bool sliderFollowsPlayback() {
+              final sliders = sliderFinder.evaluate();
+              if (sliders.length != 1) return false;
+              final slider = sliders.single.widget as Slider;
+              return (slider.value - controller.state.position.inMilliseconds)
+                      .abs() <=
+                  250;
+            }
+
             await waitForPlayback(
-              'keyboard seek resumed position',
-              () => controller.state.position > releasedAt,
+              'keyboard seek release position acknowledged',
+              sliderFollowsPlayback,
             );
+            final releasedAt = controller.state.position;
+            await waitForPlayback('keyboard seek resumed position', () {
+              final position = controller.state.position;
+              // The release must be acknowledged: the thumb has stopped
+              // holding its requested preview and follows decoded playback.
+              return !controller.state.completed &&
+                  controller.state.playing &&
+                  position > releasedAt + const Duration(milliseconds: 300) &&
+                  sliderFollowsPlayback();
+            });
           }
         }
         expect(errors, isEmpty);
