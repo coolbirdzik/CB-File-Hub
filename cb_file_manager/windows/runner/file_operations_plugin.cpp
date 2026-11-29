@@ -1,10 +1,12 @@
 #include "file_operations_plugin.h"
+#include "elevated_delete_request.h"
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/standard_method_codec.h>
 
 #include <shlobj.h>
+#include <shellapi.h>
 #include <shobjidl.h>
 #include <shldisp.h>
 #include <sherrors.h>
@@ -26,6 +28,7 @@
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "advapi32.lib")
 
 namespace file_operations_plugin
 {
@@ -224,7 +227,6 @@ namespace file_operations_plugin
             const std::vector<std::wstring> &source_paths,
             bool permanent,
             bool silent,
-            bool require_elevation,
             flutter::EncodableList *errors = nullptr)
         {
             if (source_paths.empty())
@@ -237,8 +239,6 @@ namespace file_operations_plugin
                 std::to_wstring(source_paths.size()) +
                 L" | permanent=" + std::to_wstring(permanent ? 1 : 0) +
                 L" | silent=" + std::to_wstring(silent ? 1 : 0) +
-                L" | requireElevation=" +
-                    std::to_wstring(require_elevation ? 1 : 0) +
                 L" | first=" + source_paths.front());
 
             // IFileOperation requires COM. The Flutter Windows engine
@@ -284,11 +284,6 @@ namespace file_operations_plugin
                     flags |= FOF_NO_UI | FOF_NOCONFIRMATION |
                              FOF_NOERRORUI | FOF_SILENT |
                              FOFX_EARLYFAILURE;
-                }
-                if (require_elevation)
-                {
-                    flags |= FOFX_SHOWELEVATIONPROMPT |
-                             FOFX_REQUIREELEVATION;
                 }
                 hr = pfo->SetOperationFlags(flags);
                 if (FAILED(hr))
@@ -379,6 +374,125 @@ namespace file_operations_plugin
                 L"PerformDeleteOperation end | ok=" +
                 std::to_wstring(result_ok ? 1 : 0));
             return result_ok;
+        }
+
+        bool HasElevatedToken()
+        {
+            HANDLE token = nullptr;
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+                return false;
+            TOKEN_ELEVATION elevation{};
+            DWORD size = 0;
+            const BOOL ok = GetTokenInformation(token, TokenElevation,
+                &elevation, sizeof(elevation), &size);
+            CloseHandle(token);
+            return ok && elevation.TokenIsElevated != 0;
+        }
+
+        bool IsDeleteTargetGone(const std::wstring& path)
+        {
+            if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+                return false;
+            const DWORD error = GetLastError();
+            return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+        }
+
+        void RecordFailedElevatedTargets(
+            const std::vector<std::wstring>& paths, DWORD code,
+            flutter::EncodableList* errors)
+        {
+            const HRESULT hr = (code & 0x80000000u) != 0
+                ? static_cast<HRESULT>(code) : HRESULT_FROM_WIN32(code);
+            for (const auto& path : paths)
+                if (!IsDeleteTargetGone(path)) RecordDeleteFailure(path, hr, errors);
+        }
+
+        // IFileOperation's elevation flags only request shell-mediated UI;
+        // they do not reliably give the caller an elevated token, particularly
+        // for ACLs from a previous Windows installation. Run the same native
+        // operation in a short-lived UAC-approved instance of this executable.
+        // No command interpreter, ownership changes or persistent elevation.
+        bool PerformElevatedDeleteOperation(
+            const std::vector<std::wstring>& source_paths, bool permanent,
+            bool silent, flutter::EncodableList* errors)
+        {
+            const auto plan = elevated_delete::BuildPlan(source_paths, permanent);
+            bool ok = plan.rejected.empty() && !plan.batches.empty();
+            RecordFailedElevatedTargets(plan.rejected, ERROR_INVALID_PARAMETER, errors);
+            if (HasElevatedToken())
+            {
+                for (const auto& batch : plan.batches)
+                {
+                    flutter::EncodableList details;
+                    if (!PerformDeleteOperation(nullptr, batch.paths, permanent,
+                                                silent, errors ? errors : &details))
+                        ok = false;
+                }
+                return ok;
+            }
+
+            wchar_t executable[32768]{};
+            const DWORD length = GetModuleFileNameW(nullptr, executable, ARRAYSIZE(executable));
+            if (length == 0 || length >= ARRAYSIZE(executable))
+            {
+                RecordFailedElevatedTargets(source_paths, ERROR_GEN_FAILURE, errors);
+                return false;
+            }
+            const std::wstring exe(executable, length);
+            const std::wstring directory = exe.substr(0, exe.find_last_of(L"\\/"));
+            ScopedComApartment apartment(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            if (FAILED(apartment.result()))
+            {
+                RecordFailedElevatedTargets(source_paths, static_cast<DWORD>(apartment.result()), errors);
+                return false;
+            }
+            bool cancelled = false;
+            for (const auto& batch : plan.batches)
+            {
+                DWORD code = ERROR_CANCELLED;
+                if (!cancelled)
+                {
+                    SHELLEXECUTEINFOW execute{};
+                    execute.cbSize = sizeof(execute);
+                    execute.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+                    execute.lpVerb = L"runas";
+                    execute.lpFile = exe.c_str();
+                    execute.lpParameters = batch.parameters.c_str();
+                    execute.lpDirectory = directory.c_str();
+                    execute.nShow = SW_HIDE;
+                    LogOperationMessage(L"Requesting UAC elevated delete | count=" +
+                        std::to_wstring(batch.paths.size()) + L" | first=" + batch.paths.front());
+                    if (!ShellExecuteExW(&execute))
+                    {
+                        code = GetLastError();
+                        if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+                    }
+                    else if (execute.hProcess)
+                    {
+                        // The UI stays responsive on the native worker. Do not
+                        // report a timeout while an approved delete may still run.
+                        code = ERROR_GEN_FAILURE;
+                        if (WaitForSingleObject(execute.hProcess, INFINITE) == WAIT_OBJECT_0)
+                        {
+                            DWORD exit_code = ERROR_GEN_FAILURE;
+                            if (GetExitCodeProcess(execute.hProcess, &exit_code)) code = exit_code;
+                        }
+                        CloseHandle(execute.hProcess);
+                    }
+                    else
+                    {
+                        code = ERROR_INVALID_HANDLE;
+                    }
+                    LogOperationMessage(L"Elevated delete finished | exitCode=" + std::to_wstring(code));
+                    cancelled = code == ERROR_CANCELLED;
+                }
+                if (code != ERROR_SUCCESS)
+                {
+                    ok = false;
+                    RecordFailedElevatedTargets(batch.paths, code, errors);
+                }
+            }
+            return ok;
         }
 
         // Advise once for the entire operation, including children of folders.
@@ -742,7 +856,7 @@ namespace file_operations_plugin
                 }
 
                 HWND completion_window = top_level_window_;
-                if (timeout_ms > 0)
+                if (timeout_ms > 0 && !require_elevation)
                 {
                     std::thread(
                         [pending_delete_manager, request_id, completion_window, timeout_ms]()
@@ -795,13 +909,11 @@ namespace file_operations_plugin
                         flutter::EncodableList errors;
                         try
                         {
-                            ok = PerformDeleteOperation(
-                                hwnd,
-                                source_paths,
-                                permanent,
-                                silent,
-                                require_elevation,
-                                return_results ? &errors : nullptr);
+                            ok = require_elevation
+                                ? PerformElevatedDeleteOperation(source_paths, permanent, silent,
+                                    return_results ? &errors : nullptr)
+                                : PerformDeleteOperation(hwnd, source_paths, permanent, silent,
+                                    return_results ? &errors : nullptr);
                         }
                         catch (...)
                         {
@@ -1221,6 +1333,32 @@ namespace file_operations_plugin
         }
 
     } // namespace
+
+    std::optional<int> TryRunElevatedDelete(const std::vector<std::string>& args)
+    {
+        if (args.empty() || args.front() != "--delete-items-elevated")
+            return std::nullopt;
+        // Never perform a delete in helper mode without the actual elevated token.
+        if (!HasElevatedToken()) return ERROR_ELEVATION_REQUIRED;
+        std::vector<std::wstring> wide_args;
+        for (const auto& arg : args) wide_args.push_back(Utf8ToWide(arg));
+        const auto request = elevated_delete::ParseRequest(wide_args);
+        if (!request) return ERROR_INVALID_PARAMETER;
+        flutter::EncodableList errors;
+        if (PerformDeleteOperation(nullptr, request->paths, request->permanent, true, &errors))
+            return ERROR_SUCCESS;
+        if (!errors.empty())
+        {
+            const auto* detail = std::get_if<flutter::EncodableMap>(&errors.front());
+            if (detail)
+            {
+                const auto it = detail->find(flutter::EncodableValue("errorCode"));
+                if (it != detail->end())
+                    if (const auto* code = std::get_if<int32_t>(&it->second)) return *code;
+            }
+        }
+        return ERROR_GEN_FAILURE;
+    }
 
     void RegisterWithRegistrar(flutter::PluginRegistrarWindows *registrar)
     {

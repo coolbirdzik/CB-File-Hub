@@ -936,8 +936,8 @@ class TrashManager {
     return succeeded;
   }
 
-  /// Retries an already-approved permanent deletion through Windows Shell
-  /// with an explicit elevation request. No ownership or ACL changes are made.
+  /// Retries an already-approved permanent deletion in a UAC-elevated native
+  /// helper. No ownership or ACL changes are made.
   Future<Set<String>> retryPermanentDeleteAsAdministrator(
     List<String> failedPaths,
   ) => retryDeleteAsAdministrator(failedPaths, permanent: true);
@@ -961,7 +961,10 @@ class TrashManager {
       permanent: permanent,
       silent: true,
       requireElevation: true,
-      timeout: const Duration(minutes: 2),
+      onError: (path, error) => AppLogger.warning(
+        '[TrashManager] Administrator delete failed: $path',
+        error: error,
+      ),
     );
 
     final succeeded = <String>{};

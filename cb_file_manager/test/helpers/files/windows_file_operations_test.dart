@@ -29,6 +29,7 @@ void main() {
         permanent: true,
         silent: true,
         requireElevation: true,
+        timeout: const Duration(milliseconds: 1),
       );
 
       expect(result, isTrue);

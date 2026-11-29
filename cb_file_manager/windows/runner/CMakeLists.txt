@@ -42,6 +42,7 @@ add_executable(${BINARY_NAME} WIN32
   "shell_context_menu_plugin.h"
   "file_operations_plugin.cpp"
   "file_operations_plugin.h"
+  "elevated_delete_request.h"
   "window_utils_plugin.cpp"
   "window_utils_plugin.h"
   "window_backdrop.h"

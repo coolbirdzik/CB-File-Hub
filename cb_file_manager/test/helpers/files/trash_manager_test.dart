@@ -30,6 +30,8 @@ void main() {
               expect(args['sources'], [file.path]);
               expect(args['permanent'], permanent);
               expect(args['requireElevation'], isTrue);
+              expect(args['returnResults'], isTrue);
+              expect(args.containsKey('timeoutMs'), isFalse);
               if (removeTarget) await file.delete();
               return true;
             });

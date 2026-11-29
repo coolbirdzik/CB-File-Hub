@@ -11,6 +11,7 @@
 #include "folder_defaults.h"
 #include "fc_native_video_thumbnail_plugin.h"
 #include "media_kit_reference_cleanup.h"
+#include "file_operations_plugin.h"
 
 // Function to get the primary monitor work area dimensions
 // This ensures we respect the taskbar and title bar areas
@@ -149,6 +150,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   ::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
 
   auto command_line_arguments = GetCommandLineArguments();
+  if (auto result = file_operations_plugin::TryRunElevatedDelete(command_line_arguments)) {
+    return *result;
+  }
   if (command_line_arguments.size() == 1 &&
       command_line_arguments[0] == "--restore-folder-default") {
     try {

@@ -80,7 +80,8 @@ class WindowsFileOperations {
   /// Delete files/folders using Windows native IFileOperation in a single
   /// batched call. When [permanent] is false the items are sent to the
   /// Recycle Bin (FOF_ALLOWUNDO). [silent] hides progress/error UI;
-  /// [requireElevation] still allows the Windows UAC prompt.
+  /// [requireElevation] runs the operation in a UAC-approved native helper
+  /// unless the current process already has an elevated token.
   ///
   /// This is dramatically faster than spawning powershell.exe per file.
   static Future<bool> deleteItems({
@@ -97,9 +98,12 @@ class WindowsFileOperations {
 
     try {
       final action = permanent ? 'permanent delete' : 'move to Recycle Bin';
+      // UAC may wait for the user, and the helper can still delete after a
+      // client-side timeout. Wait for its actual result instead.
+      final effectiveTimeout = requireElevation ? null : timeout;
       final stopwatch = Stopwatch()..start();
       AppLogger.info(
-        '[WindowsFileOperations] Starting $action | count=${sources.length} | silent=$silent | first=${sources.first}'
+        '[WindowsFileOperations] Starting $action | count=${sources.length} | silent=$silent | requireElevation=$requireElevation | first=${sources.first}'
         '${sources.length > 1 ? ' | last=${sources.last}' : ''}',
       );
       final nativeCall = _channel.invokeMethod<dynamic>('deleteItems', {
@@ -108,18 +112,19 @@ class WindowsFileOperations {
         'silent': silent,
         'requireElevation': requireElevation,
         if (onError != null) 'returnResults': true,
-        if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+        if (effectiveTimeout != null)
+          'timeoutMs': effectiveTimeout.inMilliseconds,
       });
       // Dart-side guard: if the native side hangs (COM deadlock, OneDrive
       // log file blocked indefinitely, etc.), fail fast instead of
       // freezing the UI on the await.
-      final result = await (timeout == null
+      final result = await (effectiveTimeout == null
           ? nativeCall
           : nativeCall.timeout(
-              timeout + const Duration(milliseconds: 750),
+              effectiveTimeout + const Duration(milliseconds: 750),
               onTimeout: () {
                 AppLogger.warning(
-                  '[WindowsFileOperations] Timed out waiting for native deleteItems response | count=${sources.length} | permanent=$permanent | timeoutMs=${timeout.inMilliseconds} | first=${sources.first}',
+                  '[WindowsFileOperations] Timed out waiting for native deleteItems response | count=${sources.length} | permanent=$permanent | timeoutMs=${effectiveTimeout.inMilliseconds} | first=${sources.first}',
                 );
                 return false;
               },
@@ -141,7 +146,7 @@ class WindowsFileOperations {
         }
       }
       AppLogger.info(
-        '[WindowsFileOperations] Finished $action | count=${sources.length} | ok=$ok | elapsedMs=${stopwatch.elapsedMilliseconds} | first=${sources.first}',
+        '[WindowsFileOperations] Finished $action | count=${sources.length} | requireElevation=$requireElevation | ok=$ok | elapsedMs=${stopwatch.elapsedMilliseconds} | first=${sources.first}',
       );
       return ok;
     } catch (e, st) {
