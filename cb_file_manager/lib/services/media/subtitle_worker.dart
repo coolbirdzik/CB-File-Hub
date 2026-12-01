@@ -35,6 +35,27 @@ class SubtitleWorker {
     return '$root/subtitles/cb-subtitle-worker${Platform.isWindows ? '.exe' : ''}';
   }
 
+  static const vadModelFileName = 'ggml-silero-v6.2.0.bin';
+
+  /// Silero VAD weights installed beside the helper (macOS keeps data in
+  /// Resources). Whisper then skips chunks without speech.
+  static String get vadModelPath {
+    final exe = File(Platform.resolvedExecutable).parent;
+    final root = Platform.isMacOS
+        ? '${exe.parent.path}/Resources/subtitles'
+        : '${exe.path}/subtitles';
+    return '$root/$vadModelFileName';
+  }
+
+  /// Media requests wait behind the prefetched one; long chunks on a slow
+  /// CPU legitimately take minutes. Other commands keep a fixed bound.
+  static Duration timeoutFor(Map<String, Object?> command) {
+    const base = Duration(minutes: 3);
+    final media = command['duration_ms'];
+    if (command['command'] != 'transcribe' || media is! int) return base;
+    return base + Duration(milliseconds: media * 10);
+  }
+
   static String runtimeForModel(String model) {
     if (model.toLowerCase().endsWith(SubtitleModelCatalog.nemotronArtifact)) {
       return '${File(Platform.resolvedExecutable).parent.path}/subtitles/nemo/cb-subtitle-nemo-worker.exe';
@@ -72,10 +93,17 @@ class SubtitleWorker {
   }
 
   Future<void> _initialize(String model, bool gpu) async {
+    final vad =
+        executableOverride == null &&
+            !model.toLowerCase().endsWith(SubtitleModelCatalog.nemotronArtifact)
+        ? vadModelPath
+        : null;
     final response = await request({
       'command': 'init',
       'model': model,
       'gpu': gpu,
+      // The helper validates the file and recognizes without VAD otherwise.
+      if (vad != null && await File(vad).exists()) 'vad_model': vad,
     });
     if (response['protocol'] != 1 || response['ready'] != true) {
       throw StateError('Incompatible subtitle runtime');
@@ -205,7 +233,7 @@ class SubtitleWorker {
         _pending.remove(id);
         throw StateError('Subtitle runtime exited or closed its input: $error');
       }
-      return await completer.future.timeout(const Duration(minutes: 3));
+      return await completer.future.timeout(timeoutFor(command));
     } on TimeoutException {
       // A timed-out GPU init/request must permit a fresh CPU fallback, unless
       // the user explicitly cancelled the worker.
@@ -277,6 +305,15 @@ class SubtitleWorker {
     }
   }
 
+  /// Closes the helper's media input so the video can be moved or deleted
+  /// while the loaded model waits for the next one.
+  Future<void> releaseInput() async {
+    final response = await request({'command': 'release'});
+    if (response['released'] != true) {
+      throw StateError('Subtitle runtime did not release its input');
+    }
+  }
+
   Future<void> _closeProcess() =>
       _closing ??= _terminateProcess().whenComplete(() => _closing = null);
 
@@ -292,5 +329,177 @@ class SubtitleWorker {
       process.kill(ProcessSignal.sigkill);
       await process.exitCode.timeout(const Duration(seconds: 5));
     }
+  }
+}
+
+/// Keeps a loaded speech worker between batch videos, so a queue of short
+/// clips does not reload (and re-warm) the model for every file.
+///
+/// A lease returns its worker only when it is healthy and idle; anything
+/// else (a failure, a request still running, a GPU→CPU fallback) stops it
+/// as before. [drain] stops idle workers, e.g. when the queue pauses or
+/// yields to playback, and refuses workers leased before the drain.
+class SubtitleWorkerPool {
+  final SubtitleWorker Function() create;
+  final Duration idleTimeout;
+  final _idle = <_IdleSubtitleWorker>[];
+  final _returning = <Future<void>>{};
+  int _epoch = 0;
+
+  SubtitleWorkerPool({
+    required this.create,
+    this.idleTimeout = const Duration(seconds: 30),
+  });
+
+  /// Idle workers, for tests and diagnostics.
+  int get idleCount => _idle.length;
+
+  SubtitleWorker lease() => PooledSubtitleWorker._(this, _epoch);
+
+  /// The next job usually starts while the previous lease is still handing
+  /// its worker back; wait for that (bounded by the release timeout).
+  Future<SubtitleWorker?> _take(String model) async {
+    if (_returning.isNotEmpty) await Future.wait([..._returning]);
+    for (final idle in _idle) {
+      if (idle.model == model && idle.worker.processId != null) {
+        _idle.remove(idle);
+        idle.timer.cancel();
+        return idle.worker;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _giveBack(String model, SubtitleWorker worker, int epoch) {
+    final returning = _return(model, worker, epoch);
+    _returning.add(returning);
+    return returning.whenComplete(() => _returning.remove(returning));
+  }
+
+  Future<void> _return(String model, SubtitleWorker worker, int epoch) async {
+    try {
+      if (epoch != _epoch) throw StateError('Subtitle worker pool drained');
+      await worker.releaseInput().timeout(const Duration(seconds: 5));
+      if (epoch != _epoch || worker.processId == null) {
+        throw StateError('Subtitle worker pool drained');
+      }
+    } catch (_) {
+      await worker.stop();
+      return;
+    }
+    // One idle worker per model is enough to bridge consecutive jobs.
+    for (final old in _idle.where((idle) => idle.model == model).toList()) {
+      _idle.remove(old);
+      old.timer.cancel();
+      unawaited(old.worker.stop());
+    }
+    late final _IdleSubtitleWorker idle;
+    idle = _IdleSubtitleWorker(
+      model,
+      worker,
+      Timer(idleTimeout, () {
+        if (_idle.remove(idle)) unawaited(worker.stop());
+      }),
+    );
+    _idle.add(idle);
+  }
+
+  Future<void> drain() async {
+    _epoch++;
+    final idle = [..._idle];
+    _idle.clear();
+    await Future.wait([
+      for (final entry in idle) ...[
+        Future<void>.sync(entry.timer.cancel),
+        entry.worker.stop(),
+      ],
+    ]);
+  }
+}
+
+class _IdleSubtitleWorker {
+  final String model;
+  final SubtitleWorker worker;
+  final Timer timer;
+  _IdleSubtitleWorker(this.model, this.worker, this.timer);
+}
+
+/// A session's handle to a pooled worker. The session uses it exactly like
+/// a dedicated [SubtitleWorker]; only [stop] differs.
+class PooledSubtitleWorker extends SubtitleWorker {
+  final SubtitleWorkerPool _pool;
+  final int _epoch;
+  SubtitleWorker? _inner;
+  String? _model;
+  bool _started = false, _healthy = true, _ended = false, _gpuAtStart = false;
+  int _inFlight = 0;
+
+  PooledSubtitleWorker._(this._pool, this._epoch);
+
+  @override
+  int? get processId => _inner?.processId;
+
+  @override
+  bool get gpuRequested => _inner?.gpuRequested ?? false;
+
+  @override
+  Future<void> start(String model) async {
+    if (_ended) throw StateError('Subtitle processing cancelled');
+    _model = model;
+    final reused = await _pool._take(model);
+    final worker = _inner = reused ?? _pool.create();
+    if (reused == null) {
+      try {
+        await worker.start(model);
+      } catch (_) {
+        _healthy = false;
+        rethrow;
+      }
+    }
+    if (_ended) {
+      await worker.stop();
+      throw StateError('Subtitle processing cancelled');
+    }
+    _gpuAtStart = worker.gpuRequested;
+    _started = true;
+  }
+
+  @override
+  Future<Map<String, dynamic>> request(Map<String, Object?> command) async {
+    final worker = _inner;
+    if (_ended || worker == null) {
+      throw StateError('Subtitle runtime is unavailable');
+    }
+    _inFlight++;
+    try {
+      return await worker.request(command);
+    } catch (_) {
+      _healthy = false;
+      rethrow;
+    } finally {
+      _inFlight--;
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    if (_ended) return;
+    _ended = true;
+    final worker = _inner;
+    _inner = null;
+    if (worker == null) return;
+    final model = _model;
+    // Stopping also interrupts native work, which a seek or a failure relies
+    // on. Only a clean, idle worker in its original mode goes back.
+    if (model == null ||
+        !_started ||
+        !_healthy ||
+        _inFlight > 0 ||
+        worker.processId == null ||
+        worker.gpuRequested != _gpuAtStart) {
+      await worker.stop();
+      return;
+    }
+    await _pool._giveBack(model, worker, _epoch);
   }
 }

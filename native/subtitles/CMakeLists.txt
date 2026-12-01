@@ -1,6 +1,21 @@
 cmake_minimum_required(VERSION 3.16)
 project(cb_subtitles LANGUAGES C CXX)
 include(FetchContent)
+
+# This executable is a separate inference process, not a Flutter plugin.
+# Keep native inference optimized even during a Flutter Debug build, while
+# retaining symbols for diagnosing worker crashes. Set directory-local flags
+# before adding whisper/GGML so the worker and every linked static library use
+# the same runtime and optimization level. The Flutter runner is unaffected.
+if(MSVC)
+  set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_RELEASE} /Zi")
+  set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_RELEASE} /Zi")
+  set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+else()
+  set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_RELEASE} -g")
+  set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_RELEASE} -g")
+endif()
+
 set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 if(POLICY CMP0169)
   cmake_policy(SET CMP0169 OLD)
@@ -66,6 +81,11 @@ add_subdirectory("${whisper_SOURCE_DIR}" "${whisper_BINARY_DIR}" EXCLUDE_FROM_AL
 set(CB_JSON_HEADER "${CMAKE_CURRENT_BINARY_DIR}/json.hpp")
 file(DOWNLOAD https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp
   "${CB_JSON_HEADER}" EXPECTED_HASH SHA256=aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63 TLS_VERIFY ON TIMEOUT 120)
+# Silero VAD weights (MIT) for whisper.cpp: chunks without speech skip the
+# encoder. Pinned to an ggml-org/whisper-vad revision and its LFS SHA-256.
+set(CB_SUBTITLE_VAD_MODEL "${CMAKE_CURRENT_BINARY_DIR}/ggml-silero-v6.2.0.bin")
+file(DOWNLOAD https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin
+  "${CB_SUBTITLE_VAD_MODEL}" EXPECTED_HASH SHA256=2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987 TLS_VERIFY ON TIMEOUT 120)
 add_executable(cb-subtitle-worker worker.cpp)
 option(CB_SUBTITLE_TEST_HOOKS "Enable deterministic native component-test hooks" OFF)
 if(CB_SUBTITLE_TEST_HOOKS)
@@ -103,6 +123,7 @@ endif()
 install(TARGETS cb-subtitle-worker RUNTIME DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)
 install(FILES "${whisper_SOURCE_DIR}/LICENSE" DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" RENAME LICENSE-whisper COMPONENT Runtime)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)
+install(FILES "${CB_SUBTITLE_VAD_MODEL}" DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)
 if(WIN32)
   # Keep each SDK's GGML and Vulkan loader in its own process directory.
   set(CB_NEMO_SPEECH_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../cb_file_manager/windows/nemo-speech"

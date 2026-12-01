@@ -7798,6 +7798,12 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String subtitleQueueAutoLimit(int count) => 'Auto: $count at once';
   @override
+  String get subtitleQueueSpeed => 'Speed';
+  @override
+  String get subtitleQueueSpeedTooltip =>
+      'Video time processed per second of real time, over the last minute. '
+      '10× finishes a 10-minute video in about a minute.';
+  @override
   String subtitleQueueRetrying(int attempt, int max) =>
       'Retrying ($attempt/$max)';
   @override

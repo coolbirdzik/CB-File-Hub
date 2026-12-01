@@ -12,6 +12,8 @@ import 'package:cb_file_manager/services/media/subtitle_preferences.dart';
 import 'package:cb_file_manager/services/media/subtitle_worker.dart';
 import 'package:cb_file_manager/services/media/subtitle_cache.dart';
 import 'package:cb_file_manager/services/media/subtitle_srt.dart';
+import 'package:cb_file_manager/services/media/subtitle_translation_pool.dart';
+import 'package:cb_file_manager/services/local_ai/subtitle_model_catalog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart' as mk;
@@ -44,6 +46,13 @@ class _Worker extends SubtitleWorker {
   bool stopped = false;
   final requests = <Map<String, Object?>>[];
   Completer<Map<String, dynamic>>? gate;
+
+  /// Requests matching this wait in [held] until a test completes them.
+  bool Function(Map<String, Object?> command)? holdWhen;
+  final held = <Completer<Map<String, dynamic>>>[];
+
+  /// Simulated recognition time per request.
+  Duration? delay;
   Completer<void>? startGate;
   Completer<void>? stopGate;
   @override
@@ -54,7 +63,13 @@ class _Worker extends SubtitleWorker {
   @override
   Future<Map<String, dynamic>> request(Map<String, Object?> command) async {
     requests.add(command);
+    if (delay != null) await Future<void>.delayed(delay!);
     if (gate != null) return gate!.future;
+    if (holdWhen?.call(command) ?? false) {
+      final completer = Completer<Map<String, dynamic>>();
+      held.add(completer);
+      return completer.future;
+    }
     final start = command['start_ms']! as int;
     return {
       'language': language,
@@ -212,8 +227,14 @@ void main() {
     expect(condition(), isTrue);
   }
 
-  Future<void> installAlternative(String id, LocalModelPurpose purpose) async {
-    final file = File('${sandbox.path}/alternative-${purpose.name}.gguf');
+  Future<void> installAlternative(
+    String id,
+    LocalModelPurpose purpose, {
+    String? fileName,
+  }) async {
+    final file = File(
+      '${sandbox.path}/${fileName ?? 'alternative-${purpose.name}.gguf'}',
+    );
     await file.writeAsBytes([2]);
     final registry =
         jsonDecode(prefs.getString('local_ai_installed_models')!) as List;
@@ -238,6 +259,9 @@ void main() {
     Future<String?> Function()? fingerprint,
     GgufLlamaCppLocalAiChatRuntime Function()? runtime,
     bool continuous = true,
+    bool interactive = true,
+    bool wholeMedia = false,
+    SubtitleTranslationPool? translationPool,
     SubtitleSrtWriter? writer,
   }) {
     final s = LocalSubtitleSession(
@@ -251,6 +275,9 @@ void main() {
       // Auto mode prewarms the translator; never start a real llama-server.
       createTranslator: runtime ?? _Translator.new,
       continuous: continuous,
+      interactive: interactive,
+      wholeMedia: wholeMedia,
+      translationPool: translationPool,
       srtWriter: writer,
     );
     sessions.add(s);
@@ -737,7 +764,7 @@ void main() {
       native.state = native.state.copyWith(
         duration: const Duration(seconds: 66),
       );
-      final worker = _Worker();
+      final worker = _Worker()..uniqueText = true;
       var started = 0;
       final s = session(() {
         started++;
@@ -750,7 +777,8 @@ void main() {
       native.state = native.state.copyWith(
         position: const Duration(seconds: 50),
       );
-      await until(() => s.text == 'world again'); // The 48–56 s cue.
+      // The long 24–53.2 s chunk (requested from 23.2 s with its overlap).
+      await until(() => s.text == 'line 23200');
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(worker.requests.length, requests); // Nothing is recognized twice.
       expect(s.progress.reachedEnd, isTrue);
@@ -770,7 +798,8 @@ void main() {
       final speechReady = Completer<void>();
       final worker = _Worker()
         ..startGate = speechReady
-        ..language = 'ja';
+        ..language = 'ja'
+        ..uniqueText = true;
       final runtime = _Translator()..gate = Completer<void>();
       var created = 0;
       final s = session(
@@ -898,7 +927,15 @@ void main() {
       await until(() => s.progress.reachedEnd);
       expect(player.state.position, Duration.zero);
       expect(s.progress.processedUntil, const Duration(seconds: 66));
-      expect(worker.requests.length, 9); // 8 s chunks up to 66 s.
+      // Three 8 s chunks, then long chunks once 20 s are ready ahead.
+      expect(worker.requests.length, 5);
+      expect(worker.requests.map((r) => r['duration_ms']), [
+        8000,
+        8800,
+        8800,
+        30000,
+        13600,
+      ]);
       expect(s.phase, SubtitlePhase.ready);
     },
   );
@@ -947,9 +984,10 @@ void main() {
   test(
     'without a cache, generating far ahead keeps the cues at the playhead',
     () async {
-      // More cues than the old 256-cue cap, generated while paused at 0.
+      // More cues than the old 256-cue cap, generated while paused at 0
+      // (mostly 29.2 s chunks, one cue each).
       native.state = native.state.copyWith(
-        duration: const Duration(minutes: 36),
+        duration: const Duration(minutes: 130),
       );
       final worker = _Worker()..uniqueText = true;
       final s = session(() => worker);
@@ -1083,7 +1121,9 @@ void main() {
         ..language = 'ja'
         ..uniqueText = true;
       final s = session(() => worker, runtime: () => runtime);
-      await until(() => held.hasListener); // Translating the 24–32 s chunk.
+      await until(
+        () => held.hasListener,
+      ); // Translating the long 24–53.2 s chunk.
       native.state = native.state.copyWith(
         position: const Duration(seconds: 10),
       );
@@ -1092,7 +1132,7 @@ void main() {
       held.add('Giữ');
       await held.close();
       await until(() => s.progress.reachedEnd);
-      expect(worker.requests.length, 9); // No chunk was recognized twice.
+      expect(worker.requests.length, 5); // No chunk was recognized twice.
       expect(s.cues.any((c) => c.text == 'Giữ'), isTrue);
       expect(worker.stopped, isFalse);
     },
@@ -1205,6 +1245,316 @@ void main() {
     sessions.remove(s);
     expect(worker.stopped, isTrue);
     expect(runtime.disposed, isTrue);
+  });
+
+  group('chunk lengths', () {
+    List<Object?> durations(_Worker worker) =>
+        worker.requests.map((r) => r['duration_ms']).toList();
+
+    test('batch jobs use long chunks from the first request', () async {
+      native.state = native.state.copyWith(
+        duration: const Duration(seconds: 70),
+      );
+      final worker = _Worker()..uniqueText = true;
+      final s = session(() => worker, interactive: false, wholeMedia: true);
+      await until(() => s.progress.reachedEnd);
+      // 29.2 s plus the 800 ms overlap fills Whisper's 30 s window exactly.
+      expect(durations(worker), [29200, 30000, 12400]);
+      expect(worker.requests.map((r) => r['language_reuse_ms']).toSet(), {
+        LocalSubtitleSession.batchLanguageReuseMs,
+      });
+    });
+
+    test('slow short chunks switch a watched video to long ones', () async {
+      // Stand-in for Turbo on a CPU (about 1.6 s per media second): scale the
+      // threshold instead of waiting real seconds per chunk.
+      final threshold = LocalSubtitleSession.slowShortChunkRate;
+      LocalSubtitleSession.slowShortChunkRate = .001;
+      addTearDown(() => LocalSubtitleSession.slowShortChunkRate = threshold);
+      native.state = native.state.copyWith(
+        duration: const Duration(minutes: 2),
+      );
+      final worker = _Worker()
+        ..uniqueText = true
+        ..delay = const Duration(milliseconds: 40);
+      session(() => worker);
+      await until(() => worker.requests.length >= 2);
+      expect(player.state.position, Duration.zero); // Runway is only 8 s.
+      expect(durations(worker).take(2), [8000, 30000]);
+    });
+
+    test('previews keep short chunks inside their runway', () async {
+      native.state = native.state.copyWith(
+        duration: const Duration(minutes: 2),
+      );
+      final worker = _Worker()..uniqueText = true;
+      session(() => worker, continuous: false);
+      await until(() => worker.requests.length >= 3);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(durations(worker).every((d) => (d! as int) <= 8800), isTrue);
+    });
+
+    test('NeMo keeps short chunks: one segment per request', () async {
+      await installAlternative(
+        SubtitleModelCatalog.nemotronId,
+        LocalModelPurpose.speech,
+        fileName: SubtitleModelCatalog.nemotronArtifact,
+      );
+      await preferences.setSpeechModel(SubtitleModelCatalog.nemotronId);
+      native.state = native.state.copyWith(
+        duration: const Duration(seconds: 40),
+      );
+      final worker = _Worker()..uniqueText = true;
+      final s = session(() => worker, interactive: false, wholeMedia: true);
+      await until(() => s.progress.reachedEnd);
+      expect(durations(worker).every((d) => (d! as int) <= 8800), isTrue);
+    });
+
+    test('a watched video returns to short chunks after a seek', () async {
+      native.state = native.state.copyWith(
+        duration: const Duration(minutes: 3),
+      );
+      // Stop at the first long chunk so the seek lands in unprocessed media.
+      final worker = _Worker()
+        ..uniqueText = true
+        ..holdWhen = (command) => command['start_ms'] == 23200;
+      session(() => worker);
+      await until(() => worker.held.isNotEmpty);
+      expect(durations(worker), [8000, 8800, 8800, 30000]);
+      native.state = native.state.copyWith(
+        position: const Duration(seconds: 120),
+      );
+      // The abandoned request still answers (native work is serial).
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      worker.held.single.complete({'language': 'en', 'segments': []});
+      await until(() => worker.requests.any((r) => r['start_ms'] == 119200));
+      final afterSeek = worker.requests.firstWhere(
+        (r) => r['start_ms'] == 119200,
+      );
+      expect(afterSeek['duration_ms'], 8800);
+    });
+
+    test(
+      'a prefetched request keeps its length when the playhead moves',
+      () async {
+        await preferences.setSource('ja');
+        await preferences.setTarget('vi');
+        native.state = native.state.copyWith(
+          duration: const Duration(seconds: 60),
+        );
+        final worker = _Worker()
+          ..language = 'ja'
+          ..uniqueText = true;
+        final held = Completer<String>();
+        final s = session(
+          () => worker,
+          // The 16–24 s chunk translates while its long successor is
+          // already prefetched.
+          translate: (_, text, target) =>
+              text == 'line 15200' ? held.future : Future.value('dịch'),
+        );
+        await until(() => worker.requests.length == 4);
+        expect(worker.requests[3]['duration_ms'], 30000);
+        // At 5 s the runway for 24 s is under 20 s, which would now choose a
+        // short chunk; the prefetched long request must still be used.
+        native.state = native.state.copyWith(
+          position: const Duration(seconds: 5),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        held.complete('dịch');
+        await until(() => s.progress.reachedEnd);
+        final starts = worker.requests.map((r) => r['start_ms']).toList();
+        expect(starts, [0, 7200, 15200, 23200, 52400]); // Nothing twice.
+      },
+    );
+  });
+
+  group('batch translation', () {
+    test('ASR fills a bounded queue while translation is blocked', () async {
+      await preferences.setSource('ja');
+      await preferences.setTarget('vi');
+      native.state = native.state.copyWith(
+        duration: const Duration(minutes: 3),
+      );
+      final worker = _Worker()
+        ..language = 'ja'
+        ..uniqueText = true;
+      final held = Completer<String>();
+      var translations = 0;
+      final s = session(
+        () => worker,
+        interactive: false,
+        wholeMedia: true,
+        cache: await createCache(),
+        translate: (_, text, target) =>
+            ++translations == 1 ? held.future : Future.value('dịch $text'),
+      );
+      await until(() => translations == 1 && worker.requests.length == 4);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        worker.requests.length,
+        1 + LocalSubtitleSession.batchPrefetchChunks,
+      );
+      expect(s.progress.completed, isEmpty);
+      expect(s.recentTimings, isEmpty);
+      held.complete('dịch đầu tiên');
+      await until(() => s.progress.reachedEnd);
+      expect(worker.requests.map((r) => r['start_ms']), [
+        0,
+        28400,
+        57600,
+        86800,
+        116000,
+        145200,
+        174400,
+      ]);
+      expect(s.recentTimings.length, 7);
+      expect(
+        s.recentTimings.every(
+          (sample) => sample.translationMs != null && sample.cacheMs != null,
+        ),
+        isTrue,
+      );
+      expect(
+        s.recentTimings.fold<int>(0, (sum, sample) => sum + sample.mediaMs),
+        180000,
+      );
+    });
+
+    test(
+      'batch restart discards queued recognition from the old generation',
+      () async {
+        await preferences.setSource('ja');
+        await preferences.setTarget('vi');
+        native.state = native.state.copyWith(
+          duration: const Duration(seconds: 120),
+        );
+        final worker = _Worker()
+          ..language = 'ja'
+          ..uniqueText = true;
+        final held = Completer<String>();
+        var translated = 0;
+        final s = session(
+          () => worker,
+          interactive: false,
+          wholeMedia: true,
+          translate: (_, text, target) =>
+              ++translated == 1 ? held.future : Future.value('fresh'),
+        );
+        await until(() => translated == 1 && worker.requests.length == 4);
+        s.restart();
+        held.complete('stale');
+        await until(() => s.progress.reachedEnd);
+        expect(worker.requests.map((r) => r['start_ms']), [
+          0,
+          28400,
+          57600,
+          86800,
+          0,
+          28400,
+          57600,
+          86800,
+          116000,
+        ]);
+        expect(s.cues.every((c) => c.text == 'fresh'), isTrue);
+      },
+    );
+
+    test('a chunk translates its cues concurrently, in order', () async {
+      await preferences.setSource('ja');
+      await preferences.setTarget('vi');
+      native.state = native.state.copyWith(
+        duration: const Duration(seconds: 29),
+      );
+      final worker = _Worker()
+        ..language = 'ja'
+        ..gate = Completer<Map<String, dynamic>>();
+      final gates = <Completer<String>>[];
+      var active = 0, peak = 0;
+      final s = session(
+        () => worker,
+        interactive: false,
+        wholeMedia: true,
+        translationPool: SubtitleTranslationPool(
+          slots: 3,
+          createRuntime: (_) => _Translator(),
+        ),
+        translate: (_, text, target) async {
+          active++;
+          if (active > peak) peak = active;
+          final gate = Completer<String>();
+          gates.add(gate);
+          try {
+            return await gate.future;
+          } finally {
+            active--;
+          }
+        },
+      );
+      await until(() => worker.requests.isNotEmpty);
+      worker.gate!.complete({
+        'language': 'ja',
+        'segments': [
+          for (var i = 0; i < 5; i++)
+            {'start_ms': i * 5000, 'end_ms': i * 5000 + 4000, 'text': 'câu $i'},
+        ],
+      });
+      await until(() => gates.length == 3);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(gates.length, 3); // Bounded by the pool's slots.
+      for (var i = 0; i < 5; i++) {
+        await until(() => gates.length > i);
+        gates[i].complete('dịch $i');
+      }
+      await until(() => s.cues.length == 5);
+      expect(peak, 3);
+      expect(s.cues.map((c) => c.original), [
+        for (var i = 0; i < 5; i++) 'câu $i',
+      ]);
+      expect(s.cues.map((c) => c.text), [
+        for (var i = 0; i < 5; i++) 'dịch $i',
+      ]);
+    });
+  });
+
+  test('long segments split at sentences, timed by characters', () {
+    final parts = splitSubtitleSegment(
+      'This is the first sentence here. And here is a second one, '
+      'which is longer than the first.',
+      10000,
+      22000,
+    );
+    expect(parts.length, 2);
+    expect(parts[0].text, 'This is the first sentence here.');
+    expect(parts[0].startMs, 10000);
+    expect(parts[1].startMs, parts[0].endMs);
+    expect(parts[1].endMs, 22000);
+    expect(parts[1].text, startsWith('And here'));
+    // Short or unbreakable text stays one cue.
+    expect(splitSubtitleSegment('Hello there. Bye.', 0, 9000).length, 1);
+    expect(
+      splitSubtitleSegment('word ' * 20, 0, 12000).single.text,
+      'word ' * 20,
+    );
+    // A decimal point is not a sentence end.
+    expect(
+      splitSubtitleSegment(
+        'Version 3.5 is out now and it is much faster than before for all',
+        0,
+        12000,
+      ).length,
+      1,
+    );
+    final japanese = splitSubtitleSegment(
+      '今日はとても良い天気ですね。明日も晴れるといいのですが、どうでしょうか。',
+      0,
+      10000,
+      minChars: 10,
+    );
+    expect(japanese.map((p) => p.text), [
+      '今日はとても良い天気ですね。',
+      '明日も晴れるといいのですが、どうでしょうか。',
+    ]);
   });
 
   test('overlap matching respects words and unspaced text', () {

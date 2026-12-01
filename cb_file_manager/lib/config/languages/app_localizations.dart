@@ -3334,6 +3334,8 @@ abstract class AppLocalizations {
   String get subtitleQueueResources;
   String get subtitleQueueDisk;
   String subtitleQueueAutoLimit(int count);
+  String get subtitleQueueSpeed;
+  String get subtitleQueueSpeedTooltip;
   String subtitleQueueRetrying(int attempt, int max);
 
   /// [kind] is a SubtitleBatchFailureKind name.

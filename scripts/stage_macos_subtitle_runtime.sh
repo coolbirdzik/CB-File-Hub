@@ -26,6 +26,11 @@ fi
 cp "$whisper_license" "$resources/LICENSE-whisper"
 cp "$ffmpeg_license" "$resources/LICENSE-FFmpeg"
 cp "$SCRIPT_DIR/../native/subtitles/THIRD_PARTY_NOTICES.md" "$resources/"
+# Optional Silero VAD weights (data, so Resources). Without them the helper
+# recognizes every chunk, as before.
+if [ -n "${CB_SUBTITLE_VAD_MODEL:-}" ]; then
+    cp "$CB_SUBTITLE_VAD_MODEL" "$resources/"
+fi
 if [ "${CODE_SIGNING_ALLOWED:-YES}" != NO ]; then
     codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --timestamp=none "$dest/cb-subtitle-worker"
 fi

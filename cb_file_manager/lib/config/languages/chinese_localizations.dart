@@ -7276,6 +7276,11 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String subtitleQueueAutoLimit(int count) => '自动：同时 $count 个';
   @override
+  String get subtitleQueueSpeed => '速度';
+  @override
+  String get subtitleQueueSpeedTooltip =>
+      '最近一分钟内每秒实际时间处理的视频时长。10× 约 1 分钟处理完 10 分钟的视频。';
+  @override
   String subtitleQueueRetrying(int attempt, int max) => '等待重试（$attempt/$max）';
   @override
   String subtitleBatchFailureTitle(String kind) => switch (kind) {

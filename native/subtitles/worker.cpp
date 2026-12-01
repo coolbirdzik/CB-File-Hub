@@ -62,6 +62,14 @@ struct Audio {
     std::string source;
     int ordinal = 0, stream = -1;
     bool used = false;
+    // PCM of the previous request (including decoded samples past its end),
+    // starting at carry_start on the 16 kHz media timeline. Sequential chunks
+    // overlap it, so the next one continues the demuxer instead of seeking.
+    std::vector<float> carry;
+    int64_t carry_start = 0;
+    // The decoder was flushed at end of stream; continuing needs a seek.
+    bool drained = false;
+    bool resumed = false;
     ~Audio() {
         av_frame_free(&frame); av_packet_free(&packet);
         swr_free(&swr); avcodec_free_context(&codec); avformat_close_input(&format);
@@ -110,6 +118,11 @@ static void openAudio(Audio& a, const std::string& source, int track) {
     }
     if (stream < 0) throw std::runtime_error("Selected audio track is unavailable");
     a.stream = stream;
+    // Only the selected audio is decoded. Discarded streams let demuxers skip
+    // their payload (MP4 never reads video samples at all), which is most of
+    // the bytes in a large video and all of the cost on a network share.
+    for (unsigned i = 0; i < a.format->nb_streams; ++i)
+        a.format->streams[i]->discard = static_cast<int>(i) == stream ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
     auto* st = a.format->streams[stream];
     const AVCodec* decoder = avcodec_find_decoder(st->codecpar->codec_id);
     if (!decoder) throw std::runtime_error("Audio codec is unsupported");
@@ -133,8 +146,10 @@ static void openAudio(Audio& a, const std::string& source, int track) {
 }
 
 // Decode at original media speed. Keep the input and its expensive container
-// index/probe results for the life of this worker; reset codec/resampler on
-// every seek so the preroll and media timestamps are independent per chunk.
+// index/probe results for the life of this worker. A request that starts
+// inside the previous request's PCM continues the same decoder; any other
+// position seeks and resets codec/resampler, so preroll and media timestamps
+// are independent of the chunk before it.
 static std::vector<float> readAudio(Audio& a, const json& request) {
     a.deadline = Clock::now() + std::chrono::seconds(30);
     const int stream = a.stream;
@@ -144,7 +159,15 @@ static std::vector<float> readAudio(Audio& a, const json& request) {
     const int wanted = duration_ms * rate / 1000;
     const int64_t origin_us = a.format->start_time == AV_NOPTS_VALUE ? 0 : a.format->start_time;
     const int64_t seek_time = av_rescale_q(start_ms * 1000 + origin_us, AV_TIME_BASE_Q, st->time_base);
-    if (start_ms > 0 || a.used) {
+    const int64_t first = start_ms * rate / 1000;
+    const int64_t carry_end = a.carry_start + static_cast<int64_t>(a.carry.size());
+    a.resumed = a.used && !a.carry.empty() && first >= a.carry_start && first <= carry_end &&
+        (!a.drained || first + wanted <= carry_end);
+    std::vector<float> pcm;
+    pcm.reserve(static_cast<size_t>(wanted) + 8192);
+    if (a.resumed) {
+        pcm.assign(a.carry.begin() + (first - a.carry_start), a.carry.end());
+    } else if (start_ms > 0 || a.used) {
         // Seek by time on the default stream. Containers such as Matroska
         // usually index only the video track; seeking on the unindexed audio
         // stream makes FFmpeg scan the file linearly, which takes longer than
@@ -157,12 +180,13 @@ static std::vector<float> readAudio(Audio& a, const json& request) {
         avcodec_flush_buffers(a.codec);
         swr_close(a.swr);
         check(swr_init(a.swr), "Cannot initialize audio resampling");
+        a.drained = false;
     }
     a.used = true;
-    std::vector<float> pcm(static_cast<size_t>(wanted), 0.0f);
-    int filled = 0;
-    int64_t next_sample = start_ms * rate / 1000;
-    bool done = false;
+    a.carry.clear();
+    int64_t filled = static_cast<int64_t>(pcm.size());
+    int64_t next_sample = first + filled;
+    bool done = filled >= wanted;
     auto receive = [&]() {
         while (!done) {
             const int result = avcodec_receive_frame(a.codec, a.frame);
@@ -182,15 +206,19 @@ static std::vector<float> readAudio(Audio& a, const json& request) {
                 const int64_t us = av_rescale_q(a.frame->best_effort_timestamp, st->time_base, AV_TIME_BASE_Q) - origin_us;
                 absolute = av_rescale(us, rate, AV_TIME_BASE) - delay;
             }
-            const int64_t offset = absolute - start_ms * rate / 1000;
+            const int64_t offset = absolute - first;
+            // Keep the decoded tail past the request too: the next sequential
+            // chunk starts inside it. A frame is at most a few thousand
+            // samples, so this stays bounded by one frame beyond `wanted`.
             if (offset < wanted && offset + n > 0) {
                 const int from = static_cast<int>(std::max<int64_t>(0, -offset));
-                const int to = static_cast<int>(std::min<int64_t>(n, wanted - offset));
-                if (to > from) {
+                if (n > from) {
+                    const int64_t end = offset + n;
+                    if (static_cast<int64_t>(pcm.size()) < end) pcm.resize(static_cast<size_t>(end), 0.0f);
                     // Add the offsets before forming the iterator. A negative
                     // intermediate iterator is UB even when +from restores it.
-                    std::copy(samples.begin() + from, samples.begin() + to, pcm.begin() + (offset + from));
-                    filled = std::max(filled, static_cast<int>(offset + to));
+                    std::copy(samples.begin() + from, samples.begin() + n, pcm.begin() + (offset + from));
+                    filled = std::max(filled, end);
                 }
             }
             next_sample = absolute + n;
@@ -214,15 +242,23 @@ static std::vector<float> readAudio(Audio& a, const json& request) {
     // that truncated chunk as silence; let the fresh reader retry it.
     if (!done && a.format->pb && a.format->pb->error < 0 && a.format->pb->error != AVERROR_EOF)
         checkAudio(a, a.format->pb->error, "Audio read failed");
-    if (!done) { avcodec_send_packet(a.codec, nullptr); receive(); }
+    if (!done) { avcodec_send_packet(a.codec, nullptr); receive(); a.drained = true; }
     pcm.resize(static_cast<size_t>(filled));
+    a.carry = pcm;
+    a.carry_start = first;
+    if (static_cast<int64_t>(pcm.size()) > wanted) pcm.resize(static_cast<size_t>(wanted));
     return pcm;
 }
 
-static std::vector<float> decode(const json& request, bool* reused = nullptr) {
-    // Requests are serialized by the worker protocol; inference futures use
-    // only PCM, never this reader. A failed context must not poison a retry.
-    static std::unique_ptr<Audio> input;
+// Requests are serialized by the worker protocol; inference futures use
+// only PCM, never this reader. A failed context must not poison a retry.
+static std::unique_ptr<Audio> input;
+
+// Closes the media file, e.g. before a pooled worker waits for another video:
+// an open handle would keep Windows from deleting or moving the file.
+static void release_input() { input.reset(); }
+
+static std::vector<float> decode(const json& request, bool* reused = nullptr, bool* resumed = nullptr) {
     const auto source = request.at("source").get<std::string>();
     const auto track = request.value("audio_track", 0);
     for (int attempt = 0; ; ++attempt) {
@@ -235,6 +271,7 @@ static std::vector<float> decode(const json& request, bool* reused = nullptr) {
             }
             auto pcm = readAudio(*input, request);
             if (reused) *reused = reuse;
+            if (resumed) *resumed = input->resumed;
             return pcm;
         } catch (const AudioReadError& error) {
             input.reset();
@@ -246,6 +283,21 @@ static std::vector<float> decode(const json& request, bool* reused = nullptr) {
             throw;
         }
     }
+}
+
+// Decoder/timeline validation without a model. first_audible locates the
+// first sample above a small threshold, so tests can compare sample offsets.
+static json decode_response(const json& request) {
+    bool reused = false, resumed = false;
+    const auto pcm = decode(request, &reused, &resumed);
+    double energy = 0;
+    int64_t first_audible = -1;
+    for (size_t i = 0; i < pcm.size(); ++i) {
+        energy += pcm[i] * pcm[i];
+        if (first_audible < 0 && std::fabs(pcm[i]) > 0.01f) first_audible = static_cast<int64_t>(i);
+    }
+    return {{"samples", pcm.size()}, {"rms", pcm.empty() ? 0 : std::sqrt(energy / pcm.size())},
+        {"reused_input", reused}, {"resumed_read", resumed}, {"first_audible", first_audible}};
 }
 
 #ifdef CB_SUBTITLE_NEMO
@@ -289,7 +341,17 @@ struct LanguagePlan {
     bool reuse, valid_hint, detect;
     int duration_ms;
     int64_t position;
+    // Encoder frames (0 = the model's full 30 s window). Experimental: fewer
+    // frames are faster for short chunks but can reduce accuracy.
+    int audio_ctx = 0;
+    bool vad = false;
 };
+// Silero VAD weights, set by init when the file loads. Empty = no VAD.
+static std::string vad_model;
+// whisper.cpp runs Silero on the CPU, about 0.4 s per 30 s chunk. That is
+// noise beside CPU recognition, but slower than a GPU recognizes the same
+// chunk, so accelerated workers skip VAD unless a request asks for it.
+static bool vad_by_default = true;
 static LanguagePlan language_plan(const json& request, LanguageMemory& memory) {
     const auto source = request.at("source").get<std::string>();
     const int track = request.value("audio_track", 0);
@@ -300,11 +362,17 @@ static LanguagePlan language_plan(const json& request, LanguageMemory& memory) {
     }
     const auto language = request.value("language", std::string("auto"));
     const auto hint = request.value("language_hint", std::string());
+    // Media time a confident language stays valid. Long batch chunks pass a
+    // longer window; otherwise every other 30 s chunk would detect again.
+    const int64_t reuse_ms = std::clamp<int64_t>(request.value("language_reuse_ms", int64_t(30000)), 0, 3600000);
     const bool reuse = language == "auto" && memory.stable >= 2 && memory.confidence >= 0.75f &&
-        position - memory.detected_at < 30000;
+        position - memory.detected_at < reuse_ms;
     const bool valid_hint = language == "auto" && !hint.empty() && whisper_lang_id(hint.c_str()) >= 0;
-    return {language, hint, reuse, valid_hint, language == "auto" && !valid_hint && !reuse,
+    LanguagePlan plan{language, hint, reuse, valid_hint, language == "auto" && !valid_hint && !reuse,
         std::clamp(request.value("duration_ms", 8000), 1000, 30000), position};
+    plan.audio_ctx = std::clamp(request.value("audio_ctx", 0), 0, 1500);
+    plan.vad = !vad_model.empty() && request.value("vad", vad_by_default);
+    return plan;
 }
 struct Transcription {
     json response;
@@ -361,11 +429,21 @@ static Transcription transcribe(whisper_context* context, const LanguagePlan& pl
         std::vector<float> speech(pcm.begin(), pcm.begin() + audible);
         if (speech.size() < rate) speech.resize(rate, 0);
         params.duration_ms = plan.duration_ms;
+        params.audio_ctx = plan.audio_ctx;
+        if (plan.vad) {
+            // Recognize only speech. A chunk of music or noise skips the
+            // encoder entirely; timestamps are mapped back to the chunk.
+            params.vad = true;
+            params.vad_model_path = vad_model.c_str();
+        }
         const auto started = Clock::now();
         check(whisper_full(context, params, speech.data(), static_cast<int>(speech.size())),
             "Speech recognition failed");
         response["timings"]["asr_ms"] = milliseconds(started);
-        response["language"] = whisper_lang_str(whisper_full_lang_id(context));
+        response["vad"] = plan.vad;
+        // Every plan resolves a concrete language before recognition. With
+        // VAD, a chunk without speech returns before whisper sets its own.
+        response["language"] = params.language;
         response["language_confidence"] = plan.valid_hint ? 1.0f : memory.confidence;
         for (int i = 0; i < whisper_full_n_segments(context); ++i) {
             const auto from = std::clamp<int64_t>(whisper_full_get_segment_t0(context, i) * 10, 0, plan.duration_ms);
@@ -416,10 +494,25 @@ int main() {
                 if (gpu_warmup.valid()) gpu_warmup.get();
                 std::atomic_store(&startup_cpu, std::shared_ptr<whisper_context>());
                 model_path = request.at("model").get<std::string>();
+                // Validate VAD weights once; a missing or broken file only
+                // disables VAD, never recognition itself.
+                vad_model.clear();
+                const auto vad_path = request.value("vad_model", std::string());
+                if (!vad_path.empty()) {
+                    auto vad_params = whisper_vad_default_context_params();
+                    vad_params.use_gpu = false;
+                    if (auto* vad = whisper_vad_init_from_file_with_params(vad_path.c_str(), vad_params)) {
+                        whisper_vad_free(vad);
+                        vad_model = vad_path;
+                    } else {
+                        std::cerr << "VAD model could not be loaded; recognizing without VAD" << std::endl;
+                    }
+                }
                 const bool use_gpu = request.value("gpu", true);
                 ctx.reset(load_model(model_path, use_gpu));
                 accelerated = use_gpu && (ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU) ||
                     ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU));
+                vad_by_default = !accelerated;
                 if (accelerated) {
                     // Context creation can take a backend-global lock. Prepare
                     // the bounded CPU bridge BEFORE GPU shader compilation;
@@ -450,17 +543,17 @@ int main() {
                 }
                 remembered = {};
                 response = {{"protocol", 1}, {"ready", true}, {"load_ms", milliseconds(started)},
-                    {"accelerated", accelerated}, {"warming", gpu_warmup.valid()}};
+                    {"accelerated", accelerated}, {"warming", gpu_warmup.valid()}, {"vad", !vad_model.empty()}};
 #ifdef CB_SUBTITLE_TEST_HOOKS
                 response["test_hooks"] = true;
 #endif
             } else if (command == "decode") {
                 // Also available without a model for decoder/timeline validation.
-                bool reused = false;
-                const auto pcm = decode(request, &reused);
-                double energy = 0; for (const float sample : pcm) energy += sample * sample;
-                response = {{"samples", pcm.size()}, {"rms", pcm.empty() ? 0 : std::sqrt(energy / pcm.size())},
-                    {"reused_input", reused}};
+                response = decode_response(request);
+            } else if (command == "release") {
+                release_input();
+                remembered = {};
+                response = {{"released", true}};
             } else if (command == "transcribe") {
                 if (!ctx) throw std::runtime_error("Speech model is not initialized");
                 if (startup_task.valid() && startup_task.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
@@ -471,8 +564,8 @@ int main() {
                 auto decode_request = request;
                 if (plan.detect) decode_request["duration_ms"] = 30000;
                 const auto decode_started = Clock::now();
-                bool reused = false;
-                auto pcm = std::make_shared<const std::vector<float>>(decode(decode_request, &reused));
+                bool reused = false, resumed = false;
+                auto pcm = std::make_shared<const std::vector<float>>(decode(decode_request, &reused, &resumed));
                 const double decode_ms = milliseconds(decode_started);
                 Transcription result;
                 bool cpu_won = false;
@@ -512,6 +605,7 @@ int main() {
                 response = std::move(result.response);
                 response["timings"]["decode_ms"] = decode_ms;
                 response["reused_input"] = reused;
+                response["resumed_read"] = resumed;
                 response["backend"] = cpu_won ? "cpu-startup" : accelerated ? "gpu" : "cpu";
                 response["gpu_warmup_ms"] = gpu_warmup_us.load() / 1000.0;
             } else throw std::runtime_error("Unknown command");

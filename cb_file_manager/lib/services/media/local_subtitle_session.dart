@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/local_ai/local_ai_advisor_model.dart';
 import '../local_ai/gguf_llama_cpp_runtime.dart';
 import '../local_ai/local_ai_advisor_service.dart';
+import '../local_ai/subtitle_model_catalog.dart';
 import 'media_kit_playback.dart';
 import 'subtitle_activity.dart';
 import 'subtitle_preferences.dart';
@@ -14,6 +15,7 @@ import 'subtitle_worker.dart';
 import 'subtitle_progress.dart';
 import 'subtitle_cache.dart';
 import 'subtitle_srt.dart';
+import 'subtitle_stage_timings.dart';
 import 'subtitle_translation_pool.dart';
 
 export 'subtitle_progress.dart';
@@ -33,6 +35,20 @@ class LocalSubtitleSession extends ChangeNotifier {
   /// playhead so selecting a video does not process the whole file.
   final bool continuous;
   static const previewRunwayMs = 30000;
+
+  /// Whisper always encodes a 30 s window, so an eight-second chunk pays for
+  /// the whole window. Long chunks plus the overlap fill it exactly; the
+  /// worker clamps a request to 30 s, so they must never exceed it.
+  static const shortChunkMs = 8000, longChunkMs = 29200, chunkOverlapMs = 800;
+
+  /// Unprocessed runway ahead of the playhead before a watched video switches
+  /// to long chunks. The first subtitles after opening or seeking still come
+  /// from short chunks.
+  static const longChunkRunwayMs = 20000;
+
+  /// Media time a confident Auto language stays valid in a batch job; the
+  /// worker then checks again.
+  static const batchLanguageReuseMs = 600000;
 
   /// A player the user is watching. The batch queue creates its sessions with
   /// false; full interactive players report [SubtitleActivity] so the queue
@@ -83,10 +99,32 @@ class LocalSubtitleSession extends ChangeNotifier {
   String? _workerModelPath, _translatorModelPath;
   bool _workerLoading = false, _translationBusy = false;
   Future<void>? _modelShutdown;
-  _RecognitionTask? _recognitionTask, _prefetched;
+  _RecognitionTask? _recognitionTask;
+  final _prefetched = <_RecognitionTask>[];
 
-  /// Smoothed native recognition time; null until one chunk was measured.
-  double? _recognitionMs;
+  /// Only small recognition results queue up, never PCM or model tensors.
+  /// Keep interactive seek latency unchanged, but let batch ASR work ahead
+  /// independently of the slower translation stage.
+  static const batchPrefetchChunks = 3;
+  final _recentTimings = <SubtitleChunkTiming>[];
+  List<SubtitleChunkTiming> get recentTimings =>
+      List.unmodifiable(_recentTimings);
+
+  /// Smoothed native recognition time per media millisecond, since chunk
+  /// lengths vary; null until one chunk was measured.
+  double? _recognitionRate;
+
+  /// Translation streams in flight; batch chunks translate cues concurrently.
+  int _translationStreams = 0;
+
+  /// Wall time per media time above which short chunks cannot stay ahead of
+  /// playback (e.g. Large v3 Turbo on a CPU measures about 1.6).
+  @visibleForTesting
+  static double slowShortChunkRate = .6;
+
+  /// Short chunks proved too slow for this generation: the runway would never
+  /// reach [longChunkRunwayMs], so long chunks are used even at the playhead.
+  bool _longChunksLatched = false;
 
   /// Measured time to load the speech worker, the cost of killing it.
   int? _workerLoadMs;
@@ -427,6 +465,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     _translator = null;
     _translatorModelPath = null;
     _translationBusy = false;
+    _translationStreams = 0;
     _translationPreparation = null;
     _releases.remove(LocalModelPurpose.translation)?.call();
     if (old != null) {
@@ -482,11 +521,14 @@ class LocalSubtitleSession extends ChangeNotifier {
     }
     if (!preferences.enabled ||
         _translatorModelPath != translationPath ||
-        _translationBusy) {
+        _translationBusy ||
+        _translationStreams > 0) {
       _dropTranslator();
     }
     _recognitionTask = null;
-    _prefetched = null;
+    _prefetched.clear();
+    _recentTimings.clear();
+    _longChunksLatched = false;
     _generation++;
     _nextMs = player.state.position.inMilliseconds;
     _lastPosition = _nextMs;
@@ -597,12 +639,15 @@ class LocalSubtitleSession extends ChangeNotifier {
     _nextMs = position;
     _partialCue = null;
     _pending = null;
-    _prefetched = null;
+    _prefetched.clear();
     // Native recognition cannot be interrupted. Wait for the stale request
     // when that is quicker than reloading the weights; without measurements
     // (a cold first chunk) reload, as before continuous generation.
     final task = _recognitionTask;
-    final expected = _recognitionMs, load = _workerLoadMs;
+    final rate = _recognitionRate, load = _workerLoadMs;
+    final expected = rate == null || task == null
+        ? null
+        : rate * (task.end - task.start);
     if (task != null &&
         !task.done &&
         (expected == null ||
@@ -783,7 +828,8 @@ class LocalSubtitleSession extends ChangeNotifier {
       release();
     }
     _releases.clear();
-    _prefetched = null;
+    _prefetched.clear();
+    _recentTimings.clear();
     _recognitionTask = null;
     _generation++;
     _cues.clear();
@@ -811,8 +857,24 @@ class LocalSubtitleSession extends ChangeNotifier {
     return position;
   }
 
-  int _chunkEnd(int position, int duration) {
-    var end = math.min(duration, position + 8000);
+  bool get _batch => wholeMedia && !interactive;
+
+  /// Media length of the chunk starting at [start]. Short chunks keep the
+  /// first subtitles quick; long ones are about twice as fast per media
+  /// second with Whisper. Previews stay within their short runway, and NeMo
+  /// (linear cost, one segment per request) keeps short chunks.
+  int _chunkLength(int start, InstalledLocalModel speech) {
+    final whisper = !speech.localPath.toLowerCase().endsWith(
+      SubtitleModelCatalog.nemotronArtifact,
+    );
+    if (!continuous || !whisper) return shortChunkMs;
+    if (_batch || _longChunksLatched) return longChunkMs;
+    final runway = start - player.state.position.inMilliseconds;
+    return runway >= longChunkRunwayMs ? longChunkMs : shortChunkMs;
+  }
+
+  int _chunkEnd(int position, int duration, int length) {
+    var end = math.min(duration, position + length);
     for (final range in _completed) {
       if (range.start.inMilliseconds > position) {
         end = math.min(end, range.start.inMilliseconds);
@@ -829,7 +891,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     int chunkStart,
     int end,
   ) {
-    final start = math.max(0, chunkStart - 800);
+    final start = math.max(0, chunkStart - chunkOverlapMs);
     final hint = player.subtitleAudioLanguageForOrdinal(selected);
     final task = _RecognitionTask(
       generation,
@@ -843,6 +905,12 @@ class LocalSubtitleSession extends ChangeNotifier {
         'duration_ms': math.max(1000, end - start),
         'audio_track': math.max(0, selected),
         'language': preferences.resolvedSourceLanguage,
+        // Two confident detections are reused for this much media time. A
+        // whole batch video rarely changes language; a watched one checks
+        // again at least every 30 s, or every other long chunk.
+        'language_reuse_ms': _batch
+            ? batchLanguageReuseMs
+            : math.max(30000, 2 * (end - chunkStart)),
         if (hint != null &&
             subtitleSourceLanguagesFor(
               preferences.speechModel,
@@ -852,6 +920,60 @@ class LocalSubtitleSession extends ChangeNotifier {
     );
     _recognitionTask = task;
     return task;
+  }
+
+  /// Start at most one native request at a time, but continue filling a
+  /// bounded queue of recognized chunks while the previous chunk translates.
+  /// Consumption and cache commits still occur in media order so overlaps,
+  /// language memory, cancellation and completed ranges retain their meaning.
+  void _fillPrefetch(
+    int generation,
+    int epoch,
+    String source,
+    int selected,
+    InstalledLocalModel speech,
+    int end,
+  ) {
+    if (_disposed ||
+        generation != _generation ||
+        epoch != _epoch ||
+        _worker == null ||
+        _recognitionTask?.done == false ||
+        _prefetched.length >= (_batch ? batchPrefetchChunks : 1)) {
+      return;
+    }
+    final next = _unprocessedAt(_prefetched.lastOrNull?.end ?? end);
+    if (!_schedulable(next)) return;
+    final task = _recognize(
+      generation,
+      source,
+      selected,
+      next,
+      _chunkEnd(
+        next,
+        player.state.duration.inMilliseconds,
+        _chunkLength(next, speech),
+      ),
+    );
+    _prefetched.add(task);
+    if (_batch) {
+      unawaited(
+        task.future.then((outcome) {
+          // If the consumer already removed this task, it refills the queue
+          // itself. A reset also removes every task, invalidating this callback.
+          if (outcome.error == null && _prefetched.contains(task)) {
+            _fillPrefetch(
+              generation,
+              epoch,
+              source,
+              selected,
+              speech,
+              task.end,
+            );
+          }
+        }),
+      );
+    }
   }
 
   void _prepareTranslation(InstalledLocalModel model) {
@@ -878,6 +1000,117 @@ class LocalSubtitleSession extends ChangeNotifier {
             return (error, trace);
           },
         );
+  }
+
+  /// Translates one cue; null once the chunk became stale. A watched video
+  /// shows the tokens as they arrive.
+  Future<String?> _translateCue(
+    InstalledLocalModel translation,
+    SubtitleSegmentPart piece,
+    String target,
+    bool Function() stale, {
+    required bool showPartial,
+  }) async {
+    final original = piece.text;
+    if (translateText != null) {
+      _work(SubtitleWorkStage.translating, translation.displayName);
+      return translateText!(translation, original, target);
+    }
+    _work(
+      _translator == null || _translationBusy
+          ? SubtitleWorkStage.loadingTranslation
+          : SubtitleWorkStage.translating,
+      translation.displayName,
+    );
+    _prepareTranslation(translation);
+    final preparation = await _translationPreparation;
+    if (stale()) return null;
+    if (preparation != null) {
+      Error.throwWithStackTrace(preparation.$1, preparation.$2);
+    }
+    _work(SubtitleWorkStage.translating, translation.displayName);
+    final output = StringBuffer();
+    final translator = _translator!;
+    _translationStreams++;
+    try {
+      // Leaving this loop cancels the HTTP stream, so a seek stops the old
+      // request without unloading llama-server.
+      await for (final chunk in translator.sendDirectConversationStream(
+        model: translation,
+        maxTokens: 2048,
+        messages: [
+          {
+            'role': 'user',
+            'content':
+                'Translate the following text into ${subtitleLanguageEnglishName(target)}. '
+                'Output only the translation without explanation.\n$original',
+          },
+        ],
+      )) {
+        if (stale()) return null;
+        if (chunk == '[STATUS]Ready' || !chunk.startsWith('[STATUS]')) {
+          if (_stage != SubtitleWorkStage.translating) {
+            _work(SubtitleWorkStage.translating, translation.displayName);
+          }
+        }
+        if (!chunk.startsWith('[STATUS]')) {
+          output.write(chunk);
+          if (showPartial) {
+            _partialCue = LocalSubtitleCue(
+              piece.startMs,
+              piece.endMs,
+              original,
+              output.toString().trim(),
+            );
+          }
+        }
+      }
+    } finally {
+      if (identical(_translator, translator) && _translationStreams > 0) {
+        _translationStreams--;
+      }
+    }
+    final text = output.toString().trim();
+    if (text.isEmpty) throw StateError('Translation returned no text');
+    return text;
+  }
+
+  /// Translates a chunk's cues over up to [SubtitleTranslationPool.slots]
+  /// concurrent requests; llama-server batches them. Results keep cue order.
+  Future<List<String>?> _translateConcurrently(
+    InstalledLocalModel translation,
+    List<SubtitleSegmentPart> pieces,
+    String target,
+    bool Function() stale,
+  ) async {
+    final results = List<String?>.filled(pieces.length, null);
+    final lanes = math.max(
+      1,
+      math.min(translationPool?.slots ?? 1, pieces.length),
+    );
+    var next = 0;
+    var abandoned = false;
+    Future<void> lane() async {
+      while (!abandoned && next < pieces.length) {
+        final index = next++;
+        final text = await _translateCue(
+          translation,
+          pieces[index],
+          target,
+          stale,
+          showPartial: false,
+        );
+        if (text == null) {
+          abandoned = true;
+          return;
+        }
+        results[index] = text;
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < lanes; i++) lane()]);
+    if (abandoned || stale()) return null;
+    return results.cast<String>();
   }
 
   Future<void> _process(int generation) async {
@@ -1005,31 +1238,54 @@ class LocalSubtitleSession extends ChangeNotifier {
           // Overlap trimming is best effort; the chunk itself still runs.
         }
       }
-      final start = math.max(0, _nextMs - 800);
-      final end = _chunkEnd(chunkStart, duration);
+      final start = math.max(0, _nextMs - chunkOverlapMs);
+      // The chunk length depends on the playhead, which moves while the
+      // prefetched request waits. Keep its end when its range is still
+      // unprocessed: a mismatch would discard work the worker already did.
+      final queued = _prefetched.firstOrNull;
+      final reusable =
+          queued != null &&
+          queued.generation == generation &&
+          queued.start == chunkStart &&
+          queued.track == selected &&
+          queued.end ==
+              _chunkEnd(chunkStart, duration, queued.end - chunkStart);
+      if (reusable) {
+        _prefetched.removeAt(0);
+      } else {
+        _prefetched.clear();
+        // A changed cache may invalidate a queued range. Don't start another
+        // batch request before the old native request has actually finished.
+        final active = _recognitionTask;
+        if (_batch && active != null && !active.done) {
+          await active.future;
+          if (stale() || _disposed) return;
+        }
+      }
+      final end = reusable
+          ? queued.end
+          : _chunkEnd(chunkStart, duration, _chunkLength(chunkStart, speech));
       _pending = SubtitleTimeRange(
         Duration(milliseconds: chunkStart),
         Duration(milliseconds: end),
       );
       phase = SubtitlePhase.processing;
       _work(SubtitleWorkStage.recognizing, speech.displayName);
-      final queued = _prefetched;
-      _prefetched = null;
-      final task =
-          queued != null &&
-              queued.generation == generation &&
-              queued.start == chunkStart &&
-              queued.end == end &&
-              queued.track == selected
+      final task = reusable
           ? queued
           : _recognize(generation, source, selected, chunkStart, end);
       final result = (await task.future).value;
       final measured = task.elapsedMs;
       if (measured != null) {
-        final previous = _recognitionMs;
-        _recognitionMs = previous == null
-            ? measured.toDouble()
-            : previous * .7 + measured * .3;
+        final length = task.end - task.start;
+        final rate = measured / math.max(1, length);
+        final previous = _recognitionRate;
+        _recognitionRate = previous == null ? rate : previous * .7 + rate * .3;
+        // Judge short chunks by their own measurement: the smoothed rate
+        // drops once long chunks run and would flip back to short ones.
+        if (length <= shortChunkMs && rate > slowShortChunkRate) {
+          _longChunksLatched = true;
+        }
       }
       if (stale()) return;
       final language =
@@ -1054,18 +1310,7 @@ class LocalSubtitleSession extends ChangeNotifier {
         return;
       }
       if (stale()) return;
-      // One recognition request runs ahead, overlapping CPU/GPU recognition
-      // with translation. No PCM or model tensors cross into this isolate.
-      final next = _unprocessedAt(end);
-      if (_schedulable(next)) {
-        _prefetched = _recognize(
-          generation,
-          source,
-          selected,
-          next,
-          _chunkEnd(next, duration),
-        );
-      }
+      _fillPrefetch(generation, epoch, source, selected, speech, end);
       LocalSubtitleCue? previous;
       for (final cue in _cues) {
         if (cue.startMs < chunkStart &&
@@ -1073,94 +1318,81 @@ class LocalSubtitleSession extends ChangeNotifier {
           previous = cue;
         }
       }
+      // Overlap trimming only depends on recognized text, so every cue of
+      // the chunk is laid out before any translation starts.
+      final pieces = <SubtitleSegmentPart>[];
+      var previousOriginal = previous?.original;
+      var previousEnd = previous?.endMs;
       for (final raw in segments) {
-        if (stale()) return;
         final segment = raw as Map<String, dynamic>;
         var original = (segment['text'] as String).trim();
         var from = (segment['start_ms'] as num).toInt().clamp(start, end);
         final to = (segment['end_ms'] as num).toInt().clamp(from, end);
         if (original.isEmpty || to <= from) continue;
-        if (previous != null && from < previous.endMs) {
-          if (to <= previous.endMs) continue;
-          original = trimSubtitleOverlap(previous.original, original);
-          from = previous.endMs;
+        if (previousEnd != null && from < previousEnd) {
+          if (to <= previousEnd) continue;
+          original = trimSubtitleOverlap(previousOriginal!, original);
+          from = previousEnd;
           if (original.isEmpty) continue;
         }
-        String text = original;
-        if (needsTranslation && translation != null) {
-          if (translateText != null) {
-            _work(SubtitleWorkStage.translating, translation.displayName);
-            text = await translateText!(translation, original, target);
-          } else {
-            _work(
-              _translator == null || _translationBusy
-                  ? SubtitleWorkStage.loadingTranslation
-                  : SubtitleWorkStage.translating,
-              translation.displayName,
-            );
-            _prepareTranslation(translation);
-            final preparation = await _translationPreparation;
-            if (stale()) return;
-            if (preparation != null) {
-              Error.throwWithStackTrace(preparation.$1, preparation.$2);
-            }
-            _work(SubtitleWorkStage.translating, translation.displayName);
-            final output = StringBuffer();
-            final translator = _translator!;
-            _translationBusy = true;
-            try {
-              // Leaving this loop cancels the HTTP stream, so a seek stops
-              // the old request without unloading llama-server.
-              await for (final chunk in translator.sendDirectConversationStream(
-                model: translation,
-                maxTokens: 2048,
-                messages: [
-                  {
-                    'role': 'user',
-                    'content':
-                        'Translate the following text into ${subtitleLanguageEnglishName(target)}. '
-                        'Output only the translation without explanation.\n$original',
-                  },
-                ],
-              )) {
-                if (stale()) return;
-                if (chunk == '[STATUS]Ready' || !chunk.startsWith('[STATUS]')) {
-                  if (_stage != SubtitleWorkStage.translating) {
-                    _work(
-                      SubtitleWorkStage.translating,
-                      translation.displayName,
-                    );
-                  }
-                }
-                if (!chunk.startsWith('[STATUS]')) {
-                  output.write(chunk);
-                  _partialCue = LocalSubtitleCue(
-                    from,
-                    to,
-                    original,
-                    output.toString().trim(),
-                  );
-                }
-              }
-            } finally {
-              if (identical(_translator, translator)) _translationBusy = false;
-            }
-            text = output.toString().trim();
-            if (text.isEmpty) throw StateError('Translation returned no text');
-          }
-        }
-        if (stale()) return;
-        previous = LocalSubtitleCue(from, to, original, text);
+        previousOriginal = original;
+        previousEnd = to;
+        pieces.addAll(splitSubtitleSegment(original, from, to));
+      }
+      final translate = needsTranslation && translation != null;
+      final translationWatch = translate && pieces.isNotEmpty
+          ? (Stopwatch()..start())
+          : null;
+      void publish(SubtitleSegmentPart piece, String text) {
+        final cue = LocalSubtitleCue(
+          piece.startMs,
+          piece.endMs,
+          piece.text,
+          text,
+        );
         _partialCue = null;
-        chunkCues.add(previous);
+        chunkCues.add(cue);
         // Publish complete translated cues immediately; the timeline and DB
         // commit still wait for the whole chunk to finish successfully.
-        _cues.add(previous);
+        _cues.add(cue);
       }
+
+      if (translate && !interactive && pieces.length > 1) {
+        // Nobody watches a batch job: use the shared server's parallel
+        // slots instead of translating one line at a time.
+        final texts = await _translateConcurrently(
+          translation,
+          pieces,
+          target,
+          stale,
+        );
+        if (texts == null || stale()) return;
+        for (var i = 0; i < pieces.length; i++) {
+          publish(pieces[i], texts[i]);
+        }
+      } else {
+        for (final piece in pieces) {
+          if (stale()) return;
+          final text = translate
+              ? await _translateCue(
+                  translation,
+                  piece,
+                  target,
+                  stale,
+                  showPartial: true,
+                )
+              : piece.text;
+          if (text == null || stale()) return;
+          publish(piece, text);
+        }
+      }
+      translationWatch?.stop();
       // Every segment is finished: a seek arriving now must not discard it.
       if (generation != _generation) return;
+      Duration? cacheElapsed;
       if (cache != null && _cacheKey != null && _cacheRevision != null) {
         try {
+          final saving = Stopwatch()..start();
           final saved = await cache!.save(
             _cacheKey!,
             _cacheRevision!,
@@ -1168,6 +1400,7 @@ class LocalSubtitleSession extends ChangeNotifier {
             end,
             chunkCues,
           );
+          cacheElapsed = saving.elapsed;
           if (generation != _generation) return;
           if (!saved) {
             restart();
@@ -1186,6 +1419,15 @@ class LocalSubtitleSession extends ChangeNotifier {
       // The chunk's range was recognized even if a seek arrived during the
       // cache write; its cues are complete and remain valid.
       committed = true;
+      _recentTimings.add(
+        SubtitleChunkTiming.fromWorker(
+          mediaMs: end - chunkStart,
+          result: result,
+          translation: translationWatch?.elapsed,
+          cache: cacheElapsed,
+        ),
+      );
+      if (_recentTimings.length > 16) _recentTimings.removeAt(0);
       _committedThisGeneration = true;
       _cues.sort((a, b) => a.startMs.compareTo(b.startMs));
       _markProcessed(chunkStart, end);
@@ -1205,7 +1447,7 @@ class LocalSubtitleSession extends ChangeNotifier {
         _partialCue = null;
         _dropWorker();
         _dropTranslator();
-        _prefetched = null;
+        _prefetched.clear();
       }
     } finally {
       // An abandoned chunk is redone later; keeping its partial cues would
@@ -1224,6 +1466,7 @@ class LocalSubtitleSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _prefetched.clear();
     _reportActivity();
     _generation++;
     _timer?.cancel();
@@ -1320,6 +1563,81 @@ String trimSubtitleOverlap(String previous, String next) {
     }
   }
   return next;
+}
+
+/// A recognized segment, or part of one, before translation.
+typedef SubtitleSegmentPart = ({int startMs, int endMs, String text});
+
+/// Splits a long segment (over [maxMs] and [minChars] visible characters)
+/// into readable cues at sentence ends, or at clause marks when it is a
+/// single sentence. Parts are timed by their share of the characters; long
+/// Whisper chunks can return 10 s segments. Short text, or text without
+/// such boundaries, stays one cue.
+List<SubtitleSegmentPart> splitSubtitleSegment(
+  String text,
+  int startMs,
+  int endMs, {
+  int maxMs = 7000,
+  int minChars = 32,
+}) {
+  final whole = [(startMs: startMs, endMs: endMs, text: text)];
+  final span = endMs - startMs;
+  if (span <= maxMs || text.replaceAll(_space, '').length <= minChars) {
+    return whole;
+  }
+  var pieces = _subtitlePieces(text, '。！？', '.!?…');
+  if (pieces.length < 2) pieces = _subtitlePieces(text, '，、；', ',;:');
+  if (pieces.length < 2) return whole;
+  final weights = [
+    for (final piece in pieces)
+      math.max(1, piece.replaceAll(_space, '').length),
+  ];
+  final total = weights.fold<int>(0, (sum, weight) => sum + weight);
+  final parts = <SubtitleSegmentPart>[];
+  var group = StringBuffer();
+  var groupWeight = 0, consumed = 0, groupStart = startMs;
+  for (var i = 0; i < pieces.length; i++) {
+    if (groupWeight > 0 && (groupWeight + weights[i]) * span / total > maxMs) {
+      consumed += groupWeight;
+      final boundary = startMs + (span * consumed / total).round();
+      parts.add((startMs: groupStart, endMs: boundary, text: '$group'.trim()));
+      groupStart = boundary;
+      group = StringBuffer();
+      groupWeight = 0;
+    }
+    group.write(pieces[i]);
+    groupWeight += weights[i];
+  }
+  parts.add((startMs: groupStart, endMs: endMs, text: '$group'.trim()));
+  return parts;
+}
+
+final _space = RegExp(r'\s');
+const _closingMarks = '"\'”’」』）)]】';
+
+/// Pieces of [text] ending after a mark: CJK marks always end a piece, the
+/// others only before whitespace (so "3.5" or "e.g" stay intact).
+List<String> _subtitlePieces(String text, String cjkMarks, String spacedMarks) {
+  final pieces = <String>[];
+  var from = 0;
+  for (var i = 0; i < text.length; i++) {
+    final mark = text[i];
+    final cjk = cjkMarks.contains(mark);
+    if (!cjk && !spacedMarks.contains(mark)) continue;
+    var end = i + 1;
+    while (end < text.length && _closingMarks.contains(text[end])) {
+      end++;
+    }
+    if (!cjk && end < text.length && !_space.hasMatch(text[end])) continue;
+    while (end < text.length && _space.hasMatch(text[end])) {
+      end++;
+    }
+    pieces.add(text.substring(from, end));
+    from = end;
+    i = end - 1;
+  }
+  if (from < text.length) pieces.add(text.substring(from));
+  return pieces.where((piece) => piece.trim().isNotEmpty).toList();
 }
 
 /// One automatic sidecar outcome for the player to announce.

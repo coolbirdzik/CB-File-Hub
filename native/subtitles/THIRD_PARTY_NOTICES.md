@@ -14,6 +14,12 @@ Download URLs and SHA-256 digests are pinned in
 scripts/fetch_subtitle_vulkan.py in the source repository. Upstream source:
 https://github.com/KhronosGroup/Vulkan-Loader and https://vulkan.lunarg.com/.
 
+Voice activity detection uses the Silero VAD v6.2.0 weights (MIT,
+Copyright (c) 2020-present Silero Team, https://github.com/snakers4/silero-vad)
+in the ggml conversion published at https://huggingface.co/ggml-org/whisper-vad.
+The file ggml-silero-v6.2.0.bin is pinned by revision and SHA-256 in
+CMakeLists.txt; the MIT terms below apply to it as well.
+
 nlohmann/json Copyright (c) 2013-2025 Niels Lohmann
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

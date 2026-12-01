@@ -20,6 +20,7 @@ parser.add_argument('--model', type=Path)
 parser.add_argument('--speech-sample', type=Path)
 parser.add_argument('--japanese-sample', type=Path)
 parser.add_argument('--ffmpeg', type=Path)
+parser.add_argument('--vad-model', type=Path)
 parser.add_argument('--gpu', action='store_true')
 parser.add_argument('--test-gpu-startup', action='store_true')
 args, remaining = parser.parse_known_args()
@@ -65,6 +66,112 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(rewind['reused_input'])
         self.assertEqual(rewind['samples'], 16000)
         self.assertEqual(rewind['rms'], 0)
+
+    def decode(self, start_ms, duration_ms, source=None):
+        return {'command': 'decode', 'source': str(source or self.wav), 'start_ms': start_ms,
+                'duration_ms': duration_ms}
+
+    def assert_same_audio(self, resumed, fresh, tolerance_samples=32):
+        self.assertEqual(resumed['samples'], fresh['samples'])
+        self.assertLessEqual(abs(resumed['first_audible'] - fresh['first_audible']), tolerance_samples)
+        self.assertAlmostEqual(resumed['rms'], fresh['rms'], delta=max(0.002, fresh['rms'] * 0.02))
+
+    def test_sequential_overlap_continues_without_seeking(self):
+        # The tone starts at 2 s; the second chunk overlaps the first by 800 ms.
+        first, resumed = self.run_worker(self.decode(0, 2600), self.decode(1800, 2000))
+        (fresh,) = self.run_worker(self.decode(1800, 2000))
+        self.assertFalse(first['resumed_read'])
+        self.assertTrue(abs(first['first_audible'] - 32000) <= 32, first)
+        self.assertTrue(resumed['resumed_read'])
+        self.assertFalse(fresh['resumed_read'])
+        self.assertTrue(abs(resumed['first_audible'] - 3200) <= 32, resumed)
+        self.assert_same_audio(resumed, fresh)
+
+    def test_request_inside_previous_pcm_reads_nothing_new(self):
+        whole, inside, rewind = self.run_worker(
+            self.decode(0, 4000), self.decode(1500, 1000), self.decode(0, 1000))
+        self.assertAlmostEqual(whole['samples'], 64000, delta=64)
+        self.assertTrue(inside['resumed_read'])
+        self.assertEqual(inside['samples'], 16000)
+        self.assertTrue(abs(inside['first_audible'] - 8000) <= 32, inside)
+        # Only the latest request's PCM is kept; earlier audio seeks again.
+        self.assertFalse(rewind['resumed_read'])
+        self.assertEqual(rewind['samples'], 16000)
+        self.assertEqual(rewind['rms'], 0)
+
+    def test_end_of_stream_then_seek_and_continue(self):
+        # Requests are at least 1 s long.
+        tail, inside, past_end, rewind = self.run_worker(
+            self.decode(2500, 2000), self.decode(2800, 1000), self.decode(3500, 1000), self.decode(0, 1000))
+        self.assertAlmostEqual(tail['samples'], 24000, delta=64)  # Only 1.5 s remains.
+        self.assertTrue(inside['resumed_read'])
+        self.assertEqual(inside['samples'], 16000)
+        # The drained decoder cannot continue; this request seeks instead.
+        self.assertFalse(past_end['resumed_read'])
+        self.assertAlmostEqual(past_end['samples'], 8000, delta=64)
+        self.assertGreater(past_end['rms'], 0.1)
+        self.assertFalse(rewind['resumed_read'])
+        self.assertEqual(rewind['samples'], 16000)
+        self.assertEqual(rewind['rms'], 0)
+
+    def test_release_closes_the_media_input(self):
+        first, released, second = self.run_worker(
+            self.decode(0, 1000), {'command': 'release'}, self.decode(0, 1000))
+        self.assertTrue(released['released'])
+        self.assertFalse(first['reused_input'])
+        self.assertFalse(second['reused_input'])
+        # A worker waiting in a pool must not keep the video open: Windows
+        # refuses to delete a file that FFmpeg still holds.
+        copy = self.root / 'pooled.wav'
+        copy.write_bytes(self.wav.read_bytes())
+        worker = subprocess.Popen([str(args.worker.resolve())], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8')
+        try:
+            def request(payload):
+                worker.stdin.write(json.dumps(payload) + '\n'); worker.stdin.flush()
+                return json.loads(worker.stdout.readline())
+            self.assertEqual(request({'id': 1, **self.decode(0, 1000, copy)})['samples'], 16000)
+            self.assertTrue(request({'id': 2, 'command': 'release'})['released'])
+            copy.unlink()
+            self.assertFalse(copy.exists())
+        finally:
+            worker.stdin.close()
+            worker.wait(timeout=10)
+            worker.stdout.close()
+
+    def video_fixture(self, container):
+        encoders = subprocess.run([str(args.ffmpeg), '-hide_banner', '-encoders'], capture_output=True,
+                                  text=True, timeout=30).stdout
+        if ' mpeg4 ' not in encoders or ' aac ' not in encoders:
+            self.skipTest('This ffmpeg lacks the mpeg4/aac encoders for a video fixture')
+        media = self.root / f'video.{container}'
+        subprocess.run([str(args.ffmpeg), '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=25',
+                        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100', '-t', '6',
+                        '-af', "volume=enable='lt(t,2)':volume=0", '-map', '0:v', '-map', '1:a',
+                        '-c:v', 'mpeg4', '-q:v', '5', '-g', '25', '-c:a', 'aac', str(media)],
+                       check=True, timeout=60)
+        return media
+
+    @unittest.skipUnless(args.ffmpeg, 'Pass --ffmpeg to verify seeking with a discarded video stream')
+    def test_video_containers_seek_and_resume_with_video_discarded(self):
+        for container in ('mp4', 'mkv'):
+            with self.subTest(container=container):
+                media = self.video_fixture(container)
+                tone, before, resumed, rewind = self.run_worker(
+                    self.decode(3000, 1000, media), self.decode(1500, 1000, media),
+                    self.decode(1800, 1000, media), self.decode(0, 1000, media))
+                (fresh,) = self.run_worker(self.decode(1800, 1000, media))
+                self.assertGreater(tone['rms'], 0.05)
+                # After a seek the AAC decoder has no previous frame to
+                # overlap with, so the first samples can be near silent.
+                self.assertLessEqual(tone['first_audible'], 1024)
+                self.assertFalse(before['resumed_read'])
+                # AAC starts the tone within a frame of 2 s on the media clock.
+                self.assertTrue(abs(before['first_audible'] - 8000) <= 1024, before)
+                self.assertTrue(resumed['resumed_read'])
+                self.assertTrue(abs(resumed['first_audible'] - 3200) <= 1024, resumed)
+                self.assert_same_audio(resumed, fresh, tolerance_samples=1024)
+                self.assertLess(rewind['rms'], 0.01)
 
     def test_bad_input_does_not_poison_the_next_request(self):
         first, missing, next_chunk = self.run_worker(
@@ -114,6 +221,70 @@ class WorkerTest(unittest.TestCase):
         self.assertIn('country', ' '.join(s['text'] for s in recognized['segments']).lower())
         for segment in recognized['segments']:
             self.assertTrue(0 <= segment['start_ms'] < segment['end_ms'] <= 10000)
+
+    @unittest.skipUnless(args.model and args.speech_sample and args.vad_model,
+                         'Pass --model, --speech-sample and --vad-model for VAD')
+    def test_vad_keeps_speech_timestamps_and_skips_a_tone(self):
+        ready, speech, tone, without = self.run_worker(
+            {'command': 'init', 'model': str(args.model.resolve()), 'gpu': args.gpu,
+             'vad_model': str(args.vad_model.resolve())},
+            # GPU workers skip VAD by default (it runs on the CPU); ask for it.
+            {'command': 'transcribe', 'source': str(args.speech_sample.resolve()),
+             'start_ms': 0, 'duration_ms': 10000, 'language': 'en', 'vad': True},
+            # Loud enough for the RMS gate, but not speech.
+            {'command': 'transcribe', 'source': str(self.wav), 'start_ms': 2000,
+             'duration_ms': 2000, 'language': 'en', 'vad': True},
+            {'command': 'transcribe', 'source': str(args.speech_sample.resolve()),
+             'start_ms': 0, 'duration_ms': 10000, 'language': 'en', 'vad': False})
+        self.assertTrue(ready['vad'])
+        self.assertTrue(speech['vad'])
+        self.assertFalse(without['vad'])
+        self.assertIn('country', ' '.join(s['text'] for s in speech['segments']).lower())
+        for segment in speech['segments']:
+            self.assertTrue(0 <= segment['start_ms'] < segment['end_ms'] <= 10000)
+        # VAD trims silence, so speech keeps roughly the same start time.
+        self.assertLess(abs(speech['segments'][0]['start_ms'] - without['segments'][0]['start_ms']), 1500)
+        self.assertEqual(tone['segments'], [])
+        self.assertEqual(tone['language'], 'en')
+
+    @unittest.skipUnless(args.model and args.vad_model, 'Pass --model and --vad-model for the VAD default')
+    def test_vad_defaults_to_cpu_workers_only(self):
+        ready, silent = self.run_worker(
+            {'command': 'init', 'model': str(args.model.resolve()), 'gpu': args.gpu,
+             'vad_model': str(args.vad_model.resolve())},
+            {'command': 'transcribe', 'source': str(self.wav), 'start_ms': 2000,
+             'duration_ms': 2000, 'language': 'en'})
+        self.assertTrue(ready['vad'])
+        self.assertEqual(silent['vad'], not ready['accelerated'])
+
+    @unittest.skipUnless(args.model, 'Pass --model to verify a broken VAD file is ignored')
+    def test_unreadable_vad_model_only_disables_vad(self):
+        broken = self.root / 'broken-vad.bin'
+        broken.write_bytes(b'not a model')
+        ready, silent = self.run_worker(
+            {'command': 'init', 'model': str(args.model.resolve()), 'gpu': args.gpu, 'vad_model': str(broken)},
+            {'command': 'transcribe', 'source': str(self.wav), 'start_ms': 0, 'duration_ms': 1000,
+             'language': 'en'})
+        self.assertTrue(ready['ready'])
+        self.assertFalse(ready['vad'])
+        self.assertEqual(silent['segments'], [])
+
+    @unittest.skipUnless(args.model and args.speech_sample, 'Pass --model and --speech-sample for detection')
+    def test_language_reuse_window_is_requested_media_time(self):
+        def chunks(reuse_ms):
+            commands = [{'command': 'init', 'model': str(args.model.resolve()), 'gpu': args.gpu}]
+            for position in (0, 2000, 4000):
+                commands.append({'command': 'transcribe', 'source': str(args.speech_sample.resolve()),
+                    'start_ms': position, 'duration_ms': 2000, 'language': 'auto',
+                    **({'language_reuse_ms': reuse_ms} if reuse_ms is not None else {})})
+            return self.run_worker(*commands)[1:]
+        first, second, default_third = chunks(None)
+        self.assertEqual(first['language'], 'en')
+        self.assertGreaterEqual(second['language_confidence'], 0.75)
+        self.assertTrue(default_third['language_reused'])
+        *_, short_third = chunks(1000)
+        self.assertFalse(short_third['language_reused'])
+        self.assertGreater(short_third['timings']['detect_ms'], 0)
 
     @unittest.skipUnless(args.model and args.japanese_sample, 'Pass --model and --japanese-sample for Japanese inference')
     def test_japanese_explicit_and_auto_keep_requested_timeline(self):

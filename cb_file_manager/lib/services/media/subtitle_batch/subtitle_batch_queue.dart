@@ -12,6 +12,7 @@ import 'subtitle_batch_processes.dart';
 import 'subtitle_batch_job_runner.dart';
 import 'subtitle_batch_models.dart';
 import 'subtitle_batch_store.dart';
+import 'subtitle_speed_meter.dart';
 
 enum SubtitleBatchQueueState {
   /// The user has not started the queue (or paused it).
@@ -50,7 +51,12 @@ class _Slot {
   /// Media time the session reported last; the first report (restored from
   /// the cache) is not counted as work.
   Duration? processed;
-  _Slot(this.job) : progress = job.progress;
+
+  /// Generation speed of this job, for the queue screen.
+  final SubtitleSpeedMeter speed;
+  _Slot(this.job, DateTime Function() now)
+    : progress = job.progress,
+      speed = SubtitleSpeedMeter(now: now)..reset();
 }
 
 /// Runs queued jobs, up to [SubtitleBatchStore.parallelJobs] at a time.
@@ -138,6 +144,14 @@ class SubtitleBatchQueue extends ChangeNotifier {
 
   /// Live progress of a job generated here; null for any other job.
   double? liveProgress(int jobId) => _slots[jobId]?.progress;
+
+  /// Media time per wall time of a job generated here (10 = 10× real time),
+  /// over the last minute; null for other jobs and before it is measured.
+  double? liveSpeed(int jobId) => _slots[jobId]?.speed.speed;
+
+  /// Combined speed of every job generated here; null while none runs.
+  double? get liveTotalSpeed => _slots.isEmpty ? null : _speed.speed;
+  late final _speed = SubtitleSpeedMeter(now: now);
 
   /// The oldest job this window is generating, if any.
   SubtitleBatchJob? get currentJob => _slots.values.firstOrNull?.job;
@@ -431,6 +445,9 @@ class SubtitleBatchQueue extends ChangeNotifier {
       return;
     }
     if (await store.pauseWhileWatching() && await playbackActive()) {
+      // A model kept warm for the next video would hold memory the watched
+      // video's subtitles need.
+      unawaited(SubtitleBatchJobRunner.releaseIdleWorkers());
       _set(SubtitleBatchQueueState.waitingForPlayback);
       return;
     }
@@ -461,10 +478,12 @@ class SubtitleBatchQueue extends ChangeNotifier {
       if (_disposed) {
         // dispose may run while SQLite is claiming the row. It has not seen
         // this slot, so return it before releasing the lease.
-        await _persistResult(_Slot(job), () => store.requeue(job));
+        await _persistResult(_Slot(job, now), () => store.requeue(job));
         return;
       }
-      final slot = _Slot(job);
+      final slot = _Slot(job, now);
+      // The combined speed covers continuous work, not earlier runs.
+      if (_slots.isEmpty) _speed.reset();
       _slots[job.id] = slot;
       unawaited(_run(slot));
     }
@@ -538,7 +557,10 @@ class SubtitleBatchQueue extends ChangeNotifier {
           final last = slot.processed;
           slot.processed = value;
           if (last != null && value > last) {
-            _processedMs += (value - last).inMilliseconds;
+            final work = (value - last).inMilliseconds;
+            _processedMs += work;
+            slot.speed.add(work);
+            _speed.add(work);
           }
         },
       );

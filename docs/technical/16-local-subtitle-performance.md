@@ -7,8 +7,18 @@ cross the Flutter UI isolate. The implementation and UI are described in
 
 ## Scheduling
 
-- Recognize eight seconds of media with 800 ms overlap, then prepare at most
-  one additional recognition request while translation finishes. Generation is
+- Recognize chunks with 800 ms overlap. Interactive sessions prepare at most
+  one additional request while translation finishes; batch sessions keep up to
+  three recognized chunks ahead, with only one native request in flight per
+  worker. Results are consumed and committed in media order; restart, seek or
+  cache invalidation discards stale look-ahead. Whisper encodes a fixed
+  30 s window, so batch jobs use 29.2 s chunks; a watched video uses 8 s
+  chunks until 20 s are ready ahead of the playhead, then 29.2 s. A
+  prefetched request keeps its length even if the playhead moved. A short
+  chunk measured slower than 0.6× real time switches the session to long
+  chunks until restart, since the runway could never grow. Previews
+  and Nemotron keep 8 s. The seek heuristic scales the measured recognition
+  time per media millisecond by the in-flight chunk's length. Generation is
   continuous from the playhead to the end of the media, paused or not, so
   playback normally runs over finished subtitles. Falling more than eight
   seconds behind moves the cursor to the playhead without reloading anything.
@@ -25,7 +35,15 @@ cross the Flutter UI isolate. The implementation and UI are described in
   Settings changes still restart the session.
   Display-only settings reuse model state.
 - Prepare speech and translation models concurrently, also in Auto mode. Auto detection uses supported track metadata or a longer
-  language-only context; two confident contiguous detections permit brief reuse.
+  language-only context; two confident contiguous detections permit reuse
+  for `language_reuse_ms` (≥ 30 s or two chunks when watching, 10 min in batch).
+  Each detection is an extra encoder pass (1.7–7 s for Small on CPU).
+- The worker discards non-audio streams and continues a sequential request
+  from the previous request's PCM instead of seeking. On CPU workers, Silero
+  VAD skips the encoder for chunks without speech (GPU workers skip VAD: its
+  CPU cost exceeds GPU recognition). Batch chunks translate their cues
+  concurrently over the shared server's slots, and batch speech workers are
+  pooled between videos.
 - Windows uses Vulkan by default and retries a failed GPU worker on CPU.
   Base/Small prepare a temporary CPU context before asynchronous GPU warm-up.
   The first ready CPU/GPU result wins; an outstanding CPU loser is cancelled
@@ -37,6 +55,19 @@ cross the Flutter UI isolate. The implementation and UI are described in
 - Load cached cues before loading any model. Subtitle refreshes are coalesced;
   partial text updates have a 100 ms cadence and timeline progress a one-second
   cadence when the visible text has not changed.
+- The native worker and its static Whisper/GGML dependencies use optimized
+  release compiler flags even in Flutter Debug builds (with debug symbols).
+  This is directory-local: it does not change the Flutter runner's flags.
+- The queue resource strip reports mean audio decode, ASR (including language
+  detection), translation and SQLite commit latency across the most recent
+  16 committed chunks of each active job. The tooltip also reports each
+  stage's media-time/wall-time rate. Skipped or unavailable stages are not
+  zero-time samples; overlapping stages must not be added together or
+  interpreted as the combined queue throughput. Translation includes waiting
+  for the shared server's slots.
+- Batch translation slots are independent of ASR job concurrency. The default
+  remains four; override with `--dart-define=CB_SUBTITLE_TRANSLATION_SLOTS=6`
+  (valid range 1–8) for controlled component experiments.
 
 ## Repeatable checks
 
@@ -120,6 +151,53 @@ Validation: 194 related Dart tests passed (eight existing opt-in tests skipped),
 nine GPU native tests passed, and eight CPU native tests passed (the GPU-only
 handoff test skipped). Full Flutter analysis and the shared format check passed.
 The full Windows Release build succeeded with Vulkan ON and test hooks OFF.
+
+## Windows measurement, 2026-11-30 (chunk length, demux, VAD)
+
+Same host. Input: a generated 132 s H.264 3840×2160 30 Mb/s video (MP4 and
+MKV remux) whose AAC track loops the whisper.cpp `jfk.wav` sample, so speech
+is continuous and VAD has nothing to skip. `bench_worker.py` with the previous
+Release helper (8 s chunks) against the new one (29.2 s chunks, VAD weights
+passed; the helper uses VAD only on CPU). One run per row unless noted;
+CPU rows vary by roughly ±20 % between runs on this machine.
+
+| Model, backend, language | Before: RTF | After: RTF |
+| --- | --- | --- |
+| Turbo Q5_0, Vulkan, en (2 runs) | 0.0234 / 0.0231 | 0.0118 / 0.0117 |
+| Small, Vulkan, Auto, MKV | 0.0357 | 0.0151 |
+| Turbo Q5_0, CPU, en | 1.82 (slower than real time) | 0.50 |
+| Small, CPU, Auto | 0.424 (detection 11.2 s) | 0.192 (detection 5.1 s) |
+| Small, CPU, en | 0.316 | 0.162 |
+
+Audio decode for 16 sequential 8 s requests on the same video, Turbo on
+Vulkan: MP4 997 → 118 ms, MKV 2,682 → 323 ms (discarded video stream and
+continued reads; 15 of 16 requests resumed without a seek). Decode is now
+about 5 % of a GPU chunk, so no separate decode-ahead thread was added.
+
+Silero VAD costs about 0.4 s per 30 s chunk on the CPU. With VAD, Turbo on
+Vulkan measured RTF 0.0241 instead of about 0.012, which is why accelerated
+workers skip it by default. Recognition quality (WER) was not measured by
+these benchmarks; long chunks give Whisper more context, but cue timing and
+line splitting should be spot-checked on real content.
+
+## Translation-slot measurement, 2026-12-01
+
+RTX 5070 Ti, Hy-MT2 1.8B Q4_K_M, 48 synthetic Japanese-to-Vietnamese cue
+requests per trial; warmed slots, identical prompt and generation parameters.
+The user's subtitle queue was active, so contention was uncontrolled and these
+are not isolated maximum-throughput measurements.
+
+| Slots | Cues/s | Output tokens/s |
+| --- | ---: | ---: |
+| 4 (first trial) | 4.25 | 180.53 |
+| 6 | 3.59 | 151.89 |
+| 8 | 3.25 | 138.52 |
+| 4 (second trial) | 3.77 | 159.90 |
+
+All 48 requests produced nonempty output in each trial. In this workload four
+slots were faster than six or eight; do not increase the default merely because
+more VRAM appears available. End-to-end batch throughput also depends on the
+ASR worker, media I/O and speech density.
 
 ## Limits
 

@@ -39,6 +39,28 @@ const _settings = SubtitleBatchSettings(
 
 class _IdleRunner extends SubtitleBatchJobRunner {}
 
+/// Reports a fixed generation speed for the running job.
+class _SpeedQueue extends SubtitleBatchQueue {
+  final double speed;
+  int? runningId;
+  _SpeedQueue(
+    this.speed, {
+    required super.store,
+    required super.runner,
+    required super.playbackActive,
+    required super.tick,
+    required super.modelChanges,
+    required super.resources,
+    required super.queueResources,
+  });
+
+  @override
+  double? liveSpeed(int jobId) => jobId == runningId ? speed : null;
+
+  @override
+  double? get liveTotalSpeed => speed;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
@@ -110,6 +132,7 @@ void main() {
     Future<void> Function()? interact,
     Map<String, Object> initialPrefs = const {},
     void Function(SubtitleBatchStore store)? onStore,
+    double? speed,
   }) async {
     final expectGuide = !withData;
     tester.view.devicePixelRatio = 1;
@@ -126,7 +149,35 @@ void main() {
       db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
       store = SubtitleBatchStore(openDatabase: () async => db);
       onStore?.call(store);
-      queue = SubtitleBatchQueue(
+      SubtitleBatchQueue create({
+        required SubtitleBatchStore store,
+        required SubtitleBatchJobRunner runner,
+        required Future<bool> Function() playbackActive,
+        required Duration tick,
+        required Future<Stream<void>> Function() modelChanges,
+        required SystemResourceMonitor resources,
+        required SystemResourceMonitor queueResources,
+      }) => speed == null
+          ? SubtitleBatchQueue(
+              store: store,
+              runner: runner,
+              playbackActive: playbackActive,
+              tick: tick,
+              modelChanges: modelChanges,
+              resources: resources,
+              queueResources: queueResources,
+            )
+          : _SpeedQueue(
+              speed,
+              store: store,
+              runner: runner,
+              playbackActive: playbackActive,
+              tick: tick,
+              modelChanges: modelChanges,
+              resources: resources,
+              queueResources: queueResources,
+            );
+      queue = create(
         store: store,
         runner: _IdleRunner(),
         playbackActive: () async => false,
@@ -228,7 +279,8 @@ void main() {
           message: 'Cannot read the video duration',
         );
         await store.requeue(running);
-        await store.claimNext();
+        final again = await store.claimNext();
+        if (queue case final _SpeedQueue fake) fake.runningId = again?.id;
       }
     });
     await tester.pumpWidget(
@@ -729,6 +781,33 @@ void main() {
           await tester.runAsync(store.processingOrder),
           SubtitleBatchOrder.oldestFirst,
         );
+      },
+    );
+  });
+
+  testWidgets('the running video and the queue show their speed', (
+    tester,
+  ) async {
+    await render(
+      tester,
+      size: const Size(1280, 800),
+      withData: true,
+      vietnamese: true,
+      speed: 12.4,
+      shot: 'queue-speed',
+      interact: () async {
+        final meter = find.byKey(const ValueKey('subtitle-queue-speed'));
+        expect(meter, findsOneWidget);
+        expect(
+          find.descendant(of: meter, matching: find.text('Tốc độ')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: meter, matching: find.text('12×')),
+          findsOneWidget,
+        );
+        // Only the running job's row, not finished ones.
+        expect(find.textContaining('· 12×'), findsOneWidget);
       },
     );
   });

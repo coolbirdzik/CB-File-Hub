@@ -96,6 +96,9 @@ class _ScriptedRunner extends SubtitleBatchJobRunner {
   Completer<void>? hold;
   SubtitleBatchAbort? lastAbort;
 
+  /// The running job's processed-time callback, for speed tests.
+  void Function(Duration processed)? report;
+
   /// The latest run of each path.
   final aborts = <String, SubtitleBatchAbort>{};
   int active = 0, maxActive = 0;
@@ -108,6 +111,7 @@ class _ScriptedRunner extends SubtitleBatchJobRunner {
   }) async {
     ran.add(job.path);
     lastAbort = abort;
+    report = onProcessed;
     aborts[job.path] = abort;
     active++;
     if (active > maxActive) maxActive = active;
@@ -801,6 +805,42 @@ void main() {
       runner.hold!.complete();
     });
 
+    test('shows the live speed of a running job', () async {
+      var clock = DateTime(2026, 11, 30, 12);
+      final timed = SubtitleBatchQueue(
+        store: store,
+        runner: runner,
+        playbackActive: () async => false,
+        tick: const Duration(hours: 1),
+        owner: 'me',
+        modelChanges: () async => const Stream.empty(),
+        runsJobs: true,
+        resources: SystemResourceMonitor(
+          sampler: () async => const SystemResourceSample(),
+        ),
+        now: () => clock,
+      );
+      addTearDown(timed.dispose);
+      await store.enqueue(['a'], settings: _settings, ruleName: 'r');
+      runner.hold = Completer<void>();
+      await timed.start();
+      await until(() => runner.report != null && timed.currentJobId != null);
+      final id = timed.currentJobId!;
+      expect(timed.liveSpeed(id), isNull);
+      // The first report restores the cache; it is not generated work.
+      runner.report!(const Duration(minutes: 5));
+      clock = clock.add(const Duration(seconds: 10));
+      runner.report!(const Duration(minutes: 6));
+      expect(timed.liveSpeed(id), closeTo(6, 1e-9)); // 60 s in 10 s.
+      expect(timed.liveTotalSpeed, closeTo(6, 1e-9));
+      clock = clock.add(const Duration(minutes: 2));
+      expect(timed.liveSpeed(id), 0); // Stalled.
+      runner.hold!.complete();
+      await until(() => timed.state == SubtitleBatchQueueState.idle);
+      expect(timed.liveSpeed(id), isNull);
+      expect(timed.liveTotalSpeed, isNull);
+    });
+
     test('cancelling the running job aborts it', () async {
       await store.enqueue(['a', 'b'], settings: _settings, ruleName: 'r');
       runner.hold = Completer<void>();
@@ -1224,7 +1264,8 @@ void main() {
         )).kind,
         SubtitleBatchOutcomeKind.done,
       );
-      expect(workers.first.requests, 75);
+      // Three 8 s chunks, then 29.2 s chunks once 20 s are ready ahead.
+      expect(workers.first.requests, 23);
       final progress = <double>[];
       final again = await runner.run(
         job(path, settings: settings),
@@ -1255,7 +1296,8 @@ void main() {
       expect(workers.last.requests, lessThan(60));
       final srt = await File(outcome.outputPath!).readAsString();
       expect(srt, contains('[vi] line 0'));
-      expect(srt, contains('[vi] line 591200'));
+      // The final chunk, wherever the chunk lengths placed it.
+      expect(srt, contains('[vi] line ${workers.last.starts.last}'));
     });
 
     test('skips a video whose subtitle already exists', () async {

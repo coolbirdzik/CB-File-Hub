@@ -9,11 +9,11 @@ import '../media_kit_playback.dart';
 import '../subtitle_preferences.dart';
 import '../subtitle_services.dart';
 import '../subtitle_srt.dart';
+import '../subtitle_stage_timings.dart';
 import '../subtitle_translation_pool.dart';
 import '../subtitle_worker.dart';
 import 'subtitle_batch_models.dart';
 import 'subtitle_batch_processes.dart';
-import 'subtitle_batch_store.dart';
 import 'subtitle_generated_metadata.dart';
 
 /// Settings of one batch job. Nothing is read from or written to the
@@ -85,9 +85,22 @@ typedef SubtitleBatchSessionFactory =
 /// stored under the same subtitle cache key and reused when the video is
 /// opened later.
 class SubtitleBatchJobRunner {
+  // Tune translation independently from the number of videos/ASR workers.
+  // Four currently has the best measured throughput on the Windows test GPU.
   static final _translationPool = SubtitleTranslationPool(
-    slots: SubtitleBatchStore.maxParallelJobs,
+    slots: const int.fromEnvironment(
+      'CB_SUBTITLE_TRANSLATION_SLOTS',
+      defaultValue: 4,
+    ).clamp(1, 8),
     onProcessStarted: SubtitleBatchProcesses.instance.register,
+  );
+
+  /// Speech workers survive from one video to the next; see
+  /// [SubtitleWorkerPool].
+  static final _workerPool = SubtitleWorkerPool(
+    create: () => SubtitleWorker(
+      onProcessStarted: SubtitleBatchProcesses.instance.register,
+    ),
   );
   final PlaybackPlayer Function() createPlayer;
   final Future<SharedPreferences> Function() loadPrefs;
@@ -98,6 +111,13 @@ class SubtitleBatchJobRunner {
   /// A session with nothing left to schedule that has not covered the whole
   /// video is stuck; one making no progress for [stallTimeout] is too.
   final Duration idleTimeout, stallTimeout, watchInterval;
+  final _activeSessions = <int, LocalSubtitleSession>{};
+
+  /// Recent committed work in this runner only; each stage is measured
+  /// independently because recognition, translation and jobs overlap.
+  SubtitleStageTimings get stageTimings => SubtitleStageTimings.summarize(
+    _activeSessions.values.expand((session) => session.recentTimings),
+  );
 
   SubtitleBatchJobRunner({
     PlaybackPlayer Function()? createPlayer,
@@ -123,11 +143,12 @@ class SubtitleBatchJobRunner {
       interactive: false,
       wholeMedia: true,
       translationPool: _translationPool,
-      createWorker: () => SubtitleWorker(
-        onProcessStarted: SubtitleBatchProcesses.instance.register,
-      ),
+      createWorker: _workerPool.lease,
     );
   }
+
+  /// Stops idle pooled speech workers, e.g. before playback needs the GPU.
+  static Future<void> releaseIdleWorkers() => _workerPool.drain();
 
   /// Fraction of the timeline that is recognized and translated.
   static double progressOf(SubtitleProgress progress) {
@@ -204,6 +225,7 @@ class SubtitleBatchJobRunner {
       preferences = SubtitleBatchPreferences(prefs, settings);
       final created = factory(player, preferences);
       session = created;
+      _activeSessions[job.id] = created;
       final result = Completer<SubtitleBatchOutcome>();
       var lastReported = -1.0;
       var processed = Duration.zero;
@@ -306,8 +328,14 @@ class SubtitleBatchJobRunner {
     } finally {
       watchdog?.cancel();
       if (listener != null) session?.removeListener(listener);
+      if (identical(_activeSessions[job.id], session)) {
+        _activeSessions.remove(job.id);
+      }
       session?.dispose();
       preferences?.dispose();
+      // Pausing or yielding to playback must free the model memory now; a
+      // finished job keeps its worker warm for the next video.
+      if (abort.aborted) unawaited(releaseIdleWorkers());
       try {
         await player.dispose().timeout(const Duration(seconds: 5));
       } catch (_) {

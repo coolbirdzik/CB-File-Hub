@@ -35,7 +35,7 @@ Track choices sort by their English labels while retaining their original stream
 IDs. The subtitle HUD shows the recognized audio/output language pair in English.
 
 Auto recognition decodes up to 30 seconds of context for language identification
-while emitting only the requested eight-second chunk. This improves Japanese
+while emitting only the requested chunk. This improves Japanese
 detection when short windows contain too little speech; music and silent intros
 can still be ambiguous. Choose **Japanese** explicitly when the audio language
 is known. Silence detection only measures the requested chunk, so later speech
@@ -114,9 +114,29 @@ file deletion retains its metadata and presents an error, allowing a retry.
 the resolved local, UNC or HTTP/proxy source and selected audio stream. It
 resamples to 16 kHz mono, keeps original media timestamps and runs whisper.cpp.
 Mute, player volume and playback rate do not change recognition input.
+Every other stream is discarded (`AVDISCARD_ALL`), so demuxers skip video
+payload; MP4 never reads it. A request that starts inside the previous
+request's decoded audio (the usual 800 ms overlap) continues the same decoder
+from the retained PCM instead of seeking back; any other position seeks.
+When the bundled Silero VAD weights load, a CPU worker recognizes only detected
+speech: a chunk of music or noise skips the encoder, and timestamps are mapped
+back to the chunk. whisper.cpp runs Silero on the CPU (about 0.4 s per 30 s
+chunk), which is longer than a GPU needs to recognize the chunk, so
+accelerated workers skip VAD unless a request sets `vad`. A missing or
+unreadable VAD file only disables VAD.
 
-`LocalSubtitleSession` schedules eight-second chunks with an 800 ms context
-overlap. Generation runs continuously from the playhead to the end of the media,
+`LocalSubtitleSession` schedules chunks with an 800 ms context overlap. Whisper
+always encodes a 30 s window, so short chunks waste most of it: batch jobs use
+29.2 s chunks (29.2 s + 800 ms fills the window; the worker clamps requests to
+30 s), and a watched video starts with 8 s chunks for quick first subtitles,
+then switches to 29.2 s once 20 s are ready ahead of the playhead. Seeking to
+unprocessed media starts with short chunks again. When a short chunk takes
+more than 0.6× its media time (e.g. Large v3 Turbo on a CPU), short chunks
+could never build that runway, so the session uses long chunks until the next
+restart. The file browser preview and
+Nemotron (one segment per request, linear cost) keep 8 s chunks. Segments
+longer than 7 s with more than 32 visible characters are split into cues at
+sentence ends (or clause marks), timed by character share. Generation runs continuously from the playhead to the end of the media,
 also while playback is paused; it stops only when subtitles are disabled or the
 player closes (leaving the video, closing its tab or window disposes the
 session and kills the whisper worker and llama-server). The file browser's
@@ -176,8 +196,10 @@ edited exports and older exports without verifiable provenance are kept. A
 subtitle cleanup failure is reported even if the video was already deleted.
 The app's subtitle cache is unaffected.
 
-Recognition can prepare one chunk while translation processes the preceding
-chunk. Translation tokens appear provisionally in the subtitle area; completed
+Interactive recognition can prepare one chunk while translation processes the
+preceding chunk. Batch recognition prepares up to three ahead, sequentially on
+its own native worker, and translation consumes them in media order.
+Translation tokens appear provisionally in the subtitle area; completed
 cues replace them, and only successfully completed chunks reach the cache.
 A seek is a cursor move, not a restart: finished cues, processed ranges, the
 cache key and both loaded models are kept, and an immediate cache read shows
@@ -194,8 +216,9 @@ target, including Auto detection; with Auto this costs translation-model memory
 even when the audio turns out to be in the subtitle language.
 
 Auto detection uses a supported audio-track language hint when available.
-Otherwise two confident, contiguous detections allow reuse for up to thirty
-seconds of media before checking again. A seek or track change resets this
+Otherwise two confident, contiguous detections allow reuse before checking
+again: at least thirty seconds of media (two chunks when chunks are long) in a
+watched video, ten minutes in a batch job (`language_reuse_ms`). A seek or track change resets this
 memory. See [performance validation](../technical/16-local-subtitle-performance.md).
 
 ## Subtitle cache
@@ -236,8 +259,27 @@ with 2048 context tokens per slot; a separate HTTP connection per video keeps
 cancellation independent. Different model artifacts use separate servers.
 The final lease stops the shared process and releases its model weights; a
 failed process can be reloaded once for subsequent requests. Interactive video
-subtitles retain their dedicated single-slot server.
+subtitles retain their dedicated single-slot server. A batch chunk translates
+its cues concurrently over the pool's slots and keeps their order; a watched
+video still translates one cue at a time with visible tokens.
 
+Batch speech workers are pooled (`SubtitleWorkerPool`): a finished job sends
+`release` (the helper closes the video, so it can be moved or deleted) and the
+loaded model waits up to 30 s for the next video with the same model. Only a
+healthy, idle worker in its original GPU/CPU mode is reused; a failed or busy
+worker, or one that fell back to CPU, is stopped as before. Pausing, a lease
+loss, yielding to playback or waiting for playback to finish drains idle
+workers immediately.
+
+The Subtitle Queue shows its generation speed: video time produced per second
+of real time over the last minute (`12×` finishes a 12-minute video in about a
+minute). The resource strip shows the combined speed of all running videos,
+and each running video's row, tile or card shows its own. Speed appears after
+three seconds of work and decays to `0×` when a job stalls. Only the window
+that runs the queue measures it; other windows show the queue without speed.
+It also shows the average audio decode, ASR (including detection), translation
+and SQLite commit time per recent committed chunk. Their tooltips show the
+individual media-time/wall-time ratios, not combined queue throughput.
 The Subtitle Queue resource meters count only its registered recognition and
 translation child processes: CPU as a share of all CPU cores, private resident
 RAM, GPU engine utilization, dedicated VRAM and read/write I/O throughput.
@@ -301,7 +343,10 @@ A rebuild is required; hot reload cannot install the helper executable.
   and llama DLLs. Vulkan acceleration is enabled by default; CMake downloads and
   verifies pinned build tools into the ignored build cache without installing
   an SDK or changing drivers. Python 3.9+ is required for this build step.
-  `CB_SUBTITLE_VULKAN=OFF` produces a CPU-only build. Runtime GPU failures retry
+  `CB_SUBTITLE_VULKAN=OFF` produces a CPU-only build. CMake also downloads the
+  Silero VAD v6.2.0 weights (`ggml-silero-v6.2.0.bin`, 885 KB, MIT, pinned
+  revision and SHA-256) and installs them beside the helper; macOS stages them
+  in `Contents/Resources/subtitles`. Runtime GPU failures retry
   in a fresh CPU worker. Base/Small can produce CPU results while the GPU warms
   up, switching to the ready GPU without waiting for a losing CPU operation.
   Translation uses the existing bundled llama.cpp runtime with one interactive
@@ -353,7 +398,7 @@ resampling, seek offsets, Unicode paths, multiple audio tracks, protocol errors
 and optional real-model recognition/timestamps. Example, from the repo root:
 
 ```powershell
-python native/subtitles/test_worker.py --worker <worker.exe> --model <ggml-base.bin> --speech-sample <jfk.wav> --ffmpeg <ffmpeg.exe> -v
+python native/subtitles/test_worker.py --worker <worker.exe> --model <ggml-base.bin> --speech-sample <jfk.wav> --ffmpeg <ffmpeg.exe> --vad-model <ggml-silero-v6.2.0.bin> -v
 ```
 
 Windows checks include real Whisper recognition and real Hy-MT2 translation

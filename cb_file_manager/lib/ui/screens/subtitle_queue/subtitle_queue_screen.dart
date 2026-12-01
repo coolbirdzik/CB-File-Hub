@@ -17,6 +17,7 @@ import '../../../services/media/subtitle_batch/subtitle_batch_queue.dart';
 import '../../../services/media/subtitle_batch/subtitle_batch_scanner.dart';
 import '../../../services/media/subtitle_batch/subtitle_batch_store.dart';
 import '../../../services/media/subtitle_batch/subtitle_generated_cleanup.dart';
+import '../../../services/media/subtitle_batch/subtitle_speed_meter.dart';
 import '../../../services/media/subtitle_preferences.dart';
 import '../../../services/media/subtitle_services.dart';
 import '../../components/common/app_toast.dart';
@@ -170,6 +171,12 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
   double _progressOf(SubtitleBatchJob job) =>
       _queue.liveProgress(job.id) ??
       (job.status == SubtitleBatchStatus.done ? 1 : job.progress);
+
+  /// `12×` for a job this window is generating, once measured.
+  String? _speedOf(SubtitleBatchJob job) {
+    final speed = _queue.liveSpeed(job.id);
+    return speed == null ? null : formatSubtitleSpeed(speed);
+  }
 
   Future<void> _loadViewPreferences() async {
     try {
@@ -1728,7 +1735,8 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
   Widget? _resourceStrip(AppLocalizations l) {
     final monitor = _queue.queueResources;
     final auto = _parallelJobs == SubtitleBatchStore.autoParallelJobs;
-    if (!monitor.supported && !auto) return null;
+    final speed = _queue.liveTotalSpeed;
+    final timings = _queue.runner.stageTimings;
     final c = context.cbColors;
     final sample = monitor.latest;
     final meters = <Widget>[
@@ -1762,6 +1770,38 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
             ),
           ),
         ),
+      if (speed != null)
+        Tooltip(
+          key: const ValueKey('subtitle-queue-speed'),
+          message: l.subtitleQueueSpeedTooltip,
+          child: _meter(
+            l.subtitleQueueSpeed,
+            null,
+            formatSubtitleSpeed(speed),
+            showBar: false,
+          ),
+        ),
+      // Measured stage costs for recently committed chunks. Stages overlap,
+      // so do not add them or confuse their rates with total queue speed.
+      for (final (name, timing) in [
+        ('Audio', timings.decode),
+        ('ASR', timings.recognition),
+        ('MT', timings.translation),
+        ('SQLite', timings.cache),
+      ])
+        if (timing != null)
+          Tooltip(
+            key: ValueKey('subtitle-queue-stage-$name'),
+            message:
+                '$name: ${timing.averageMs.toStringAsFixed(1)} ms/chunk'
+                '${timing.speed == null ? '' : ' · ${formatSubtitleSpeed(timing.speed!)}'}',
+            child: _meter(
+              name,
+              null,
+              '${(timing.averageMs / 1000).toStringAsFixed(3)} s',
+              showBar: false,
+            ),
+          ),
       if (monitor.supported) ...[
         _meter('CPU', sample?.cpu, _percent(sample?.cpu)),
         _meter(
@@ -2465,7 +2505,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                     )
                   else
                     text(
-                      _statusLabel(l, job.status),
+                      [_statusLabel(l, job.status), ?_speedOf(job)].join(' · '),
                       tone: running ? c.accent.text : null,
                     ),
                 Expanded(
@@ -2597,7 +2637,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                   ),
                 ),
                 Text(
-                  '${(progress * 100).floor()}%',
+                  ['${(progress * 100).floor()}%', ?_speedOf(job)].join(' · '),
                   style: CbTypography.caption.copyWith(color: c.textSecondary),
                 ),
               ],
@@ -2664,8 +2704,11 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                     _failureLink(job, failure, CbTypography.caption)
                   else
                     Text(
-                      '${_statusLabel(l, job.status)} · '
-                      '${(progress * 100).floor()}%',
+                      [
+                        _statusLabel(l, job.status),
+                        '${(progress * 100).floor()}%',
+                        ?_speedOf(job),
+                      ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: CbTypography.caption.copyWith(
@@ -2759,6 +2802,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
       if (running ||
           (job.status == SubtitleBatchStatus.pending && progress > 0))
         '${(progress * 100).floor()}%',
+      ?_speedOf(job),
       '${_language(l, settings.sourceLanguage)} → '
           '${_language(l, settings.targetLanguage, target: true)}',
       if (job.ruleName.isNotEmpty) job.ruleName,

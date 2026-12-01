@@ -125,6 +125,8 @@ print('Loaded all canonical LiteRT DLLs')
 
     def test_shared_ffmpeg_cli_and_isolated_subtitle_decoder(self):
         self.assertTrue((self.bundle / 'subtitles/vulkan-1.dll').is_file())
+        # Silero VAD weights beside the helper (SubtitleWorker.vadModelPath).
+        self.assertEqual((self.bundle / 'subtitles/ggml-silero-v6.2.0.bin').stat().st_size, 885098)
         self.assertFalse(list((self.bundle / 'subtitles').glob('av*-*.dll')))
         self.assertFalse(list((self.bundle / 'ffmpeg').glob('*.dll')))
         env = dict(os.environ, PATH=str(self.bundle) + os.pathsep + os.environ.get('PATH', ''))

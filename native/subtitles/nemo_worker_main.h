@@ -68,8 +68,8 @@ static NemoRecognizer nemo_load(const std::string& path, bool gpu) {
 
 static json nemo_transcribe(nemo_speech_asr_recognizer* recognizer, const json& request) {
     const auto started = Clock::now();
-    bool reused = false;
-    auto pcm = decode(request, &reused);
+    bool reused = false, resumed = false;
+    auto pcm = decode(request, &reused, &resumed);
     const double decode_ms = milliseconds(started);
     const int64_t base = std::max<int64_t>(0, request.value("start_ms", int64_t(0)));
     const int64_t audio_ms = pcm.size() * 1000 / rate;
@@ -79,7 +79,7 @@ static json nemo_transcribe(nemo_speech_asr_recognizer* recognizer, const json& 
     const auto locale = nemo_languages.find(language);
     if (locale == nemo_languages.end()) throw std::runtime_error("Unsupported audio language");
     json response = {{"segments", json::array()}, {"language", language}, {"audio_ms", audio_ms},
-        {"reused_input", reused}, {"timings", {{"decode_ms", decode_ms}, {"detect_ms", 0}, {"asr_ms", 0}}}};
+        {"reused_input", reused}, {"resumed_read", resumed}, {"timings", {{"decode_ms", decode_ms}, {"detect_ms", 0}, {"asr_ms", 0}}}};
     double energy = 0;
     for (const float sample : pcm) energy += sample * sample;
     if (pcm.empty() || std::sqrt(energy / pcm.size()) <= 0.0005) return response;
@@ -139,10 +139,10 @@ int main() {
                 response = nemo_transcribe(recognizer.get(), request);
                 response["backend"] = gpu ? "gpu" : "cpu";
             } else if (command == "decode") {
-                bool reused = false;
-                const auto pcm = decode(request, &reused);
-                double energy = 0; for (const float sample : pcm) energy += sample * sample;
-                response = {{"samples", pcm.size()}, {"rms", pcm.empty() ? 0 : std::sqrt(energy / pcm.size())}, {"reused_input", reused}};
+                response = decode_response(request);
+            } else if (command == "release") {
+                release_input();
+                response = {{"released", true}};
             } else throw std::runtime_error("Unknown command");
             response["id"] = id;
         } catch (const std::exception& e) { response = {{"id", id}, {"error", e.what()}}; }

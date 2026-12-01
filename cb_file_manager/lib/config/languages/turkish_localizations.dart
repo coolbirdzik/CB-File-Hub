@@ -7854,6 +7854,12 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String subtitleQueueAutoLimit(int count) => 'Otomatik: aynı anda $count';
   @override
+  String get subtitleQueueSpeed => 'Hız';
+  @override
+  String get subtitleQueueSpeedTooltip =>
+      'Son bir dakikada gerçek zamanın her saniyesinde işlenen video süresi. '
+      '10×, 10 dakikalık bir videoyu yaklaşık 1 dakikada bitirir.';
+  @override
   String subtitleQueueRetrying(int attempt, int max) =>
       'Yeniden denenecek ($attempt/$max)';
   @override

@@ -7774,6 +7774,12 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String subtitleQueueAutoLimit(int count) => 'Tự động: $count video cùng lúc';
   @override
+  String get subtitleQueueSpeed => 'Tốc độ';
+  @override
+  String get subtitleQueueSpeedTooltip =>
+      'Thời lượng video xử lý được trong mỗi giây thực, tính trong phút gần nhất. '
+      '10× xong video 10 phút trong khoảng 1 phút.';
+  @override
   String subtitleQueueRetrying(int attempt, int max) =>
       'Đang chờ thử lại ($attempt/$max)';
   @override

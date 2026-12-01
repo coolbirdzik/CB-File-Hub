@@ -52,6 +52,6 @@ for arch in ${ARCHS:-$(uname -m)}; do
     cmake --build "$build" --config Release --target cb-subtitle-worker --parallel 4
     helpers+=("$build/bin/cb-subtitle-worker")
 done
-bash "$SCRIPT_DIR/stage_macos_subtitle_runtime.sh" \
+CB_SUBTITLE_VAD_MODEL="$build/ggml-silero-v6.2.0.bin" bash "$SCRIPT_DIR/stage_macos_subtitle_runtime.sh" \
     "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH" \
     "$build/_deps/whisper-src/LICENSE" "$source_dir/COPYING.LGPLv2.1" "${helpers[@]}"
