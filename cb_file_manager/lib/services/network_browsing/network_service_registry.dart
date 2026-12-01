@@ -1,11 +1,18 @@
 // For Uri encoding
+import 'dart:convert';
 import 'dart:io';
+import '../../models/database/network_credentials.dart';
+import '../network_credentials_service.dart';
+import 'ftp_client/ftp_client.dart' show FtpClient;
 import 'network_service_base.dart';
 import 'smb_service.dart'; // Reverted back to the original smb_service
 import 'mobile_smb_service.dart'; // Mobile SMB service for Android/iOS
 import 'ftp_service.dart';
 import 'webdav_service.dart';
 import 'sftp_service.dart';
+
+/// Saved logins of one service type (`FTP`, `SMB`, ...).
+typedef SavedLogins = List<NetworkCredentials> Function(String serviceType);
 
 /// Registry for managing all network service providers
 class NetworkServiceRegistry {
@@ -15,13 +22,16 @@ class NetworkServiceRegistry {
 
   /// An independent registry, useful for embedded sessions and tests without
   /// loading platform-native providers.
-  NetworkServiceRegistry.withServices(Iterable<NetworkServiceBase> services) {
+  NetworkServiceRegistry.withServices(
+    Iterable<NetworkServiceBase> services, {
+    SavedLogins? savedLogins,
+  }) : _savedLogins = savedLogins ?? _storedLogins {
     for (final service in services) {
       _registerService(service);
     }
   }
 
-  NetworkServiceRegistry._() {
+  NetworkServiceRegistry._() : _savedLogins = _storedLogins {
     // Register all available services
     // Use MobileSMBService for mobile platforms, SMBService for desktop
     if (Platform.isAndroid || Platform.isIOS) {
@@ -38,6 +48,23 @@ class NetworkServiceRegistry {
   // Key: The service's internal basePath (e.g., smb://host/share)
   // Value: The service instance
   final Map<String, NetworkServiceBase> _activeConnections = {};
+
+  final SavedLogins _savedLogins;
+
+  /// One restore per server: a second connect to the same FTP server would
+  /// disconnect the first and strand the tab that was using it.
+  final Map<String, Future<ConnectionResult?>> _restoring = {};
+
+  static List<NetworkCredentials> _storedLogins(String serviceType) {
+    try {
+      return NetworkCredentialsService().getCredentialsByServiceType(
+        serviceType,
+      );
+    } catch (_) {
+      // The store is not open yet (early startup, tests): nothing saved.
+      return const [];
+    }
+  }
 
   /// Register a new network service
   void _registerService(NetworkServiceBase service) {
@@ -74,9 +101,12 @@ class NetworkServiceRegistry {
     Map<String, dynamic>? additionalOptions,
   }) async {
     final prototype = getServiceByName(serviceName);
-    final service = switch (prototype) {
+    final NetworkServiceBase? service = switch (prototype) {
       FTPService() => FTPService(),
       SFTPService() => SFTPService(),
+      // One instance per server: reusing the shared one would repoint every
+      // open WebDAV tab at the newest server.
+      WebDAVService() => WebDAVService(),
       _ => prototype,
     };
     if (service == null) {
@@ -142,6 +172,84 @@ class NetworkServiceRegistry {
     } else {
       return serviceConnectionResult; // Return original error result
     }
+  }
+
+  /// The saved login an FTP or WebDAV tab [tabPath] was opened with, if any.
+  /// A tab reopened after a restart points at a server with no live
+  /// connection.
+  NetworkCredentials? savedLoginForPath(String tabPath) {
+    final parts = tabPath.startsWith('#network/')
+        ? tabPath.substring('#network/'.length).split('/')
+        : const <String>[];
+    if (parts.length < 2) return null;
+    final Uri target;
+    try {
+      // FTP paths carry `user@host:port`; WebDAV paths only the host.
+      target = Uri.parse('network://${Uri.decodeComponent(parts[1])}');
+    } on FormatException {
+      return null;
+    }
+    if (target.host.isEmpty) return null;
+    final (String serviceType, String? user) = switch (parts[0].toUpperCase()) {
+      'FTP' => ('FTP', Uri.decodeComponent(target.userInfo)),
+      'WEBDAV' => ('WebDAV', null),
+      _ => ('', null),
+    };
+    if (serviceType.isEmpty) return null;
+    NetworkCredentials? best;
+    for (final saved in _savedLogins(serviceType)) {
+      if (saved.normalizedHost.toLowerCase() != target.host.toLowerCase()) {
+        continue;
+      }
+      if (user != null && user.isNotEmpty) {
+        // A blank saved FTP username logs in as `anonymous`, as the path shows.
+        final login = FtpClient.loginCredentials(
+          saved.username,
+          saved.password,
+        );
+        if (login.username != user) continue;
+      }
+      if (target.hasPort && saved.port != null && saved.port != target.port) {
+        continue;
+      }
+      if (best == null || saved.lastConnected.isAfter(best.lastConnected)) {
+        best = saved;
+      }
+    }
+    return best;
+  }
+
+  /// Reconnects the FTP or WebDAV tab [tabPath] from its saved login. Returns
+  /// null when there is no saved login. Concurrent calls for one server share
+  /// a single connect.
+  Future<ConnectionResult?> restoreConnectionForPath(String tabPath) {
+    final saved = savedLoginForPath(tabPath);
+    if (saved == null) return Future.value(null);
+    final key = '${saved.uniqueKey}:${saved.port}';
+    return _restoring[key] ??=
+        () async {
+          Map<String, dynamic>? options;
+          try {
+            final decoded = saved.additionalOptions == null
+                ? null
+                : jsonDecode(saved.additionalOptions!);
+            if (decoded is Map) options = Map<String, dynamic>.from(decoded);
+          } on FormatException {
+            options = null;
+          }
+          return connect(
+            serviceName: saved.serviceType,
+            host: saved.host,
+            username: saved.username,
+            password: saved.password,
+            port: saved.port,
+            additionalOptions: options,
+          );
+        }().whenComplete(() {
+          // A block body: `remove` returns this very future, and whenComplete
+          // would wait on it and never finish.
+          _restoring.remove(key);
+        });
   }
 
   /// Get a connected service by its path prefix

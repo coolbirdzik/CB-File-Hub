@@ -145,13 +145,45 @@ class NetworkBrowsingBloc
     final int requestId = ++_directoryRequestId;
     _activeDirectoryRequestId = requestId;
 
-    final NetworkServiceBase? service = _registry.getServiceForPath(event.path);
+    NetworkServiceBase? service = _registry.getServiceForPath(event.path);
+    String? restoreError;
+    if (service == null && _registry.savedLoginForPath(event.path) != null) {
+      // A tab reopened after a restart has no live connection; log in again
+      // from the saved login so Try again recovers instead of repeating the
+      // same error.
+      emit(
+        state.copyWith(
+          isLoading: true,
+          isLoadingMore: false,
+          currentPath: event.path,
+          clearDirectories: true,
+          clearFiles: true,
+          clearErrorMessage: true,
+          clearCurrentService: true,
+        ),
+      );
+      ConnectionResult? restored;
+      try {
+        restored = await _registry
+            .restoreConnectionForPath(event.path)
+            .timeout(_listingTimeout);
+      } catch (e) {
+        restoreError = '$e';
+      }
+      if (isClosed || requestId != _activeDirectoryRequestId) return;
+      if (restored != null && !restored.success) {
+        restoreError = restored.errorMessage;
+      }
+      service = _registry.getServiceForPath(event.path);
+    }
     if (service == null) {
       emit(
         state.copyWith(
           isLoading: false,
           isLoadingMore: false,
-          errorMessage: 'No connected service found for path: ${event.path}',
+          errorMessage:
+              restoreError ??
+              'No connected service found for path: ${event.path}',
           currentPath: event.path,
           clearDirectories: true,
           clearFiles: true,
@@ -185,6 +217,10 @@ class NetworkBrowsingBloc
     );
   }
 
+  static Duration get _listingTimeout => (Platform.isAndroid || Platform.isIOS)
+      ? const Duration(seconds: 12)
+      : const Duration(seconds: 8);
+
   @override
   Future<void> close() {
     // Ignore in-flight listings when their owning browser tab is disposed.
@@ -199,9 +235,7 @@ class NetworkBrowsingBloc
   }) async {
     if (isClosed || requestId != _activeDirectoryRequestId) return;
     try {
-      final Duration timeout = (Platform.isAndroid || Platform.isIOS)
-          ? const Duration(seconds: 12)
-          : const Duration(seconds: 8);
+      final Duration timeout = _listingTimeout;
 
       List<FileSystemEntity> contents;
       try {

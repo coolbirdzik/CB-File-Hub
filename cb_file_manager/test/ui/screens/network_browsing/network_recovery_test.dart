@@ -424,13 +424,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      for (final button
-          in find.byType(CbButton).evaluate().map((e) => e.widget).toList()) {
-        final finder = find.byWidget(button);
-        await tester.ensureVisible(finder);
-        await tester.tap(finder);
+      // By position: Try again rebuilds the row, replacing button instances.
+      final buttons = find.byType(CbButton);
+      final count = buttons.evaluate().length;
+      for (var i = 0; i < count; i++) {
+        await tester.ensureVisible(buttons.at(i));
+        await tester.tap(buttons.at(i));
+        await tester.pump();
+        if (retryCount == 1 && i == 1) {
+          // An attempt that fails at once must still visibly respond.
+          expect(tester.widget<CbButton>(buttons.at(1)).loading, isTrue);
+        }
         await tester.pumpAndSettle();
       }
+      expect(tester.widget<CbButton>(buttons.at(1)).loading, isFalse);
       expect([connectionsCount, retryCount, homeCount], [1, 1, 1]);
       expect(tester.takeException(), isNull);
     });

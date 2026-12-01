@@ -46,6 +46,7 @@ class CurlFtpsClient extends FtpClient {
   Future<Uint8List> _request(
     String path, {
     String? upload,
+    String? saveTo,
     List<String> commands = const [],
     bool noBody = false,
     void Function(int)? progress,
@@ -80,6 +81,7 @@ class CurlFtpsClient extends FtpClient {
       if (trustedCertificatePath != null)
         'cacert = ${quote(trustedCertificatePath!)}',
       if (upload != null) 'upload-file = ${quote(upload)}',
+      if (saveTo != null) 'output = ${quote(saveTo)}',
       if (noBody) 'head',
       for (final command in commands) 'quote = ${quote(command)}',
     ].join('\n');
@@ -191,6 +193,16 @@ class CurlFtpsClient extends FtpClient {
       _commands(['RNFR ${_path(oldName)}', 'RNTO ${_path(newName)}']);
   @override
   Future<Uint8List?> downloadFile(String remotePath) => _request(remotePath);
+  @override
+  Future<void> downloadToFile(
+    String remotePath,
+    String localPath, {
+    void Function(int bytesReceived)? onProgress,
+  }) async {
+    await _request(remotePath, saveTo: File(localPath).absolute.path);
+    onProgress?.call(await File(localPath).length());
+  }
+
   @override
   Future<Uint8List?> downloadFileWithProgress(
     String remotePath,

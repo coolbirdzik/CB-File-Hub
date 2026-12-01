@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -5,7 +7,7 @@ import '../../../../config/languages/app_localizations.dart';
 import '../../../../design_system/primitives/cb_button.dart';
 
 /// Recovery stays usable even in a short window or with a long server error.
-class NetworkRecoveryView extends StatelessWidget {
+class NetworkRecoveryView extends StatefulWidget {
   final String path;
   final String errorMessage;
   final VoidCallback onRetry;
@@ -21,8 +23,36 @@ class NetworkRecoveryView extends StatelessWidget {
     required this.onHome,
   });
 
+  /// How long Try again shows it is working. An attempt that fails at once
+  /// returns the same screen, which would otherwise look like a dead button.
+  static const retryFeedback = Duration(milliseconds: 700);
+
+  @override
+  State<NetworkRecoveryView> createState() => _NetworkRecoveryViewState();
+}
+
+class _NetworkRecoveryViewState extends State<NetworkRecoveryView> {
+  Timer? _retryFeedback;
+
+  @override
+  void dispose() {
+    _retryFeedback?.cancel();
+    super.dispose();
+  }
+
+  void _retry() {
+    setState(() {
+      _retryFeedback = Timer(NetworkRecoveryView.retryFeedback, () {
+        if (mounted) setState(() => _retryFeedback = null);
+      });
+    });
+    widget.onRetry();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final path = widget.path;
+    final errorMessage = widget.errorMessage;
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     return Center(
@@ -60,18 +90,19 @@ class NetworkRecoveryView extends StatelessWidget {
                     label: l10n.networkConnections,
                     icon: PhosphorIconsLight.plugs,
                     variant: CbButtonVariant.primary,
-                    onPressed: onConnections,
+                    onPressed: widget.onConnections,
                   ),
                   CbButton(
                     label: l10n.tryAgain,
                     icon: PhosphorIconsLight.arrowClockwise,
-                    onPressed: onRetry,
+                    loading: _retryFeedback != null,
+                    onPressed: _retry,
                   ),
                   CbButton(
                     label: l10n.home,
                     icon: PhosphorIconsLight.house,
                     variant: CbButtonVariant.ghost,
-                    onPressed: onHome,
+                    onPressed: widget.onHome,
                   ),
                 ],
               ),

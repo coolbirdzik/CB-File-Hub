@@ -46,7 +46,7 @@ class FtpFileInfo implements FileSystemEntity {
   FileSystemEntity get absolute => this; // Already absolute in FTP context
 
   @override
-  Directory get parent => Directory(pathlib.dirname(path));
+  Directory get parent => Directory(pathlib.posix.dirname(path));
 
   /// Parses a directory listing in standard Unix-like format
   ///
@@ -134,7 +134,7 @@ class FtpFileInfo implements FileSystemEntity {
         else if (trimmedLine.isNotEmpty) {
           // If we can't determine format, just create an entry with minimal info
           final name = trimmedLine;
-          final path = pathlib.join(currentPath, name);
+          final path = pathlib.posix.join(currentPath, name);
           // Guess if it's a directory (no extension typically)
           final hasExtension = name.contains('.');
 
@@ -313,7 +313,7 @@ class FtpFileInfo implements FileSystemEntity {
       }
 
       // Construct the full path
-      final fullPath = pathlib.join(currentPath, fileName);
+      final fullPath = pathlib.posix.join(currentPath, fileName);
 
       return FtpFileInfo(
         name: fileName,
@@ -377,7 +377,7 @@ class FtpFileInfo implements FileSystemEntity {
       final name = parts.sublist(nameStartIndex).join(' ');
 
       // Construct the full path
-      final fullPath = pathlib.join(currentPath, name);
+      final fullPath = pathlib.posix.join(currentPath, name);
 
       return FtpFileInfo(
         name: name,
@@ -455,7 +455,7 @@ class FtpFileInfo implements FileSystemEntity {
       if (name.isEmpty) return null;
 
       // Construct the full path
-      final fullPath = pathlib.join(currentPath, name);
+      final fullPath = pathlib.posix.join(currentPath, name);
 
       return FtpFileInfo(
         name: name,

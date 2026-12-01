@@ -37,6 +37,22 @@ class FtpClient {
   // Completer for the current command
   Completer<FtpResponse>? _commandCompleter;
 
+  /// The login actually sent to the server. A blank username means an
+  /// anonymous login (RFC 1635), and anonymous servers expect a non-empty
+  /// password, so a blank one becomes `anonymous@`.
+  static ({String username, String password}) loginCredentials(
+    String? username,
+    String? password,
+  ) {
+    final trimmed = username?.trim() ?? '';
+    final user = trimmed.isEmpty ? 'anonymous' : trimmed;
+    final pass = password ?? '';
+    if (pass.isEmpty && user.toLowerCase() == 'anonymous') {
+      return (username: user, password: 'anonymous@');
+    }
+    return (username: user, password: pass);
+  }
+
   /// Creates a new FTP client instance
   factory FtpClient({
     required String host,
@@ -46,6 +62,7 @@ class FtpClient {
     FtpSecurity security = FtpSecurity.none,
     String? trustedCertificatePath,
   }) {
+    (:username, :password) = loginCredentials(username, password);
     if (security != FtpSecurity.none) {
       return CurlFtpsClient(
         host: host,
@@ -189,9 +206,12 @@ class FtpClient {
       throw Exception('Not connected to FTP server');
     }
 
-    // Change directory if path is specified
-    if (path != null && path != _currentDirectory) {
-      await changeDirectory(path);
+    // A failed CWD must not list (and hand to a recursive delete) the folder
+    // the session happened to be in.
+    if (path != null &&
+        path != _currentDirectory &&
+        !await changeDirectory(path)) {
+      throw Exception('Failed to open directory: $path');
     }
 
     // Prepare data connection
@@ -469,6 +489,45 @@ class FtpClient {
     return Uint8List.fromList(fileData);
   }
 
+  /// Streams [remotePath] into [localPath] without holding it in memory.
+  Future<void> downloadToFile(
+    String remotePath,
+    String localPath, {
+    void Function(int bytesReceived)? onProgress,
+  }) async {
+    if (!_isConnected) {
+      throw Exception('Not connected to FTP server');
+    }
+
+    await _setupDataConnection();
+    await _sendCommand(FtpCommands.retr(remotePath));
+    final retrResponse = await _waitForResponse();
+    if (retrResponse.code != 150 && retrResponse.code != 125) {
+      await _closeDataConnection();
+      throw Exception('Failed to download file: ${retrResponse.message}');
+    }
+
+    final sink = File(localPath).openWrite();
+    var received = 0;
+    try {
+      await for (final data in _dataSocket!) {
+        sink.add(data);
+        received += data.length;
+        onProgress?.call(received);
+      }
+    } finally {
+      await sink.close();
+      await _closeDataConnection();
+    }
+
+    final transferResponse = await _waitForResponse();
+    if (transferResponse.code != 226 && transferResponse.code != 250) {
+      throw Exception(
+        'Failed to complete file download: ${transferResponse.message}',
+      );
+    }
+  }
+
   /// Downloads a file from the server with progress tracking
   Future<Uint8List?> downloadFileWithProgress(
     String remotePath,
@@ -584,16 +643,16 @@ class FtpClient {
 
     _dataSocket!.listen((_) {}, onError: _handleControlError);
     // Read file in chunks and send to data connection with progress updates
-    final fileStream = file.openRead();
+    // addStream waits for the socket to drain, so a large file is not
+    // buffered in memory ahead of the network.
     int totalBytesSent = 0;
-
-    await for (final chunk in fileStream) {
-      _dataSocket!.add(chunk);
-      totalBytesSent += chunk.length;
-
-      // Notify progress
-      onProgress(totalBytesSent);
-    }
+    await _dataSocket!.addStream(
+      file.openRead().map((chunk) {
+        totalBytesSent += chunk.length;
+        onProgress(totalBytesSent);
+        return chunk;
+      }),
+    );
 
     await _dataSocket!.flush();
     await _dataSocket!.close().timeout(const Duration(seconds: 15));

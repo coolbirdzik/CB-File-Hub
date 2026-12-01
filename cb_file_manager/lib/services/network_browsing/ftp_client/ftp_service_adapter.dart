@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as pathlib;
 
 import 'ftp_client.dart';
+import 'ftp_file_info.dart';
 
 /// Adapter to integrate the custom FTP client with the network_browsing_service
 class FtpServiceAdapter {
@@ -14,6 +15,16 @@ class FtpServiceAdapter {
 
   /// Current directory path
   String _currentPath = '/';
+
+  /// The plain client has one control connection, so a keep-alive NOOP or a
+  /// listing sent during a transfer would read another command's reply.
+  Future<void> _tail = Future.value();
+
+  Future<T> _serial<T>(Future<T> Function() operation) {
+    final result = _tail.then((_) => operation());
+    _tail = result.then((_) {}, onError: (_) {});
+    return result;
+  }
 
   /// Creates a new FTP service adapter
   FtpServiceAdapter({
@@ -55,11 +66,12 @@ class FtpServiceAdapter {
     if (!_isConnected) {
       throw Exception('Not connected to FTP server');
     }
-    await _client.sendNoop();
+    await _serial(_client.sendNoop);
   }
 
-  /// Returns true if connected to the server
-  bool get isConnected => _isConnected;
+  /// Returns true if connected to the server. A control socket the server
+  /// closed is reported here too, not only an explicit [disconnect].
+  bool get isConnected => _isConnected && _client.isConnected;
 
   /// Returns the current directory path
   String get currentPath => _currentPath;
@@ -73,7 +85,7 @@ class FtpServiceAdapter {
     final targetPath = path ?? _currentPath;
     debugPrint('FtpServiceAdapter: Listing directory: $targetPath');
 
-    final ftpFileInfos = await _client.listDirectory(targetPath);
+    final ftpFileInfos = await _serial(() => _client.listDirectory(targetPath));
     debugPrint(
       'FtpServiceAdapter: Got ${ftpFileInfos.length} FtpFileInfo objects',
     );
@@ -135,7 +147,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    final success = await _client.changeDirectory(path);
+    final success = await _serial(() => _client.changeDirectory(path));
     if (success) {
       _currentPath = _client.currentDirectory ?? path;
     }
@@ -149,7 +161,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    final success = await _client.goToParentDirectory();
+    final success = await _serial(_client.goToParentDirectory);
     if (success) {
       _currentPath = _client.currentDirectory ?? pathlib.dirname(_currentPath);
     }
@@ -163,7 +175,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.createDirectory(dirName);
+    return await _serial(() => _client.createDirectory(dirName));
   }
 
   /// Deletes a directory
@@ -172,7 +184,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.deleteDirectory(dirName);
+    return await _serial(() => _client.deleteDirectory(dirName));
   }
 
   /// Deletes a file
@@ -181,7 +193,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.deleteFile(fileName);
+    return await _serial(() => _client.deleteFile(fileName));
   }
 
   /// Renames a file or directory
@@ -190,7 +202,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.rename(oldName, newName);
+    return await _serial(() => _client.rename(oldName, newName));
   }
 
   /// Downloads a file
@@ -199,7 +211,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.downloadFile(remotePath);
+    return await _serial(() => _client.downloadFile(remotePath));
   }
 
   /// Downloads a file with progress tracking
@@ -211,7 +223,9 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.downloadFileWithProgress(remotePath, onProgress);
+    return await _serial(
+      () => _client.downloadFileWithProgress(remotePath, onProgress),
+    );
   }
 
   /// Uploads a file
@@ -220,7 +234,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.uploadFile(localPath, remotePath);
+    return await _serial(() => _client.uploadFile(localPath, remotePath));
   }
 
   /// Uploads a file with progress tracking
@@ -233,10 +247,8 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.uploadFileWithProgress(
-      localPath,
-      remotePath,
-      onProgress,
+    return await _serial(
+      () => _client.uploadFileWithProgress(localPath, remotePath, onProgress),
     );
   }
 
@@ -246,7 +258,30 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.uploadData(data, remotePath);
+    return await _serial(() => _client.uploadData(data, remotePath));
+  }
+
+  /// The raw listing of [directory], with link and permission details.
+  Future<List<FtpFileInfo>> listEntries(String directory) async {
+    if (!_isConnected) {
+      throw Exception('Not connected to FTP server');
+    }
+    return await _serial(() => _client.listDirectory(directory));
+  }
+
+  /// Streams [remotePath] into the local file [localPath].
+  Future<void> downloadToFile(
+    String remotePath,
+    String localPath, {
+    void Function(int bytesReceived)? onProgress,
+  }) async {
+    if (!_isConnected) {
+      throw Exception('Not connected to FTP server');
+    }
+    await _serial(
+      () =>
+          _client.downloadToFile(remotePath, localPath, onProgress: onProgress),
+    );
   }
 
   /// Returns the absolute path by joining the current directory with a relative path
@@ -264,7 +299,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.setPassiveMode(passive);
+    return await _serial(() => _client.setPassiveMode(passive));
   }
 
   /// Toggle between passive and active mode
@@ -273,7 +308,7 @@ class FtpServiceAdapter {
       throw Exception('Not connected to FTP server');
     }
 
-    return await _client.togglePassiveMode();
+    return await _serial(() => _client.togglePassiveMode());
   }
 
   /// Normalize path for FTP operations

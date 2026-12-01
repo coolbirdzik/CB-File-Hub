@@ -51,6 +51,10 @@ import 'package:cb_file_manager/ui/tab_manager/core/tabbed_folder/tabbed_folder_
 import 'package:cb_file_manager/services/network_browsing/sftp_service.dart';
 import 'package:cb_file_manager/services/ssh/sftp_transfer.dart';
 import '../ssh/sftp_browser_actions.dart';
+import '../ssh/sftp_name_dialog.dart';
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
+import '../../utils/route.dart';
 import '../../components/common/shared_file_context_menu.dart';
 import '../../components/common/app_toast.dart';
 import '../../../config/translation_helper.dart';
@@ -135,6 +139,7 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
   SftpBrowserActions? _sftpActions;
   SftpFileAccess? _sftpService;
   bool _wasWorking = false;
+  bool _dropHover = false;
   Widget? _cachedContentView;
   Object? _cachedContentKey;
   final Map<List<FileSystemEntity>, List<FileSystemEntity>> _matchingCache =
@@ -705,6 +710,96 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
     debugPrint('NetworkBrowserScreen: View mode changed to $_viewMode');
   }
 
+  /// Copies local files and folders into the open remote folder.
+  Future<void> _uploadHere(List<String> localPaths) async {
+    final actions = _sftpActions;
+    final service = _sftpService;
+    if (actions == null || service == null || localPaths.isEmpty) return;
+    await actions.upload(
+      context,
+      localPaths,
+      service.resolveRemotePath(_currentPath),
+    );
+  }
+
+  Future<void> _pickAndUpload() async {
+    if (_sftpActions == null || _sftpActions!.busy) return;
+    final files = await FilePicker.pickFiles(
+      dialogTitle: context.tr.sshUploadToServer,
+      windowsOptions: const WindowsOptions(lockParentWindow: true),
+    );
+    if (!mounted) return;
+    await _uploadHere(files.map((f) => f.path).whereType<String>().toList());
+  }
+
+  Future<void> _downloadSelection(List<String> paths) async {
+    if (_sftpActions == null || _sftpActions!.busy || paths.isEmpty) return;
+    final directory = await FilePicker.getDirectoryPath(
+      dialogTitle: context.tr.selectDownloadLocation,
+    );
+    if (directory == null || !mounted) return;
+    await _withSftpSelection(
+      (a, entries) => a.download(context, entries, directory),
+      paths: paths,
+    );
+  }
+
+  /// Services whose createDirectory accepts this browser's tab paths. An SMB
+  /// host lists shares, which cannot hold a folder, so SMB needs a share.
+  bool get _canCreateFolder {
+    if (_networkBrowsingBloc.state.currentService?.isConnected != true) {
+      return false;
+    }
+    final segments = _currentPath
+        .split('/')
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (segments.length < 3) return false;
+    return switch (segments[1].toUpperCase()) {
+      'FTP' || 'SFTP' => true,
+      'SMB' => segments.length > 3,
+      _ => false,
+    };
+  }
+
+  Future<void> _createFolder() async {
+    final service = _networkBrowsingBloc.state.currentService;
+    if (service == null || !_canCreateFolder) return;
+    final tr = context.tr;
+    final name = await RouteUtils.showAcrylicDialog<String>(
+      context: context,
+      builder: (_) => SftpNameDialog(
+        title: tr.newFolder,
+        icon: PhosphorIconsLight.folderPlus,
+        action: tr.create,
+        placeholder: tr.folderName,
+        initial: '',
+      ),
+    );
+    if (!mounted || name == null || name.isEmpty) return;
+    if (name == '.' ||
+        name == '..' ||
+        name.contains('/') ||
+        name.contains('\\')) {
+      AppToast.error(context, tr.sshInvalidFolderName);
+      return;
+    }
+    final parent = _currentPath.endsWith('/')
+        ? _currentPath.substring(0, _currentPath.length - 1)
+        : _currentPath;
+    try {
+      final created = await service.createDirectory('$parent/$name');
+      if (!mounted) return;
+      if (created) {
+        _refreshFileList();
+      } else {
+        AppToast.error(context, tr.errorCreatingFolder(name));
+      }
+    } catch (e) {
+      if (mounted) AppToast.error(context, tr.errorCreatingFolder('$e'));
+    }
+  }
+
   void _refreshFileList() {
     // Clear network thumbnail caches so that thumbnails are regenerated
     NetworkThumbnailHelper().clearCache();
@@ -744,6 +839,9 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
       if (!mounted) return;
       _loadNetworkDirectory();
     });
+    // A post-frame callback alone waits for some other repaint, so Try again
+    // on an idle error screen would otherwise never start the load.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   // Add a method to check if there are any video/image files in the current state
@@ -1047,6 +1145,20 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
                       : () =>
                             _withSftpSelection((a, e) => a.delete(context, e)),
                 ),
+              if (_canCreateFolder)
+                CbButton.icon(
+                  key: const ValueKey('network-browser-new-folder'),
+                  icon: PhosphorIconsLight.folderPlus,
+                  tooltip: context.tr.newFolder,
+                  onPressed: _createFolder,
+                ),
+              if (_sftpActions != null)
+                CbButton.icon(
+                  key: const ValueKey('network-browser-upload'),
+                  icon: PhosphorIconsLight.uploadSimple,
+                  tooltip: context.tr.sshUploadToServer,
+                  onPressed: _sftpActions!.busy ? null : _pickAndUpload,
+                ),
               CbButton.icon(
                 icon: PhosphorIconsLight.plugs,
                 tooltip: AppLocalizations.of(context)!.networkConnections,
@@ -1104,7 +1216,11 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
                 child: Material(
                   type: MaterialType.transparency,
                   child: FileContextMenuExtension(
-                    isVirtual: (path) => path.startsWith('#network/SFTP/'),
+                    // Sessions with their own file actions keep native ones,
+                    // which expect local paths, out of the menu.
+                    isVirtual: (path) =>
+                        _sftpActions != null ||
+                        path.startsWith('#network/SFTP/'),
                     sections: (_, paths) => _contextMenuSections(
                       paths.length == 1 &&
                               _selectionBloc.state.isPathSelected(paths.single)
@@ -1119,7 +1235,9 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
                         details.globalPosition,
                         null,
                       ),
-                      child: _buildBody(context, networkState, selectionState),
+                      child: _wrapUploadDrop(
+                        _buildBody(context, networkState, selectionState),
+                      ),
                     ),
                   ),
                 ),
@@ -1488,6 +1606,41 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
     }
   }
 
+  /// Files dropped from the desktop are uploaded into the open folder.
+  Widget _wrapUploadDrop(Widget child) {
+    if (!_isDesktopMode || _sftpActions == null) return child;
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dropHover = true),
+      onDragExited: (_) => setState(() => _dropHover = false),
+      onDragDone: (details) {
+        setState(() => _dropHover = false);
+        unawaited(_uploadHere(details.files.map((f) => f.path).toList()));
+      },
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          child,
+          if (_dropHover)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: .08),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.primary,
+                      width: 2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   void _showContextMenu(BuildContext context, Offset position, String? path) {
     final selected = path == null || _selectionBloc.state.isPathSelected(path)
         ? _selectionBloc.state.allSelectedPaths
@@ -1549,6 +1702,12 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
                   paths: selected,
                 ),
               ),
+              ContextMenuAction(
+                id: 'download',
+                label: tr.sshDownloadToComputer,
+                icon: PhosphorIconsLight.downloadSimple,
+                onSelected: (_) => _downloadSelection(selected),
+              ),
               if (selected.length == 1)
                 ContextMenuAction(
                   id: 'rename',
@@ -1573,6 +1732,20 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
         ),
       ContextMenuSection(
         actions: [
+          if (_canCreateFolder)
+            ContextMenuAction(
+              id: 'new-folder',
+              label: tr.newFolder,
+              icon: PhosphorIconsLight.folderPlus,
+              onSelected: (_) => _createFolder(),
+            ),
+          if (_sftpActions != null)
+            ContextMenuAction(
+              id: 'upload',
+              label: tr.sshUploadToServer,
+              icon: PhosphorIconsLight.uploadSimple,
+              onSelected: (_) => _pickAndUpload(),
+            ),
           ContextMenuAction(
             id: 'refresh',
             label: tr.refresh,

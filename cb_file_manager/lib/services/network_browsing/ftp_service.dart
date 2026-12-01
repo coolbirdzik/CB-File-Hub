@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:path/path.dart' as path;
+import '../ssh/sftp_transfer.dart';
 import 'ftp_client/index.dart';
+import 'ftp_transfer_file_system.dart';
 
 import 'network_service_base.dart';
+import 'sftp_service.dart' show SftpFileAccess;
 
 /// Service for FTP (File Transfer Protocol) network file access
-class FTPService implements NetworkServiceBase {
+class FTPService implements NetworkServiceBase, SftpFileAccess {
   static const int _defaultFtpPort = 21;
 
   // State variables
@@ -21,9 +24,26 @@ class FTPService implements NetworkServiceBase {
   String _currentPath = '/';
   bool _connected = false;
   String? _connectionError;
+  bool _usePassiveMode = true;
+
+  /// Bumped by [disconnect] so a reconnect still in flight cannot revive a
+  /// connection the user closed.
+  int _session = 0;
+  Future<void>? _reconnecting;
 
   // FTP client
   FtpServiceAdapter? _ftpClient;
+  FtpTransferFileSystem? _transferFileSystem;
+
+  /// Lets the network browser copy, move, upload and download through the
+  /// transfer engine the SFTP browser uses.
+  @override
+  TransferFileSystem get transferFileSystem =>
+      _transferFileSystem ?? (throw StateError('FTP connection closed.'));
+
+  @override
+  String resolveRemotePath(String uiPath) =>
+      path.posix.normalize(_normalizePath(uiPath));
 
   // Keep-alive timer
   Timer? _keepAliveTimer;
@@ -100,18 +120,20 @@ class FTPService implements NetworkServiceBase {
       );
       final effectivePort =
           port ?? (_security == FtpSecurity.implicitTls ? 990 : 21);
+      final login = FtpClient.loginCredentials(username, password);
       final client = pendingClient = FtpServiceAdapter(
         security: _security,
         host: host,
         port: effectivePort,
-        username: username,
-        password: password ?? 'anonymous',
+        username: login.username,
+        password: login.password,
       );
 
       await client.connect();
 
       // Set passive/active mode based on setting
       await client.setPassiveMode(usePassiveMode);
+      var workingPassiveMode = usePassiveMode;
 
       // Test connection by trying to list the directory
       try {
@@ -131,6 +153,7 @@ class FTPService implements NetworkServiceBase {
           debugPrint(
             'FTPService: Successfully listed ${files.length} files/directories after toggling mode',
           );
+          workingPassiveMode = !usePassiveMode;
         } catch (e2) {
           // If it still fails after toggling, revert back and continue
           debugPrint(
@@ -142,13 +165,15 @@ class FTPService implements NetworkServiceBase {
 
       // Store the client
       _ftpClient = client;
+      _transferFileSystem = FtpTransferFileSystem(client);
 
       // Generate unique path for FTP connection
 
       _host = host;
       _port = effectivePort;
-      _username = username;
-      _password = password ?? 'anonymous';
+      _username = login.username;
+      _password = login.password;
+      _usePassiveMode = workingPassiveMode;
       _connected = true;
       _currentPath = '/';
 
@@ -173,14 +198,84 @@ class FTPService implements NetworkServiceBase {
   @override
   Future<void> disconnect() async {
     _keepAliveTimer?.cancel(); // Stop keep-alive timer
-    if (_connected && _ftpClient != null) {
+    _transferFileSystem = null;
+    _session++;
+    // Closed even when a dropped keep-alive already cleared [_connected], and
+    // cleared so later listings do not reconnect a closed connection.
+    final client = _ftpClient;
+    _ftpClient = null;
+    _connected = false;
+    _connectionError = null;
+    if (client != null) {
       try {
-        await _ftpClient!.disconnect();
+        await client.disconnect();
       } catch (e) {
         // Ignore errors during disconnect
       }
-      _connected = false;
-      _connectionError = null;
+    }
+  }
+
+  /// Logs in again on a fresh control connection. A dropped connection never
+  /// recovers by itself, so without this Try again repeats the same error.
+  /// Concurrent callers share one attempt.
+  Future<void> _reconnect() => _reconnecting ??= _openFreshSession()
+      .whenComplete(() => _reconnecting = null);
+
+  Future<void> _openFreshSession() async {
+    final session = _session;
+    final stale = _ftpClient;
+    _keepAliveTimer?.cancel();
+    _connected = false;
+    _transferFileSystem = null;
+    if (stale != null) {
+      unawaited(stale.disconnect().catchError((Object _) {}));
+    }
+    debugPrint('FTPService: Reconnecting to $_host:$_port');
+    final client = FtpServiceAdapter(
+      security: _security,
+      host: _host,
+      port: _port,
+      username: _username,
+      password: _password,
+    );
+    try {
+      await client.connect();
+      await client.setPassiveMode(_usePassiveMode);
+    } catch (e) {
+      await client.disconnect().catchError((Object _) {});
+      _connectionError = 'Failed to reconnect to FTP server: $e';
+      rethrow;
+    }
+    if (session != _session || _ftpClient == null) {
+      await client.disconnect().catchError((Object _) {});
+      throw StateError('FTP connection closed.');
+    }
+    _ftpClient = client;
+    _transferFileSystem = FtpTransferFileSystem(client);
+    _connected = true;
+    _connectionError = null;
+    if (_security == FtpSecurity.none) _startKeepAlive();
+  }
+
+  /// Runs [operation] on a live session, logging in again first when the
+  /// connection has dropped, and once more when it drops mid-operation.
+  Future<T> _withLiveSession<T>(
+    Future<T> Function(FtpServiceAdapter client) operation,
+  ) async {
+    if (_ftpClient == null) throw Exception('Not connected to FTP server');
+    if (!_connected || !_ftpClient!.isConnected) await _reconnect();
+    final client = _ftpClient!;
+    try {
+      return await operation(client);
+    } catch (e) {
+      // A server reply such as 550 leaves the session usable; only a dropped
+      // or unresponsive control connection is worth a fresh login.
+      final lost =
+          !client.isConnected || e is TimeoutException || e is SocketException;
+      if (!lost || _ftpClient == null) rethrow;
+      // Another caller may already have replaced this session.
+      if (identical(client, _ftpClient)) await _reconnect();
+      return operation(_ftpClient!);
     }
   }
 
@@ -207,7 +302,7 @@ class FTPService implements NetworkServiceBase {
 
   @override
   Future<List<FileSystemEntity>> listDirectory(String path) async {
-    if (!_connected || _ftpClient == null) {
+    if (_ftpClient == null) {
       throw Exception('Not connected to FTP server');
     }
 
@@ -217,7 +312,9 @@ class FTPService implements NetworkServiceBase {
 
     try {
       // Get FTP directory listing
-      final List<dynamic> results = await _ftpClient!.listDirectory(ftpPath);
+      final List<dynamic> results = await _withLiveSession(
+        (client) => client.listDirectory(ftpPath),
+      );
 
       debugPrint("FTPService: Got ${results.length} items from FTP");
 

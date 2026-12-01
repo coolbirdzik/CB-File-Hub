@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -125,38 +127,123 @@ class SftpBrowserActions extends ChangeNotifier {
         }
         return failures;
       }
-      _task = SftpTransferTask(
+      return _transfer(
+        context,
         from: fs,
         to: fs,
         sources: clip.entries,
         destination: destination,
-        resolveConflicts: (names) =>
-            RouteUtils.showAcrylicDialog<TransferConflictPolicy>(
-              context: context,
-              builder: (context) => CbDialog(
-                title: context.tr.sshTransferConflictTitle,
-                subtitle: names.join('\n'),
-                actions: [
-                  CbButton(
-                    label: context.tr.cancel,
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                  CbButton(
-                    label: context.tr.sshTransferSkip,
-                    onPressed: () =>
-                        Navigator.pop(context, TransferConflictPolicy.skip),
-                  ),
-                  CbButton(
-                    label: context.tr.sshTransferReplace,
-                    onPressed: () =>
-                        Navigator.pop(context, TransferConflictPolicy.replace),
-                  ),
-                ],
-              ),
-            ),
       );
-      return (await _task!.run()).failures;
     });
+  }
+
+  Future<List<TransferFailure>> _transfer(
+    BuildContext context, {
+    required TransferFileSystem from,
+    required TransferFileSystem to,
+    required List<TransferEntry> sources,
+    required String destination,
+    bool announce = false,
+  }) async {
+    _task = SftpTransferTask(
+      from: from,
+      to: to,
+      sources: sources,
+      destination: destination,
+      resolveConflicts: (names) =>
+          RouteUtils.showAcrylicDialog<TransferConflictPolicy>(
+            context: context,
+            builder: (context) => CbDialog(
+              title: context.tr.sshTransferConflictTitle,
+              subtitle: names.join('\n'),
+              actions: [
+                CbButton(
+                  label: context.tr.cancel,
+                  onPressed: () => Navigator.pop(context),
+                ),
+                CbButton(
+                  label: context.tr.sshTransferSkip,
+                  onPressed: () =>
+                      Navigator.pop(context, TransferConflictPolicy.skip),
+                ),
+                CbButton(
+                  label: context.tr.sshTransferReplace,
+                  onPressed: () =>
+                      Navigator.pop(context, TransferConflictPolicy.replace),
+                ),
+              ],
+            ),
+          ),
+    );
+    final report = await _task!.run();
+    if (announce &&
+        context.mounted &&
+        !report.cancelled &&
+        report.transferred > 0) {
+      AppToast.success(
+        context,
+        context.tr.sshTransferComplete(report.transferred),
+      );
+    }
+    return report.failures;
+  }
+
+  /// Copies files and folders of this computer into [destination].
+  Future<void> upload(
+    BuildContext context,
+    List<String> localPaths,
+    String destination,
+  ) async {
+    if (localPaths.isEmpty || busy) return;
+    final local = LocalTransferFileSystem();
+    await _run(context, () async {
+      final sources = <TransferEntry>[];
+      for (final path in localPaths) {
+        final type = await FileSystemEntity.type(path, followLinks: false);
+        if (type == FileSystemEntityType.notFound) continue;
+        final stat = await FileStat.stat(path);
+        final isDirectory = stat.type == FileSystemEntityType.directory;
+        sources.add(
+          TransferEntry(
+            name: local.paths.basename(path),
+            path: path,
+            isDirectory: isDirectory,
+            isLink: type == FileSystemEntityType.link,
+            size: isDirectory ? 0 : stat.size,
+            modified: stat.modified,
+          ),
+        );
+      }
+      if (sources.isEmpty || !context.mounted) return const [];
+      return _transfer(
+        context,
+        from: local,
+        to: fs,
+        sources: sources,
+        destination: destination,
+        announce: true,
+      );
+    });
+  }
+
+  /// Copies [entries] into the folder [localDirectory] of this computer.
+  Future<void> download(
+    BuildContext context,
+    List<TransferEntry> entries,
+    String localDirectory,
+  ) async {
+    if (entries.isEmpty || busy) return;
+    await _run(
+      context,
+      () => _transfer(
+        context,
+        from: fs,
+        to: LocalTransferFileSystem(),
+        sources: entries,
+        destination: localDirectory,
+        announce: true,
+      ),
+    );
   }
 
   Future<void> delete(BuildContext context, List<TransferEntry> entries) async {

@@ -2,6 +2,7 @@ import 'package:cb_file_manager/services/network_browsing/network_service_regist
 import 'dart:convert';
 import 'dart:io';
 import 'package:cb_file_manager/services/network_browsing/ftp_client/ftp_client.dart';
+import 'package:cb_file_manager/services/network_browsing/ftp_service.dart';
 import 'package:cb_file_manager/services/network_browsing/sftp_service.dart';
 import 'package:cb_file_manager/services/ssh/sftp_transfer.dart';
 import 'package:cb_file_manager/services/ssh/ssh_tunnel_manager.dart';
@@ -466,4 +467,111 @@ void main() {
     },
     skip: !enabled,
   );
+  test('FTP browser uploads, downloads, moves and deletes folders', () async {
+    final registry = NetworkServiceRegistry.withServices([FTPService()]);
+    addTearDown(registry.disconnectAll);
+    final result = await registry.connect(
+      serviceName: 'FTP',
+      host: '127.0.0.1',
+      username: 'developer',
+      password: 'fixture-password',
+      port: config['none'],
+    );
+    expect(result.success, isTrue, reason: result.errorMessage);
+    final tabPath = result.connectedPath!;
+    final service = registry.getServiceForPath(tabPath)! as FTPService;
+    final ftp = service.transferFileSystem;
+    final local = LocalTransferFileSystem();
+    final source = await Directory.systemTemp.createTemp('cb-ftp-src-');
+    final target = await Directory.systemTemp.createTemp('cb-ftp-dst-');
+    addTearDown(() async {
+      await source.delete(recursive: true);
+      await target.delete(recursive: true);
+    });
+    final tree = Directory('${source.path}/my folder');
+    await Directory('${tree.path}/nested').create(recursive: true);
+    await File('${tree.path}/a b.txt').writeAsString('first');
+    await File('${tree.path}/empty.txt').create();
+    final binary = File('${tree.path}/nested/100%.bin');
+    await binary.writeAsBytes(List.generate(300000, (i) => i % 251));
+
+    final up = await SftpTransferTask(
+      from: local,
+      to: ftp,
+      sources: await local.list(source.path),
+      destination: '/',
+    ).run();
+    expect(up.failures, isEmpty);
+    expect(up.transferred, 3);
+
+    // The FTPS backend downloads to a file through curl's output option.
+    final ftps = FtpClient(
+      host: '127.0.0.1',
+      port: config['explicitTls'],
+      username: 'developer',
+      password: 'fixture-password',
+      security: FtpSecurity.explicitTls,
+      trustedCertificatePath: config['certificate'],
+    );
+    addTearDown(ftps.disconnect);
+    expect(await ftps.connect(), isTrue);
+    final secureCopy = File('${target.path}/secure-hello.txt');
+    await ftps.downloadToFile('/hello.txt', secureCopy.path);
+    expect(await secureCopy.readAsString(), 'secure network fixture');
+    final secureEmpty = File('${target.path}/secure-empty.txt');
+    await ftps.downloadToFile('/my folder/empty.txt', secureEmpty.path);
+    expect(await secureEmpty.length(), 0);
+
+    // Browser paths resolve to the paths the transfer engine lists, or
+    // selection-based actions would silently match nothing.
+    final listed = await service.listDirectory(tabPath);
+    final folder = listed.firstWhere((e) => e.path.endsWith('/my folder'));
+    expect(service.resolveRemotePath(folder.path), '/my folder');
+    expect(service.resolveRemotePath(tabPath), '/');
+    final rootEntries = await ftp.list('/');
+    expect(rootEntries.map((e) => e.path), contains('/my folder'));
+    expect(await ftp.kind('/my folder/a b.txt'), isFalse);
+    expect(await ftp.kind('/my folder/nested'), isTrue);
+    expect(await ftp.kind('/missing/x'), isNull);
+    // A folder that cannot be opened must fail, not list another one.
+    await expectLater(ftp.list('/missing'), throwsA(anything));
+
+    final down = await SftpTransferTask(
+      from: ftp,
+      to: local,
+      sources: rootEntries.where((e) => e.name == 'my folder').toList(),
+      destination: target.path,
+    ).run();
+    expect(down.failures, isEmpty);
+    expect(
+      await File('${target.path}/my folder/a b.txt').readAsString(),
+      'first',
+    );
+    expect(await File('${target.path}/my folder/empty.txt').length(), 0);
+    expect(
+      await File('${target.path}/my folder/nested/100%.bin').readAsBytes(),
+      await binary.readAsBytes(),
+    );
+
+    await ftp.createDirectory('/moved');
+    expect(
+      await moveTransferEntries(
+        ftp,
+        rootEntries.where((e) => e.name == 'my folder').toList(),
+        '/moved',
+      ),
+      isEmpty,
+    );
+    expect(await ftp.kind('/moved/my folder/nested/100%.bin'), isFalse);
+    expect(
+      await deleteTransferEntries(
+        ftp,
+        (await ftp.list('/')).where((e) => e.name == 'moved').toList(),
+      ),
+      isEmpty,
+    );
+    expect(await ftp.kind('/moved'), isNull);
+    expect(await ftp.kind('/hello.txt'), isFalse);
+    await expectLater(ftp.deleteFile('/missing.txt'), throwsA(anything));
+  }, skip: !enabled);
 }
