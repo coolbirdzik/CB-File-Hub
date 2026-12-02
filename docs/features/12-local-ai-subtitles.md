@@ -241,6 +241,13 @@ generating subtitles but explicitly report that persistent caching is unavailabl
 Only the requested cue window is loaded from SQLite. Completed intervals remain
 separate from visible cues so silent chunks and seek gaps stay accurate.
 
+When the player's own cache is incomplete, it can reuse a completed Subtitle
+Queue generation with matching audio/output languages, even if the queue chose
+different models. Its recorded cache key must still match the video identity,
+duration, audio track and original model artifacts, and the saved intervals must
+cover the entire video. Clear and regenerate explicitly uses the player's
+configured models, without clearing the separate queue result.
+
 Clearing increments a database revision in the deletion transaction. Late results
 from another window cannot repopulate the cleared revision; active windows
 refresh and regenerate as needed. Concurrent players reuse the first committed

@@ -49,6 +49,13 @@ cross the Flutter UI isolate. The implementation and UI are described in
   The first ready CPU/GPU result wins; an outstanding CPU loser is cancelled
   and cannot delay publication or mutate the selected language state. At most
   one CPU job survives a handoff. Large models avoid this extra model allocation.
+- A translation server that reports Vulkan `ErrorDeviceLost` during generation
+  is no longer usable. Subtitle runtimes replace it once on CPU (also when
+  several batch requests fail together). A request that emitted no tokens
+  retries once; a partially streamed response fails as a transient runtime
+  error so the unfinished chunk is retried from the last committed cache range,
+  never by appending a duplicate partial translation. The CB Agent's default
+  no-CPU-fallback policy is unchanged.
 - Subtitle processes run below normal priority, with at most six CPU inference
   threads. Translation uses one parallel slot, batch/ubatch 128 and no idle
   prompt-cache RAM allocation. CB Agent's defaults remain independent.

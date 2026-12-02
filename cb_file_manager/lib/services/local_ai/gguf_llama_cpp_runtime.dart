@@ -50,6 +50,8 @@ class GgufLlamaCppLocalAiChatRuntime
   final bool? backgroundInference;
   final void Function(Process)? onProcessStarted;
   bool _cpuFallback = false;
+  Process? _lostGpuProcess;
+  Future<void>? _deviceRecovery;
 
   GgufLlamaCppLocalAiChatRuntime({
     this.nGpuLayers = 99,
@@ -157,15 +159,24 @@ class GgufLlamaCppLocalAiChatRuntime
     required HttpClient requestClient,
     required int contextTokens,
   }) async* {
+    // Another request may have discovered a lost device after this lease's
+    // preparation completed. Wait for its single replacement process.
+    if (_deviceRecovery != null &&
+        identical(_preparation, _deviceRecovery) &&
+        _preparationPath == model.localPath &&
+        _preparationTokens == contextTokens) {
+      await _deviceRecovery;
+    }
     if (_disposed ||
         _serverProcess == null ||
         _loadedModelPath != model.localPath ||
         _loadedContextSize != contextTokens) {
       throw StateError('Shared subtitle translation server is not ready');
     }
-    final port = _serverPort!;
-    yield* LlamaCppChatClient(requestClient).stream(
-      baseUri: Uri.parse('http://127.0.0.1:$port'),
+    yield* _streamWithDeviceRecovery(
+      model: model,
+      contextTokens: contextTokens,
+      client: requestClient,
       messages: [
         {'role': 'system', 'content': 'You are a helpful assistant.'},
         ...messages,
@@ -174,6 +185,104 @@ class GgufLlamaCppLocalAiChatRuntime
       catalogId: model.catalogId,
       enableThinking: false,
     );
+  }
+
+  /// Vulkan device loss invalidates the entire device/context, not just the
+  /// failed completion. All concurrent requests on that process share one
+  /// CPU replacement, even when the old server exits without another SSE
+  /// error. Never replay a stream after content has reached its caller.
+  Stream<String> _streamWithDeviceRecovery({
+    required InstalledLocalModel model,
+    required int contextTokens,
+    required HttpClient client,
+    required List<Map<String, String>> messages,
+    required int maxResponseTokens,
+    required String catalogId,
+    bool? enableThinking,
+  }) async* {
+    for (var attempt = 0; ; attempt++) {
+      final process = _serverProcess;
+      final port = _serverPort;
+      if (_disposed ||
+          process == null ||
+          port == null ||
+          _loadedModelPath != model.localPath ||
+          _loadedContextSize != contextTokens) {
+        throw StateError('Local AI server is not ready after startup.');
+      }
+      var emitted = false;
+      try {
+        await for (final chunk in LlamaCppChatClient(client).stream(
+          baseUri: Uri.parse('http://127.0.0.1:$port'),
+          messages: messages,
+          maxResponseTokens: maxResponseTokens,
+          catalogId: catalogId,
+          enableThinking: enableThinking,
+        )) {
+          emitted = true;
+          yield chunk;
+        }
+        return;
+      } catch (error) {
+        final recovery = _recoverLostDevice(
+          error,
+          process,
+          model,
+          contextTokens,
+        );
+        if (recovery == null) rethrow;
+        await recovery;
+        if (emitted || attempt > 0) {
+          // The subtitle queue will retry the unfinished chunk from its last
+          // committed cache range. Replaying here would duplicate partial text.
+          throw StateError(
+            'Subtitle runtime is unavailable (translation): $error',
+          );
+        }
+        // No text escaped from this call. Retry once on the recovered server.
+      }
+    }
+  }
+
+  Future<void>? _recoverLostDevice(
+    Object error,
+    Process process,
+    InstalledLocalModel model,
+    int contextTokens,
+  ) {
+    if (_disposed) return null;
+    if (identical(process, _lostGpuProcess)) return _deviceRecovery;
+    final message = error.toString().toLowerCase();
+    if (!allowCpuFallback ||
+        _cpuFallback ||
+        nGpuLayers <= 0 ||
+        !(message.contains('errordevicelost') ||
+            message.contains('vk_error_device_lost')) ||
+        (_serverProcess != null && !identical(_serverProcess, process))) {
+      return null;
+    }
+    _lostGpuProcess = process;
+    _cpuFallback = true;
+    AppLogger.warning(
+      '[LocalAI] Vulkan device lost during generation; replacing server on CPU.',
+    );
+    final closing = _stopServer();
+    // Publish the same preparation barrier before yielding to any other
+    // lease, so no caller can start a second replacement or reuse the old one.
+    final recovery = () async {
+      try {
+        await closing;
+        await _prepareModel(model, contextTokens);
+      } catch (error) {
+        throw StateError(
+          'Subtitle runtime is unavailable (translation): GPU recovery failed: $error',
+        );
+      }
+    }();
+    _preparationPath = model.localPath;
+    _preparationTokens = contextTokens;
+    _preparation = recovery;
+    return _deviceRecovery = recovery;
   }
 
   /// Kill-on-close Job Object so the OS reaps the server if the app dies.
@@ -283,8 +392,10 @@ class GgufLlamaCppLocalAiChatRuntime
     final nPredict = maxResponseTokens < 0
         ? maxTokens
         : (maxResponseTokens < maxTokens ? maxResponseTokens : maxTokens);
-    yield* LlamaCppChatClient(_httpClient).stream(
-      baseUri: Uri.parse('http://127.0.0.1:$port'),
+    yield* _streamWithDeviceRecovery(
+      model: model,
+      contextTokens: maxTokens,
+      client: _httpClient,
       messages: [
         {
           'role': 'system',

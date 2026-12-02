@@ -10,6 +10,7 @@ import '../local_ai/local_ai_advisor_service.dart';
 import '../local_ai/subtitle_model_catalog.dart';
 import 'media_kit_playback.dart';
 import 'subtitle_activity.dart';
+import 'subtitle_batch/subtitle_generated_metadata.dart';
 import 'subtitle_preferences.dart';
 import 'subtitle_worker.dart';
 import 'subtitle_progress.dart';
@@ -68,10 +69,12 @@ class LocalSubtitleSession extends ChangeNotifier {
   bool _nonLocalReported = false;
   SubtitleExportNotice? _exportNotice;
   String? _cacheKey;
+  String? _configuredCacheKey;
 
   /// Identity of the generated cache, including the models and audio track.
   String? get generatedCacheKey => _cacheKey;
   bool _cacheChecked = false;
+  bool _forceConfiguredCache = false;
   int? _cacheRevision;
   int _cacheReadPosition = -100000;
   int? _cacheTrack;
@@ -537,6 +540,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     _partialCue = null;
     _completed.clear();
     _cacheKey = null;
+    _configuredCacheKey = null;
     _cacheChecked = false;
     _committedThisGeneration = false;
     _cacheRevision = null;
@@ -717,8 +721,11 @@ class LocalSubtitleSession extends ChangeNotifier {
 
   /// Clears this video/configuration and cancels work before starting again.
   Future<void> regenerate() async {
-    final key = _cacheKey;
+    // A reused batch result belongs to the queue. Clear/regenerate the
+    // player's configured version without deleting that completed result.
+    final key = _configuredCacheKey ?? _cacheKey;
     if (cache == null || key == null) return;
+    _forceConfiguredCache = true;
     _generation++;
     try {
       await cache!.clear(key: key);
@@ -737,6 +744,34 @@ class LocalSubtitleSession extends ChangeNotifier {
     return '${entry?.sha256 ?? entry?.revision ?? 'unknown'}:${entry?.artifactFileName ?? id}';
   }
 
+  String _keyForSettings({
+    required String fingerprint,
+    required int track,
+    required String speech,
+    required String sourceLanguage,
+    required String translation,
+    required String target,
+  }) => subtitleCacheDigest([
+    sourceLanguage == 'auto'
+        ? 'subtitle-pipeline-auto-v2'
+        : 'subtitle-pipeline-v1',
+    fingerprint,
+    player.state.duration.inMilliseconds,
+    track,
+    speech,
+    _modelVersion(speech),
+    sourceLanguage,
+    translation,
+    _modelVersion(translation),
+    target,
+  ]);
+
+  bool _coversVideo(SubtitleCacheSnapshot snapshot) =>
+      snapshot.ranges.length == 1 &&
+      snapshot.ranges.single.start == Duration.zero &&
+      snapshot.ranges.single.end.inMilliseconds >=
+          player.state.duration.inMilliseconds;
+
   Future<void> _readCache(int generation, String source, int track) async {
     if (cache == null || _cacheDisabled) return;
     try {
@@ -745,6 +780,7 @@ class LocalSubtitleSession extends ChangeNotifier {
         return;
       }
       _cacheTrack = track;
+      String? fingerprintForLookup;
       if (!_cacheChecked) {
         _work(SubtitleWorkStage.readingCache, '');
         final fingerprint =
@@ -759,30 +795,83 @@ class LocalSubtitleSession extends ChangeNotifier {
           _cacheState = SubtitleCacheState.unavailable;
           return;
         }
-        _cacheKey = subtitleCacheDigest([
-          preferences.resolvedSourceLanguage == 'auto'
-              ? 'subtitle-pipeline-auto-v2'
-              : 'subtitle-pipeline-v1',
-          fingerprint,
-          player.state.duration.inMilliseconds,
-          track,
-          preferences.speechModel,
-          _modelVersion(preferences.speechModel),
-          preferences.resolvedSourceLanguage,
-          preferences.translationModel,
-          _modelVersion(preferences.translationModel),
-          preferences.resolvedTarget,
-        ]);
+        fingerprintForLookup = fingerprint;
+        _cacheKey = _keyForSettings(
+          fingerprint: fingerprint,
+          track: track,
+          speech: preferences.speechModel,
+          sourceLanguage: preferences.resolvedSourceLanguage,
+          translation: preferences.translationModel,
+          target: preferences.resolvedTarget,
+        );
+        _configuredCacheKey = _cacheKey;
       }
       final key = _cacheKey;
       if (key == null) return;
       final position = player.state.position.inMilliseconds;
-      final snapshot = await cache!.read(
+      var snapshot = await cache!.read(
         key,
         math.max(0, position - 60000),
         position + 30000,
       );
       if (generation != _generation) return;
+      // Queue rules intentionally have their own model selections. A complete
+      // compatible queue result is preferable to starting a new inference job
+      // merely because the player uses another model. Recompute its original
+      // key to verify file identity, duration, track and artifact versions;
+      // never mix partial results from different settings.
+      if (interactive &&
+          !_forceConfiguredCache &&
+          fingerprintForLookup != null &&
+          !_coversVideo(snapshot)) {
+        try {
+          final video = subtitleLocalVideoPath(
+            player.subtitleCacheSource ?? source,
+          );
+          final candidates = video == null
+              ? const <SubtitleGeneratedMetadata>[]
+              : await cache!.batchGenerations(video);
+          if (generation != _generation) return;
+          for (final candidate in candidates) {
+            final settings = candidate.settings;
+            if (settings.targetLanguage != preferences.resolvedTarget ||
+                settings.sourceLanguage != preferences.resolvedSourceLanguage) {
+              continue;
+            }
+            final candidateKey = _keyForSettings(
+              fingerprint: fingerprintForLookup,
+              track: track,
+              speech: settings.speechModel,
+              sourceLanguage: settings.sourceLanguage,
+              translation: settings.translationModel,
+              target: settings.targetLanguage,
+            );
+            if (candidateKey == key || candidateKey != candidate.cacheKey) {
+              continue;
+            }
+            final saved = await cache!.read(
+              candidateKey,
+              math.max(0, position - 60000),
+              position + 30000,
+            );
+            if (generation != _generation) return;
+            if (saved.revision != snapshot.revision || !_coversVideo(saved)) {
+              continue;
+            }
+            _cacheKey = candidateKey;
+            snapshot = saved;
+            break;
+          }
+        } catch (_) {
+          // A queue metadata failure must not disable the regular cache.
+        }
+      }
+      if (_cacheKey != _configuredCacheKey && !_coversVideo(snapshot)) {
+        // A changing timeline or lost coverage must not cause inference with
+        // the current model to write into a different model's cache.
+        restart();
+        return;
+      }
       if (_cacheRevision != null && snapshot.revision != _cacheRevision) {
         restart();
         return;

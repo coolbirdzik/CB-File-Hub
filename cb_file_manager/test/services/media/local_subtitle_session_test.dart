@@ -11,6 +11,9 @@ import 'package:cb_file_manager/services/media/media_kit_playback.dart';
 import 'package:cb_file_manager/services/media/subtitle_preferences.dart';
 import 'package:cb_file_manager/services/media/subtitle_worker.dart';
 import 'package:cb_file_manager/services/media/subtitle_cache.dart';
+import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_models.dart';
+import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_store.dart';
+import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_generated_metadata.dart';
 import 'package:cb_file_manager/services/media/subtitle_srt.dart';
 import 'package:cb_file_manager/services/media/subtitle_translation_pool.dart';
 import 'package:cb_file_manager/services/local_ai/subtitle_model_catalog.dart';
@@ -611,6 +614,82 @@ void main() {
       expect(started, 1); // Reuse loaded speech weights across target/clear.
     },
   );
+
+  test('player reuses complete batch result with a different model', () async {
+    final cache = await createCache();
+    final path = '${sandbox.path}${Platform.pathSeparator}movie.mp4';
+    player.cacheSource = path;
+    await preferences.setSource('en');
+    final batch = session(() => _Worker(), cache: cache, interactive: false);
+    await until(() => batch.progress.reachedEnd);
+    final key = batch.generatedCacheKey!;
+    sessions.remove(batch);
+    batch.dispose();
+    final settings = SubtitleBatchSettings(
+      speechModel: preferences.speechModel,
+      sourceLanguage: preferences.resolvedSourceLanguage,
+      translationModel: preferences.translationModel,
+      targetLanguage: preferences.resolvedTarget,
+      outputMode: SubtitleFileMode.appOnly,
+    );
+    final now = DateTime.now();
+    final store = SubtitleBatchStore(openDatabase: () async => cacheDb!);
+    await store.recordGenerated(
+      SubtitleBatchJob(
+        id: 1,
+        path: path,
+        ruleName: 'batch',
+        settings: settings,
+        status: SubtitleBatchStatus.done,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      SubtitleGeneratedMetadata(
+        settings: settings,
+        generatedAt: now,
+        cacheKey: key,
+      ),
+    );
+    await installAlternative('whisper/base', LocalModelPurpose.speech);
+    await preferences.setSpeechModel('whisper/base');
+    // A different audio track or replaced source must not reuse the queue's
+    // old generation even though its metadata is still present.
+    for (final changedTrack in [true, false]) {
+      player.audioTrack = changedTrack ? 1 : 0;
+      final different = _Worker();
+      final reopened = session(
+        () => different,
+        cache: cache,
+        fingerprint: () async => changedTrack ? 'movie-v1' : 'movie-v2',
+      );
+      await until(() => reopened.progress.reachedEnd);
+      expect(reopened.generatedCacheKey, isNot(key));
+      expect(different.requests, isNotEmpty);
+      sessions.remove(reopened);
+      reopened.dispose();
+    }
+    final worker = _Worker();
+    var starts = 0;
+    final playback = session(() {
+      starts++;
+      return worker;
+    }, cache: cache);
+    await until(() => playback.progress.reachedEnd);
+    expect(playback.generatedCacheKey, key);
+    expect(playback.progress.cacheState, SubtitleCacheState.reused);
+    expect(starts, 0);
+    expect(playback.cues, isNotEmpty);
+    await playback.regenerate();
+    await until(
+      () => playback.progress.reachedEnd && worker.requests.isNotEmpty,
+    );
+    expect(playback.generatedCacheKey, isNot(key));
+    expect(starts, 1);
+    expect(
+      (await cache.read(key, 0, 16000)).ranges.single.end,
+      const Duration(seconds: 16),
+    );
+  });
 
   test(
     'silent cached chunks are reused and seek does not mark a prefix complete',

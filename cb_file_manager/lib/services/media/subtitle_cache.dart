@@ -7,6 +7,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../../models/database/desktop_database_factory.dart';
 import '../../models/database/sqlite_database_provider.dart';
 import 'media_kit_playback.dart';
+import 'subtitle_batch/subtitle_generated_metadata.dart';
 import 'subtitle_progress.dart';
 
 class LocalSubtitleCue {
@@ -80,6 +81,38 @@ class SubtitleCache {
   Future<int> revision() async => _revision(await _database());
   Future<int> _revision(DatabaseExecutor db) async =>
       (await db.query('subtitle_cache_meta')).single['revision'] as int;
+
+  /// Completed queue results, including app-only generations. Metadata is
+  /// only a hint: playback must validate its key and actual cached coverage.
+  Future<List<SubtitleGeneratedMetadata>> batchGenerations(String path) async {
+    final db = await _database();
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE name = 'subtitle_batch_generated'",
+    );
+    if (tables.isEmpty) return [];
+    final rows = await db.query(
+      'subtitle_batch_generated',
+      columns: ['metadata'],
+      where: 'path = ?',
+      whereArgs: [path],
+      orderBy: 'generated_at DESC, rowid DESC',
+    );
+    final results = <SubtitleGeneratedMetadata>[];
+    for (final row in rows) {
+      try {
+        results.add(
+          SubtitleGeneratedMetadata.fromJson(
+            Map<String, Object?>.from(
+              jsonDecode(row['metadata'] as String) as Map,
+            ),
+          ),
+        );
+      } catch (_) {
+        // A damaged or older record must not prevent opening the video.
+      }
+    }
+    return results;
+  }
 
   Future<SubtitleCacheSnapshot> read(String key, int from, int to) async {
     final db = await _database();
