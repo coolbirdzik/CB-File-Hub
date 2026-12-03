@@ -53,8 +53,29 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
 
   // FTP metadata storage (UI path -> meta)
   final Map<String, FtpMeta> _metaMap = {};
+  final _editedFileChanges = StreamController<String>.broadcast();
 
   FtpMeta? getMeta(String uiPath) => _metaMap[uiPath];
+
+  /// A remote edit only changes this one row. Don't list the directory or
+  /// invalidate unrelated file caches after a successful write-back.
+  Stream<String> get editedFileChanges => _editedFileChanges.stream;
+
+  void recordUploadedEdit({
+    required TransferFileSystem source,
+    required String remotePath,
+    required int size,
+    required DateTime syncedAt,
+  }) {
+    if (!identical(source, _transferFileSystem)) return;
+    final uiPath = _convertFtpPathToUIPath(remotePath);
+    _metaMap[uiPath] = FtpMeta(
+      size: size,
+      modified: syncedAt,
+      isDirectory: false,
+    );
+    _editedFileChanges.add(uiPath);
+  }
 
   @override
   String get serviceName => 'FTP';

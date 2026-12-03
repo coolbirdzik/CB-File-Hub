@@ -109,13 +109,12 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
 
     // Listen to connection results
     _localBloc.stream.listen((state) {
-      if (!mounted) return;
-      if (state.lastSuccessfullyConnectedPath != null &&
-          widget.onConnectionRequested != null) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (state.lastSuccessfullyConnectedPath != null) {
         final connectionPath = state.lastSuccessfullyConnectedPath!;
         // ignore: use_build_context_synchronously
         final tabName = _getTabNameFromPath(context, connectionPath);
-        widget.onConnectionRequested!(connectionPath, tabName);
+        widget.onConnectionRequested?.call(connectionPath, tabName);
         // ignore: use_build_context_synchronously
         RouteUtils.safePopDialog(context);
       }
@@ -823,7 +822,7 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
                         }
                       },
                 loading: isLoading,
-                label: l10n.connect,
+                label: isLoading ? l10n.connecting : l10n.connect,
               ),
             ],
           );

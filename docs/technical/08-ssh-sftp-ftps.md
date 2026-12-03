@@ -392,6 +392,33 @@ environment proxies are disabled for these direct server connections.
 Processes are scoped to operations and terminated on disconnect. Download
 progress is incremental; upload progress reports completion.
 
+### Editing remote FTP / FTPS files
+
+On desktop, right-click a single file and select **Edit file on FTP**.
+The session downloads a working copy (up to 32 MiB), opens the default
+handler for supported document types or lets the user choose an editor, and
+monitors saves in the background, including while browsing other tabs.
+Ordinary Open also uses the monitored copy for text/configuration files
+and office documents on desktop FTP/FTPS (up to the same 32 MiB limit).
+Media and larger ordinary opens remain downloads without write-back.
+No edit-status modal blocks browsing; when an editor save settles, a Yes/No confirmation asks
+whether to upload the changed version. A skipped version is not prompted
+again until its contents change. Another save while the prompt is open
+requires a fresh confirmation. Stop editing on FTP ends monitoring without
+deleting the working copy; a failed upload exposes the retained path and Retry.
+Successful write-back updates the edited file's metadata and row only, without
+reloading the whole FTP directory or clearing all network thumbnails.
+
+The session compares the server's bytes to the last downloaded or synced
+SHA-256 digest, uploads a separately named sibling, verifies its contents, and
+checks the original again before replacing it with FTP rename. FTP has no
+conditional rename, so the check cannot eliminate a concurrent writer's race.
+A server that rejects overwrite-by-rename or does not permit sibling creation
+causes a visible error rather than deletion of the original. A changed,
+removed, linked or non-file target pauses the operation. The local working
+copy remains available at the temporary path, including after monitoring
+stops, so conflict or transfer failure does not discard edits.
+
 ## Verification
 
 From `cb_file_manager/`:

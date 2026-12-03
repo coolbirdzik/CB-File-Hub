@@ -49,7 +49,11 @@ import 'package:cb_file_manager/ui/widgets/drag_selection_region.dart';
 import 'package:cb_file_manager/ui/widgets/selection_geometry_item.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tabbed_folder/tabbed_folder_drag_selection_controller.dart';
 import 'package:cb_file_manager/services/network_browsing/sftp_service.dart';
+import 'package:cb_file_manager/services/network_browsing/ftp_service.dart';
+import 'package:cb_file_manager/services/network_browsing/remote_edit_session.dart';
 import 'package:cb_file_manager/services/ssh/sftp_transfer.dart';
+import 'components/remote_edit_coordinator.dart';
+import 'components/remote_edit_strings.dart';
 import '../ssh/sftp_browser_actions.dart';
 import '../ssh/sftp_name_dialog.dart';
 import 'package:desktop_drop/desktop_drop.dart';
@@ -1529,15 +1533,28 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
   Widget _selectableNetworkItem(
     FileSystemEntity item,
     Widget Function(BuildContext, SelectionState) builder,
-  ) => BlocSelector<SelectionBloc, SelectionState, (bool, bool, bool)>(
-    bloc: _selectionBloc,
-    selector: (state) => (
-      state.isPathSelected(item.path),
-      state.selectedCount > 1,
-      state.isSelectionMode,
-    ),
-    builder: (context, _) => builder(context, _selectionBloc.state),
-  );
+  ) {
+    final service = _networkBrowsingBloc.state.currentService;
+    return BlocSelector<SelectionBloc, SelectionState, (bool, bool, bool)>(
+      bloc: _selectionBloc,
+      selector: (state) => (
+        state.isPathSelected(item.path),
+        state.selectedCount > 1,
+        state.isSelectionMode,
+      ),
+      builder: (context, _) {
+        if (item is File && service is FTPService) {
+          return StreamBuilder<String>(
+            stream: service.editedFileChanges.where(
+              (path) => path == item.path,
+            ),
+            builder: (context, _) => builder(context, _selectionBloc.state),
+          );
+        }
+        return builder(context, _selectionBloc.state);
+      },
+    );
+  }
 
   void _handleGridZoomChange(int newZoomLevel) {
     final maxZoom = GridZoomConstraints.maxGridSizeForContext(
@@ -1655,6 +1672,20 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
   List<ContextMenuSection> _contextMenuSections(List<String> selected) {
     final tr = context.tr;
     final actions = _sftpActions;
+    final canEditRemote =
+        _isDesktopMode &&
+        _networkBrowsingBloc.state.currentService?.serviceName == 'FTP' &&
+        selected.length == 1 &&
+        !_selectionBloc.state.selectedFolderPaths.contains(selected.single) &&
+        !(_networkBrowsingBloc.state.directories ?? []).any(
+          (directory) => directory.path == selected.single,
+        );
+    final editCoordinator = canEditRemote
+        ? RemoteEditCoordinator.of(context)
+        : null;
+    final editPath = canEditRemote
+        ? _sftpService?.resolveRemotePath(selected.single)
+        : null;
     return [
       if (actions != null)
         ContextMenuSection(
@@ -1672,6 +1703,23 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
                     _handleFileOpen(context, File(selected.single));
                   }
                 }, paths: selected),
+              ),
+            if (canEditRemote)
+              ContextMenuAction(
+                id: 'edit-remote',
+                label: RemoteEditStrings.of(context).title,
+                icon: PhosphorIconsLight.pencilSimple,
+                isEnabled: !actions.busy,
+                onSelected: (_) => _openRemoteEdit(selected.single),
+              ),
+            if (editPath != null &&
+                editCoordinator?.isEditing(actions.fs, editPath) == true)
+              ContextMenuAction(
+                id: 'stop-edit-remote',
+                label: RemoteEditStrings.of(context).stop,
+                icon: PhosphorIconsLight.stopCircle,
+                isEnabled: editCoordinator!.canStop(actions.fs, editPath),
+                onSelected: (_) => editCoordinator.stop(actions.fs, editPath),
               ),
             if (selected.isNotEmpty) ...[
               ContextMenuAction(
@@ -1779,10 +1827,64 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
       "NetworkBrowserScreen: Opening file $filePath with extension $extension",
     );
 
-    // For all file types (including images), use StreamingHelper for network files
-    // This ensures proper handling of SMB files on mobile
+    // Opening an editable FTP document must use the same monitored copy as
+    // the explicit Edit action. Otherwise the editor saves an ordinary
+    // download in smb_files and no upload confirmation can be triggered.
+    if (_isDesktopMode &&
+        _networkBrowsingBloc.state.currentService?.serviceName == 'FTP' &&
+        _sftpActions != null &&
+        _sftpService != null &&
+        (FileTypeUtils.isTextFile(filePath) ||
+            FileTypeUtils.isDocumentFile(filePath) ||
+            FileTypeUtils.isSpreadsheetFile(filePath) ||
+            FileTypeUtils.isPresentationFile(filePath))) {
+      unawaited(_openRemoteEdit(filePath, ordinaryOpen: true));
+      return;
+    }
+
+    // Preserve streaming and ordinary viewing for media and other protocols.
     StreamingHelper.instance.openFileWithStreaming(context, filePath, fileName);
   }
+
+  Future<void> _openRemoteEdit(String path, {bool ordinaryOpen = false}) =>
+      _withSftpSelection((actions, entries) async {
+        if (entries.length != 1 || entries.single.isDirectory) return;
+        final entry = entries.single;
+        if (entry.isLink) {
+          AppToast.warning(context, context.tr.sshTransferLinkSkipped);
+          return;
+        }
+        if (ordinaryOpen && entry.size > RemoteEditSession.maxEditableBytes) {
+          AppToast.warning(context, RemoteEditStrings.of(context).tooLarge);
+          await StreamingHelper.instance.openFileWithStreaming(
+            context,
+            path,
+            p.basename(path),
+          );
+          return;
+        }
+        final coordinator = RemoteEditCoordinator.of(context);
+        final service = _networkBrowsingBloc.state.currentService;
+        final session = RemoteEditSession(
+          fs: actions.fs,
+          remotePath: entry.path,
+        );
+        await coordinator.start(
+          context,
+          session,
+          onUploaded: () {
+            final synced = session.lastSynced;
+            if (service is FTPService && synced != null) {
+              service.recordUploadedEdit(
+                source: session.fs,
+                remotePath: session.remotePath,
+                size: synced.size,
+                syncedAt: synced.syncedAt,
+              );
+            }
+          },
+        );
+      }, paths: [path]);
 
   Widget _wrapNetworkItem(
     FileSystemEntity item,

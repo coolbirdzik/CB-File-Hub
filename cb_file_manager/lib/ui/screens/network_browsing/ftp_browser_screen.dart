@@ -141,7 +141,15 @@ class _FTPBrowserScreenState extends State<FTPBrowserScreen>
       context: context,
       builder: (dialogContext) => BlocProvider.value(
         value: _networkBloc,
-        child: const NetworkConnectionDialog(initialService: 'FTP'),
+        child: NetworkConnectionDialog(
+          initialService: 'FTP',
+          onConnectionRequested: (path, _) {
+            if (!mounted || !path.startsWith('#network/FTP/')) return;
+            final authority = Uri.decodeComponent(path.split('/')[2]);
+            final host = Uri.parse('ftp://$authority').host;
+            _openTabForConnection(path, host);
+          },
+        ),
       ),
     ).then((_) => _refreshData());
   }
