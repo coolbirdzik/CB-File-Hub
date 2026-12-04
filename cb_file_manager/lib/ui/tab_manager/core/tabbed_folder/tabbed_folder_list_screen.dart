@@ -608,7 +608,7 @@ class _TabbedFolderListScreenState extends State<TabbedFolderListScreen>
       tabId: widget.tabId,
       currentPath: _currentPath,
       folderListBloc: _folderListBloc,
-      isMounted: mounted,
+      isMounted: () => mounted,
       onPathUpdate: _updatePath,
     );
   }

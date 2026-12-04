@@ -21,7 +21,7 @@ class TabLifecycleManager {
     required String tabId,
     required String currentPath,
     required FolderListBloc folderListBloc,
-    required bool isMounted,
+    required bool Function() isMounted,
     required Function(String) onPathUpdate,
   }) {
     debugPrint(
@@ -85,7 +85,10 @@ class TabLifecycleManager {
         folderListBloc.add(const FolderListInit());
         // Add a small delay to ensure proper state synchronization
         Future.delayed(const Duration(milliseconds: 50), () {
-          if (isMounted) {
+          // Read mounted now, not when scheduled: closing the tab (Ctrl+W)
+          // inside the delay disposes the screen and closes its bloc, and
+          // add() on a closed bloc throws StateError.
+          if (isMounted() && !folderListBloc.isClosed) {
             debugPrint(
               '🟡 [TabLifecycleManager] Tab $tabId became active, reloading content for path: $currentPath',
             );
