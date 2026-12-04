@@ -2242,11 +2242,25 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
     final filters = Wrap(
       spacing: CbSpacing.xs,
       runSpacing: CbSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _filterPill(l.subtitleQueueAll, _listTotal, null),
         for (final status in SubtitleBatchStatus.values)
           if (_listCount(status) > 0 || _filter == status)
             _filterPill(_statusLabel(l, status), _listCount(status), status),
+        if (_filter == SubtitleBatchStatus.failed &&
+            _listCount(SubtitleBatchStatus.failed) > 0)
+          CbButton(
+            key: const ValueKey('subtitle-queue-retry-failed'),
+            label: l.subtitleQueueRetryFailed,
+            icon: PhosphorIconsLight.arrowClockwise,
+            size: CbButtonSize.sm,
+            variant: CbButtonVariant.secondary,
+            onPressed: () async {
+              await _queue.retryFailed(ruleId: _ruleFilter);
+              await _reload();
+            },
+          ),
       ],
     );
     final jobs = _visibleJobs;

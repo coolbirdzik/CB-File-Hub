@@ -812,6 +812,52 @@ void main() {
     );
   });
 
+  testWidgets('Failed filter offers retry for the selected rule', (
+    tester,
+  ) async {
+    late SubtitleBatchStore store;
+    await render(
+      tester,
+      size: const Size(1280, 800),
+      withData: true,
+      onStore: (value) => store = value,
+      interact: () async {
+        Future<void> settle() async {
+          for (var i = 0; i < 5; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 60)),
+            );
+            await tester.pump();
+          }
+        }
+
+        final retry = find.byKey(const ValueKey('subtitle-queue-retry-failed'));
+        expect(retry, findsNothing);
+        final rules = (await tester.runAsync(store.rules))!;
+        final anime = rules.firstWhere((r) => r.name == 'Anime season 1');
+        final lectures = rules.firstWhere((r) => r.name == 'Lectures');
+        await tester.runAsync(() async {
+          final job = (await store.claimNext(ruleId: lectures.id))!;
+          await store.finish(job, SubtitleBatchStatus.failed);
+        });
+        await tester.tap(find.byKey(ValueKey('subtitle-rule:${anime.id}')));
+        await settle();
+        expect(retry, findsNothing);
+        await tester.tap(find.text('Failed  1'));
+        await settle();
+        expect(retry, findsOneWidget);
+        await tester.tap(retry);
+        await settle();
+        expect(retry, findsNothing);
+        final failed = (await tester.runAsync(
+          () => store.jobs(statuses: {SubtitleBatchStatus.failed}),
+        ))!;
+        expect(failed.single.ruleId, lectures.id);
+        expect(find.text('Failed  0'), findsOneWidget);
+      },
+    );
+  });
+
   testWidgets('a failed video says why and opens the details', (tester) async {
     await render(
       tester,
