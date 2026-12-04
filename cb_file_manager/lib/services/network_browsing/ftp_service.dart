@@ -329,132 +329,38 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
 
     // Convert UI path to FTP path
     final ftpPath = _convertUIPathToFtpPath(path);
-    debugPrint("FTPService: Listing directory: $path -> $ftpPath");
 
     try {
-      // Get FTP directory listing
-      final List<dynamic> results = await _withLiveSession(
-        (client) => client.listDirectory(ftpPath),
+      // The raw entries carry size and date, which the rows read through
+      // [getMeta]; plain File/Directory objects would drop them.
+      final entries = await _withLiveSession(
+        (client) => client.listEntries(ftpPath),
       );
 
-      debugPrint("FTPService: Got ${results.length} items from FTP");
-
-      // Log the raw results for debugging
-      for (var item in results) {
-        debugPrint("FTPService: Raw item: $item (${item.runtimeType})");
-        if (item is FtpFileInfo) {
-          debugPrint(
-            "  - FtpFileInfo: ${item.path} (isDir: ${item.isDirectory})",
-          );
-        }
-      }
-
-      // Convert to FileSystemEntity list
-      final List<FileSystemEntity> result = [];
-
-      for (var item in results) {
-        // Check if this is a FtpFileInfo object (from our custom FTP client)
-        if (item is FtpFileInfo) {
-          // Create appropriate path for UI
-          final uiPath = _convertFtpPathToUIPath(item.path);
-          debugPrint(
-            "FTPService: Converting FtpFileInfo path ${item.path} -> $uiPath",
-          );
-
-          if (item.isDirectory) {
-            final dir = Directory(uiPath);
-            result.add(dir);
-            // Save metadata for directory
-            _metaMap[uiPath] = FtpMeta(
-              size: -1,
-              modified: item.lastModified,
-              isDirectory: true,
-            );
-            debugPrint(
-              "FTPService: Added directory: $uiPath (${dir.runtimeType})",
-            );
-          } else {
-            final file = File(uiPath);
-            result.add(file);
-            // Save metadata for file
-            _metaMap[uiPath] = FtpMeta(
-              size: item.size,
-              modified: item.lastModified,
-              isDirectory: false,
-            );
-            debugPrint("FTPService: Added file: $uiPath (${file.runtimeType})");
-          }
-        }
-        // It could already be a Directory or File object
-        else if (item is Directory) {
-          final uiPath = _convertFtpPathToUIPath(item.path);
-          final dir = Directory(uiPath);
-          result.add(dir);
-          debugPrint(
-            "FTPService: Added directory from Directory: $uiPath (${dir.runtimeType})",
-          );
-        } else if (item is File) {
-          final uiPath = _convertFtpPathToUIPath(item.path);
-          final file = File(uiPath);
-          result.add(file);
-          debugPrint(
-            "FTPService: Added file from File: $uiPath (${file.runtimeType})",
-          );
+      // No per-entry logging: debugPrint is not stripped in release builds,
+      // and a large folder would queue minutes of throttled log output.
+      final uiRoot = _uiRoot;
+      final directories = <FileSystemEntity>[];
+      final files = <FileSystemEntity>[];
+      for (final entry in entries) {
+        if (entry.path.isEmpty) continue;
+        final uiPath = _convertFtpPathToUIPath(entry.path, uiRoot);
+        _metaMap[uiPath] = FtpMeta(
+          size: entry.isDirectory ? -1 : entry.size,
+          modified: entry.lastModified,
+          isDirectory: entry.isDirectory,
+        );
+        if (entry.isDirectory) {
+          directories.add(Directory(uiPath));
         } else {
-          // For unknown types, try to determine based on the path
-          String itemPath = '';
-
-          // Try different ways to get the path depending on what kind of object we have
-          if (item.path != null) {
-            itemPath = item.path.toString();
-          } else if (item.name != null) {
-            itemPath = item.name.toString();
-          } else if (item.toString().contains('/')) {
-            itemPath = item.toString();
-          }
-
-          debugPrint(
-            "FTPService: Unknown item type, extracted path: '$itemPath'",
-          );
-
-          if (itemPath.isNotEmpty) {
-            final uiPath = _convertFtpPathToUIPath(itemPath);
-
-            // Simple heuristic: if it ends with a slash, it's probably a directory
-            if (itemPath.endsWith('/') || itemPath.endsWith('\\')) {
-              final dir = Directory(uiPath);
-              result.add(dir);
-              debugPrint(
-                "FTPService: Added directory from unknown type: $uiPath (${dir.runtimeType})",
-              );
-            } else {
-              final file = File(uiPath);
-              result.add(file);
-              debugPrint(
-                "FTPService: Added file from unknown type: $uiPath (${file.runtimeType})",
-              );
-            }
-          }
+          files.add(File(uiPath));
         }
       }
-
-      // Force refresh the UI by making sure the objects are all the right type
-      final directories = result.whereType<Directory>().toList();
-      final files = result.whereType<File>().toList();
-
-      final processedResult = [...directories, ...files];
 
       debugPrint(
-        "FTPService: Final result - ${directories.length} directories, ${files.length} files",
+        "FTPService: Listed $ftpPath - ${directories.length} directories, ${files.length} files",
       );
-
-      // Log all the paths in the final result for debugging
-      debugPrint("FTPService: Final paths:");
-      for (var item in processedResult) {
-        debugPrint("  - ${item.runtimeType}: ${item.path}");
-      }
-
-      return processedResult;
+      return [...directories, ...files];
     } catch (e, stackTrace) {
       debugPrint('FTPService: Error listing directory: $e');
       debugPrint('FTPService: Stack trace: $stackTrace');
@@ -480,27 +386,19 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
     return '/${parts.sublist(3).join('/')}';
   }
 
-  /// Convert FTP path to UI path
-  String _convertFtpPathToUIPath(String ftpPath) {
-    // If the path is already a UI path, return it
-    if (ftpPath.startsWith('#network/')) {
-      debugPrint(
-        "FTPService: Path '$ftpPath' is already a UI path, no conversion needed",
-      );
-      return ftpPath;
-    }
+  /// `#network/FTP/<host>`, the UI path of the server root.
+  String get _uiRoot =>
+      '#network/FTP/${Uri.encodeComponent(Uri.parse(basePath).authority)}';
 
-    // Otherwise, construct a proper network path
-    final hostPart = Uri.encodeComponent(Uri.parse(basePath).authority);
+  /// Convert FTP path to UI path. A listing passes [uiRoot] so it is built
+  /// once rather than per entry.
+  String _convertFtpPathToUIPath(String ftpPath, [String? uiRoot]) {
+    // If the path is already a UI path, return it
+    if (ftpPath.startsWith('#network/')) return ftpPath;
 
     // Make sure ftpPath starts with /
     final normalizedPath = ftpPath.startsWith('/') ? ftpPath : '/$ftpPath';
-
-    final uiPath = '#network/FTP/$hostPart$normalizedPath';
-    debugPrint(
-      "FTPService: Converted FTP path '$ftpPath' to UI path '$uiPath'",
-    );
-    return uiPath;
+    return '${uiRoot ?? _uiRoot}$normalizedPath';
   }
 
   @override
@@ -547,49 +445,7 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
       debugPrint("FTPService: Normalized path for download: $normalizedPath");
 
       // Get file size if possible, otherwise we'll track progress without size
-      int? totalSize;
-
-      try {
-        // Try to get file size from parent directory listing
-        final parentDir = path.dirname(normalizedPath);
-        final fileName = path.basename(normalizedPath);
-
-        debugPrint(
-          "FTPService: Getting file size from parent directory: $parentDir, filename: $fileName",
-        );
-
-        final filesList = await _ftpClient!.listDirectory(parentDir);
-        debugPrint(
-          "FTPService: Found ${filesList.length} entries in parent directory",
-        );
-
-        // Debug output all files in directory
-        for (var item in filesList) {
-          debugPrint(
-            "FTPService: Directory entry: ${item.runtimeType} - ${item.path}",
-          );
-        }
-
-        // Find matching file by name
-        for (var item in filesList) {
-          final itemName = path.basename(item.path);
-          debugPrint("FTPService: Comparing $itemName with $fileName");
-
-          if (itemName == fileName && !item.path.endsWith('/')) {
-            try {
-              final stat = await item.stat();
-              totalSize = stat.size;
-              debugPrint("FTPService: Found file size: $totalSize bytes");
-              break;
-            } catch (e) {
-              debugPrint("FTPService: Error getting file stat: $e");
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('FTPService: Could not determine file size: $e');
-        // Continue without size information
-      }
+      final int? totalSize = await getFileSize(normalizedPath);
 
       // Create local file
       final localFile = File(localPath);
@@ -597,7 +453,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
 
       // Progress callback function
       void progressCallback(int bytesReceived) {
-        debugPrint("FTPService: Download progress: $bytesReceived bytes");
         if (onProgress != null) {
           if (totalSize != null && totalSize > 0) {
             // If we know the total size, calculate percentage
@@ -825,26 +680,23 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
 
   @override
   Future<int?> getFileSize(String remotePath) async {
-    // Try to get file size from directory listing
     if (!_connected || _ftpClient == null) return null;
 
     try {
-      String normalizedPath = _normalizePath(remotePath);
-      final parentDir = path.dirname(normalizedPath);
-      final fileName = path.basename(normalizedPath);
+      final normalizedPath = _normalizePath(remotePath);
 
-      final filesList = await _ftpClient!.listDirectory(parentDir);
+      // The browser has normally just listed this folder, so the size is
+      // already known without another round of PASV/LIST on the network.
+      final cached = _metaMap[_convertFtpPathToUIPath(normalizedPath)];
+      if (cached != null && !cached.isDirectory && cached.size >= 0) {
+        return cached.size;
+      }
 
-      for (var item in filesList) {
-        final itemName = path.basename(item.path);
-        if (itemName == fileName && !item.path.endsWith('/')) {
-          try {
-            final stat = await item.stat();
-            return stat.size;
-          } catch (e) {
-            debugPrint("FTPService: Error getting file stat: $e");
-          }
-        }
+      final parentDir = path.posix.dirname(normalizedPath);
+      final fileName = path.posix.basename(normalizedPath);
+      final entries = await _ftpClient!.listEntries(parentDir);
+      for (final entry in entries) {
+        if (!entry.isDirectory && entry.name == fileName) return entry.size;
       }
     } catch (e) {
       debugPrint('FTPService: Could not determine file size: $e');

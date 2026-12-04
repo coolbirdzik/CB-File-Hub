@@ -13,6 +13,7 @@ class FakeFtpServer {
   final ServerSocket _server;
   final List<Socket> _controls = [];
   int logins = 0;
+  int listings = 0;
 
   /// Closes the control connection when the next listing starts.
   bool dropOnNextListing = false;
@@ -76,6 +77,7 @@ class FakeFtpServer {
                   '227 Entering Passive Mode (127,0,0,1,${p ~/ 256},${p % 256})',
                 );
               case 'LIST':
+                listings++;
                 final data = await passive!.first;
                 reply('150 listing');
                 data.write(

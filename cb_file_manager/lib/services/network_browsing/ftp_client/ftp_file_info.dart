@@ -60,10 +60,6 @@ class FtpFileInfo implements FileSystemEntity {
     final List<FtpFileInfo> result = [];
     final lines = listing.split('\n');
 
-    debugPrint(
-      "FTPFileInfo: Parsing ${lines.length} lines from directory listing",
-    );
-
     // Detect the format (Unix, DOS/Windows, etc.)
     bool isUnixFormat = false;
     bool isWindowsFormat = false;
@@ -85,10 +81,8 @@ class FtpFileInfo implements FileSystemEntity {
       }
     }
 
-    debugPrint(
-      "FTPFileInfo: Detected format - Unix: $isUnixFormat, Windows: $isWindowsFormat, MSDOS: $isMSDOSFormat",
-    );
-
+    // No per-line logging: debugPrint is not stripped in release builds, and
+    // a large folder would queue minutes of throttled log output.
     for (final line in lines) {
       final trimmedLine = line.trim();
       if (trimmedLine.isEmpty) {
@@ -96,15 +90,6 @@ class FtpFileInfo implements FileSystemEntity {
       }
 
       try {
-        // Skip '.' and '..' entries
-        if (trimmedLine.contains(' . ') ||
-            trimmedLine.contains(' .. ') ||
-            trimmedLine == '.' ||
-            trimmedLine == '..') {
-          debugPrint("FTPFileInfo: Skipping directory entry: $trimmedLine");
-          continue;
-        }
-
         FtpFileInfo? fileInfo;
 
         // Unix-style listing
@@ -147,16 +132,16 @@ class FtpFileInfo implements FileSystemEntity {
             permissions: null,
             rawListing: trimmedLine,
           );
-
-          debugPrint("FTPFileInfo: Created simple entry for: $name");
         }
 
-        // Add the parsed file info to the result list
-        if (fileInfo != null) {
+        // Drop the '.' and '..' entries (`LIST -a` and some servers send
+        // them). Matched on the parsed name: a Unix line ends in " ." or
+        // " ..", so a line test like contains(' . ') never caught them, and
+        // '.' then opened the same folder again while '..' made a
+        // "<dir>/.." path. A recursive walk on '.' would never end.
+        final name = fileInfo?.name.trim();
+        if (fileInfo != null && name != '.' && name != '..') {
           result.add(fileInfo);
-          debugPrint(
-            "FTPFileInfo: Added ${fileInfo.isDirectory ? "directory" : "file"}: ${fileInfo.name}",
-          );
         }
       } catch (e) {
         debugPrint("FTPFileInfo: Error parsing listing line: $e");
@@ -165,7 +150,6 @@ class FtpFileInfo implements FileSystemEntity {
       }
     }
 
-    debugPrint("FTPFileInfo: Finished parsing. Found ${result.length} items");
     return result;
   }
 
@@ -173,7 +157,9 @@ class FtpFileInfo implements FileSystemEntity {
   static List<String> _splitListingParts(String line) {
     final parts = <String>[];
     final regExp = RegExp(r'\S+');
-    final matches = regExp.allMatches(line);
+    // A list, not the lazy iterable: elementAt and length on allMatches
+    // re-run the regex from the start of the line every time.
+    final matches = regExp.allMatches(line).toList();
 
     // Extract first 8 parts (up to the month)
     for (int i = 0; i < matches.length && i < 8; i++) {

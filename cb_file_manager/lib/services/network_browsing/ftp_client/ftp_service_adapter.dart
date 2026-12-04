@@ -83,56 +83,16 @@ class FtpServiceAdapter {
     }
 
     final targetPath = path ?? _currentPath;
-    debugPrint('FtpServiceAdapter: Listing directory: $targetPath');
-
     final ftpFileInfos = await _serial(() => _client.listDirectory(targetPath));
-    debugPrint(
-      'FtpServiceAdapter: Got ${ftpFileInfos.length} FtpFileInfo objects',
-    );
 
     // Convert FtpFileInfo objects to FileSystemEntity objects
-    final List<FileSystemEntity> results = [];
-
-    for (var fileInfo in ftpFileInfos) {
-      // Make sure we have robust path handling
-      if (fileInfo.path.isEmpty) {
-        debugPrint('FtpServiceAdapter: Skipping item with empty path');
-        continue;
-      }
-
-      debugPrint(
-        'FtpServiceAdapter: Processing ${fileInfo.isDirectory ? 'directory' : 'file'}: ${fileInfo.name}, path: ${fileInfo.path}',
-      );
-
-      try {
-        if (fileInfo.isDirectory) {
-          // Ensure the path is properly formatted as a network path
-          final dirPath = fileInfo.path;
-
-          // Create a directory object with the processed path
-          final directory = Directory(dirPath);
-          results.add(directory);
-          debugPrint('FtpServiceAdapter: Added directory: ${directory.path}');
-        } else {
-          // Ensure the path is properly formatted as a network path
-          final filePath = fileInfo.path;
-
-          // Create a file object with the processed path
-          final file = File(filePath);
-          results.add(file);
-          debugPrint('FtpServiceAdapter: Added file: ${file.path}');
-        }
-      } catch (e) {
-        debugPrint('FtpServiceAdapter: Error processing item: $e');
-      }
-    }
-
-    debugPrint(
-      'FtpServiceAdapter: Returning ${results.length} FileSystemEntity objects',
-    );
-    for (var item in results) {
-      debugPrint('  - ${item.runtimeType}: ${item.path}');
-    }
+    final List<FileSystemEntity> results = [
+      for (final fileInfo in ftpFileInfos)
+        if (fileInfo.path.isNotEmpty)
+          fileInfo.isDirectory
+              ? Directory(fileInfo.path)
+              : File(fileInfo.path),
+    ];
 
     if (path != null) {
       _currentPath = path;

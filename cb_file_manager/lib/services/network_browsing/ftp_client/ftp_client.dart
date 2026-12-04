@@ -266,9 +266,6 @@ class FtpClient {
     // Trim whitespace and remove empty lines
     listing = listing.trim();
 
-    // Log the raw listing for debugging
-    debugPrint("FTP: Raw directory listing:\n$listing");
-
     // Skip processing if the listing is completely empty
     if (listing.isEmpty) {
       debugPrint("FTP: Directory listing is empty");
@@ -314,7 +311,6 @@ class FtpClient {
       // Parse NLST listing (simple list of filenames)
       try {
         final nlstListing = utf8.decode(nlstRawData);
-        debugPrint("FTP: NLST listing:\n$nlstListing");
 
         // Convert simple names to FtpFileInfo objects
         final fileNames = nlstListing
@@ -351,8 +347,6 @@ class FtpClient {
               rawListing: name,
             ),
           );
-
-          debugPrint("FTP: Added ${isDir ? 'directory' : 'file'}: $name");
         }
 
         return result;
@@ -367,14 +361,7 @@ class FtpClient {
       _currentDirectory ?? '/',
     );
 
-    // Log the results
     debugPrint("FTP: Parsed directory listing into ${result.length} items");
-    for (var item in result) {
-      debugPrint(
-        "FTP: - ${item.isDirectory ? 'Directory' : 'File'}: ${item.name}",
-      );
-    }
-
     return result;
   }
 

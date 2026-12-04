@@ -30,7 +30,10 @@ String? computeParentPathRaw(String path) {
     return null;
   }
   if (path.startsWith('#network/')) {
-    final parts = path.split('/');
+    // A server or share root is opened as `#network/FTP/<host>/`: without
+    // the trailing slash trimmed, Up only dropped the empty last segment
+    // and reopened the same folder.
+    final parts = path.replaceFirst(RegExp(r'/+$'), '').split('/');
     if (parts.length <= 3) {
       return null;
     }
