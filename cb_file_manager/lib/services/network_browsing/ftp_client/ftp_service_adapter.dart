@@ -89,9 +89,7 @@ class FtpServiceAdapter {
     final List<FileSystemEntity> results = [
       for (final fileInfo in ftpFileInfos)
         if (fileInfo.path.isNotEmpty)
-          fileInfo.isDirectory
-              ? Directory(fileInfo.path)
-              : File(fileInfo.path),
+          fileInfo.isDirectory ? Directory(fileInfo.path) : File(fileInfo.path),
     ];
 
     if (path != null) {
