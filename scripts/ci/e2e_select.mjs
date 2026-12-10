@@ -36,6 +36,7 @@ export const fingerprintPaths = [
   'scripts/ci',
   'scripts/fetch_llama_runtime.sh',
   'scripts/fetch_aria2_runtime.sh',
+  'scripts/windows_runtime_zip.sh',
   'scripts/fetch_subtitle_vulkan.py',
 ];
 

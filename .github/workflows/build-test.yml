@@ -153,7 +153,7 @@ jobs:
           path: |
             ${{ env.PROJECT_DIR }}/windows/llama
             ${{ env.PROJECT_DIR }}/windows/aria2
-          key: windows-runtimes-${{ hashFiles('scripts/fetch_llama_runtime.sh', 'scripts/fetch_aria2_runtime.sh') }}
+          key: windows-runtimes-${{ hashFiles('scripts/fetch_llama_runtime.sh', 'scripts/fetch_aria2_runtime.sh', 'scripts/windows_runtime_zip.sh') }}
 
       # The llama.cpp runtime (Vulkan DLLs + llama-server.exe) is not committed
       # to git. The integration test build runs CMake's INSTALL target, which
@@ -260,7 +260,7 @@ jobs:
           path: |
             ${{ env.PROJECT_DIR }}/windows/llama
             ${{ env.PROJECT_DIR }}/windows/aria2
-          key: windows-runtimes-${{ hashFiles('scripts/fetch_llama_runtime.sh', 'scripts/fetch_aria2_runtime.sh') }}
+          key: windows-runtimes-${{ hashFiles('scripts/fetch_llama_runtime.sh', 'scripts/fetch_aria2_runtime.sh', 'scripts/windows_runtime_zip.sh') }}
 
       # The llama.cpp runtime (Vulkan DLLs + llama-server.exe) is not committed
       # to git; fetch it before building so CMake can bundle it.

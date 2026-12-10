@@ -22,6 +22,108 @@ const bash = process.platform === 'win32'
   ? path.join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe')
   : 'bash';
 
+for (const runtime of [
+  {
+    name: 'aria2',
+    prefix: 'aria2-1.37.0-win-64bit-build1',
+    files: ['aria2c.exe', 'COPYING', 'LICENSE.OpenSSL', 'README.mingw', 'README.html', 'AUTHORS'],
+    version: '1.37.0',
+  },
+  {
+    name: 'llama',
+    prefix: '',
+    files: ['ggml-base.dll', 'ggml-cpu-x64.dll', 'ggml-vulkan.dll', 'ggml.dll', 'libomp.dll',
+      'LICENSE-LLVM-OpenMP', 'llama-common.dll', 'llama.dll', 'llama-server-impl.dll', 'mtmd.dll',
+      'llama-server.exe'],
+    version: 'b10809',
+  },
+]) {
+  test(`${runtime.name} fetch works without unzip, validates the archive and reuses the cache`, (t) => {
+    const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-runtime-'));
+    t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
+    const scripts = path.join(temporary, 'scripts');
+    fs.mkdirSync(scripts);
+    fs.copyFileSync(new URL('../windows_runtime_zip.sh', import.meta.url),
+      path.join(scripts, 'windows_runtime_zip.sh'));
+    const fetcher = `fetch_${runtime.name}_runtime.sh`;
+    const original = fs.readFileSync(new URL(`../${fetcher}`, import.meta.url), 'utf8');
+    const payload = path.join(temporary, 'payload');
+    const content = path.join(payload, runtime.prefix);
+    fs.mkdirSync(content, { recursive: true });
+    for (const file of [...runtime.files, 'unbundled.exe']) {
+      fs.writeFileSync(path.join(content, file), `fixture: ${file}`);
+    }
+    const archive = path.join(temporary, 'fixture.zip');
+    const makeArchive = () => {
+      const entries = runtime.prefix ? [runtime.prefix] : fs.readdirSync(content);
+      const result = spawnSync('cmake', ['-E', 'tar', 'cf', archive, '--format=zip', ...entries],
+        { cwd: payload, encoding: 'utf8', timeout: 30_000 });
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      const digest = createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
+      fs.writeFileSync(path.join(scripts, fetcher), original.replace(/[a-f0-9]{64}/, digest));
+      return digest;
+    };
+    const digest = makeArchive();
+    const driver = path.join(temporary, 'fetch.sh');
+    fs.writeFileSync(driver, `
+set -e
+cd ${shellQuote(temporary.replaceAll('\\', '/'))}
+# Reproduce a host where unzip cannot execute. The actual downloader must
+# still succeed; no archive extraction command is mocked.
+unzip() { return 127; }
+curl() {
+  echo downloaded >> download-count
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = "-o" ]; then cp fixture.zip "$2"; return; fi
+    shift
+  done
+  return 1
+}
+export -f unzip curl
+bash "scripts/${fetcher}" "$@"
+`);
+    const run = (...args) => {
+      const result = spawnSync(bash, [driver.replaceAll('\\', '/'), ...args],
+        { encoding: 'utf8', timeout: 30_000 });
+      assert.ifError(result.error);
+      return { status: result.status, output: result.stdout + result.stderr };
+    };
+    const destination = path.join(temporary, 'cb_file_manager/windows', runtime.name);
+    const marker = path.join(destination, '.runtime-version');
+    const checkInstalled = () => {
+      for (const file of runtime.files) {
+        assert.equal(fs.readFileSync(path.join(destination, file), 'utf8'), `fixture: ${file}`);
+      }
+      assert.equal(fs.existsSync(path.join(destination, 'unbundled.exe')), false);
+      assert.equal(fs.readFileSync(marker, 'utf8').trim(), `${runtime.version} ${digest}`);
+    };
+    let result = run();
+    assert.equal(result.status, 0, result.output);
+    checkInstalled();
+    if (runtime.name === 'aria2') {
+      assert.match(fs.readFileSync(path.join(destination, 'SOURCE.txt'), 'utf8'), /Corresponding source:/);
+    }
+    result = run();
+    assert.equal(result.status, 0, result.output);
+    assert.equal(fs.readFileSync(path.join(temporary, 'download-count'), 'utf8'), 'downloaded\n');
+
+    // A checksum mismatch or missing member must not damage a ready runtime.
+    fs.appendFileSync(archive, 'invalid');
+    result = run('--force');
+    assert.notEqual(result.status, 0, result.output);
+    assert.match(result.output, /checksum mismatch/);
+    checkInstalled();
+    fs.unlinkSync(path.join(content, runtime.files.at(-1)));
+    fs.writeFileSync(path.join(content, runtime.files[0]), 'replacement');
+    makeArchive();
+    result = run('--force');
+    assert.notEqual(result.status, 0, result.output);
+    checkInstalled();
+    assert.equal(fs.readdirSync(path.dirname(destination)).some((file) => file.startsWith('runtime-')), false);
+  });
+}
+
 test('clean Windows configure installs native assets produced later by Flutter', (t) => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-native-assets-install-'));
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));

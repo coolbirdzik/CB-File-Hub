@@ -2,6 +2,7 @@
 # Official aria2 release; unmodified subprocess runtime, isolated from Flutter.
 set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/windows_runtime_zip.sh"
 REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 DEST_DIR="$REPO_DIR/cb_file_manager/windows/aria2"
 VERSION="1.37.0"
@@ -31,9 +32,7 @@ echo "$SHA256  $ZIP_PATH" | sha256sum --check --status || {
 }
 # Copy only explicitly named archive entries. No arbitrary archive paths are
 # extracted, and licences accompany the executable in every Windows bundle.
-for file in "${FILES[@]}"; do
-  unzip -p "$ZIP_PATH" "$ASSET/$file" > "$DEST_DIR/$file"
-done
+extract_windows_runtime_zip "$ZIP_PATH" "$DEST_DIR" "$ASSET" "${FILES[@]}"
 cat > "$DEST_DIR/SOURCE.txt" <<EOF
 aria2 $VERSION (unmodified official Windows x64 build)
 Binary: $URL

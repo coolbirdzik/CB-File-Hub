@@ -23,6 +23,7 @@ LLAMA_ASSET="llama-${LLAMA_RELEASE_TAG}-bin-win-vulkan-x64.zip"
 LLAMA_URL="https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_RELEASE_TAG}/${LLAMA_ASSET}"
 
 SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/windows_runtime_zip.sh"
 REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 DEST_DIR="$REPO_DIR/cb_file_manager/windows/llama"
 
@@ -51,7 +52,7 @@ all_present() {
   [ -f "$DEST_DIR/.runtime-version" ] || return 1
   [ "$(cat "$DEST_DIR/.runtime-version")" = "$LLAMA_RELEASE_TAG $LLAMA_SHA256" ] || return 1
   for f in "${REQUIRED_FILES[@]}"; do
-    if [ ! -f "$DEST_DIR/$f" ]; then
+    if [ ! -s "$DEST_DIR/$f" ]; then
       return 1
     fi
   done
@@ -70,16 +71,11 @@ TMP_DIR="$(mktemp -d)"
 TMP_DIR="$(cd -- "$TMP_DIR" && pwd)"
 cleanup() {
   # Only remove the exact temporary directory created by this invocation.
-  case "$TMP_DIR" in
-    /tmp/tmp.*|/c/Users/*/AppData/Local/Temp/tmp.*) rm -rf -- "$TMP_DIR" ;;
-  esac
+  rm -rf -- "$TMP_DIR"
 }
 trap cleanup EXIT
 
 ZIP_PATH="$TMP_DIR/$LLAMA_ASSET"
-EXTRACT_DIR="$TMP_DIR/extracted"
-mkdir -p "$EXTRACT_DIR"
-
 echo "[fetch_llama_runtime] Downloading $LLAMA_URL"
 if command -v curl >/dev/null 2>&1; then
   curl -fL --retry 3 -o "$ZIP_PATH" "$LLAMA_URL"
@@ -95,40 +91,8 @@ echo "$LLAMA_SHA256  $ZIP_PATH" | sha256sum --check --status || {
   exit 1
 }
 
-echo "[fetch_llama_runtime] Extracting..."
-if command -v unzip >/dev/null 2>&1; then
-  unzip -q -o "$ZIP_PATH" -d "$EXTRACT_DIR"
-elif command -v 7z >/dev/null 2>&1; then
-  7z x -y -o"$EXTRACT_DIR" "$ZIP_PATH" >/dev/null
-elif command -v powershell.exe >/dev/null 2>&1; then
-  powershell.exe -NoProfile -Command "Expand-Archive -Force -Path '$ZIP_PATH' -DestinationPath '$EXTRACT_DIR'"
-else
-  echo "[fetch_llama_runtime] ERROR: no unzip tool (unzip/7z/powershell) available." >&2
-  exit 1
-fi
-
-# Validate the complete archive before replacing any installed runtime file.
-missing=0
-for f in "${REQUIRED_FILES[@]}"; do
-  src="$(find "$EXTRACT_DIR" -type f -name "$f" -print -quit 2>/dev/null || true)"
-  if [ -z "$src" ]; then
-    echo "[fetch_llama_runtime] ERROR: '$f' not found in the downloaded archive." >&2
-    missing=1
-    continue
-  fi
-done
-
-if [ "$missing" -ne 0 ]; then
-  echo "[fetch_llama_runtime] ERROR: one or more required files were missing." >&2
-  exit 1
-fi
-
-echo "[fetch_llama_runtime] Copying required files to $DEST_DIR"
-rm -f -- "$DEST_DIR/.runtime-version"
-for f in "${REQUIRED_FILES[@]}"; do
-  src="$(find "$EXTRACT_DIR" -type f -name "$f" -print -quit)"
-  cp -f "$src" "$DEST_DIR/$f"
-done
+echo "[fetch_llama_runtime] Extracting required files to $DEST_DIR"
+extract_windows_runtime_zip "$ZIP_PATH" "$DEST_DIR" "" "${REQUIRED_FILES[@]}"
 printf '%s %s\n' "$LLAMA_RELEASE_TAG" "$LLAMA_SHA256" > "$DEST_DIR/.runtime-version"
 
 echo "[fetch_llama_runtime] Done. Runtime ready in $DEST_DIR"
