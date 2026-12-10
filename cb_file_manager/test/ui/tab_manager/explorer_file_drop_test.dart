@@ -153,47 +153,53 @@ void main() {
   }
 
   // The folder scanner keeps static state, so one widget test covers all
-  // cases on a single mounted tab.
-  testWidgets('Explorer drops reach only the visible folder pane under them', (
-    tester,
-  ) async {
-    final fixture = await pumpFolder(tester);
-    final folderRow = tester.getCenter(find.text('target').first) * 1.5;
+  // cases on a single mounted tab. Explorer drops into local tabs, and the
+  // shell move they request, exist only on Windows.
+  testWidgets(
+    'Explorer drops reach only the visible folder pane under them',
+    skip: !Platform.isWindows,
+    (tester) async {
+      final fixture = await pumpFolder(tester);
+      final folderRow = tester.getCenter(find.text('target').first) * 1.5;
 
-    // A drop on the side panel is not a move into this folder.
-    await _explorerDrop(
-      tester,
-      tester.getCenter(find.byKey(const ValueKey('side-panel'))) * 1.5,
-      [fixture.dragged.path],
-    );
-    await _settle(tester, () => moves.isNotEmpty);
-    expect(moves, isEmpty);
+      // A drop on the side panel is not a move into this folder.
+      await _explorerDrop(
+        tester,
+        tester.getCenter(find.byKey(const ValueKey('side-panel'))) * 1.5,
+        [fixture.dragged.path],
+      );
+      await _settle(tester, () => moves.isNotEmpty);
+      expect(moves, isEmpty);
 
-    // A drop on a folder row moves into that folder.
-    await _explorerDrop(tester, folderRow, [fixture.dragged.path]);
-    await _settle(tester, () => moves.isNotEmpty);
-    expect(moves, hasLength(1));
-    expect(moves.single['sources'], [fixture.dragged.path]);
-    expect(moves.single['destination'], p.join(fixture.browsed.path, 'target'));
-    moves.clear();
-    await tester.pump(const Duration(seconds: 10));
+      // A drop on a folder row moves into that folder.
+      await _explorerDrop(tester, folderRow, [fixture.dragged.path]);
+      await _settle(tester, () => moves.isNotEmpty);
+      expect(moves, hasLength(1));
+      expect(moves.single['sources'], [fixture.dragged.path]);
+      expect(
+        moves.single['destination'],
+        p.join(fixture.browsed.path, 'target'),
+      );
+      moves.clear();
+      await tester.pump(const Duration(seconds: 10));
 
-    // A drop below the rows moves into the open folder.
-    await _explorerDrop(tester, const Offset(500, 600) * 1.5, [
-      fixture.dragged.path,
-    ]);
-    await _settle(tester, () => moves.isNotEmpty);
-    expect(moves, hasLength(1));
-    expect(moves.single['destination'], fixture.browsed.path);
-    moves.clear();
-    await tester.pump(const Duration(seconds: 10));
+      // A drop below the rows moves into the open folder.
+      await _explorerDrop(tester, const Offset(500, 600) * 1.5, [
+        fixture.dragged.path,
+      ]);
+      await _settle(tester, () => moves.isNotEmpty);
+      expect(moves, hasLength(1));
+      expect(moves.single['destination'], fixture.browsed.path);
+      moves.clear();
+      await tester.pump(const Duration(seconds: 10));
 
-    // A hidden tab stays mounted at the same bounds but must not take it.
-    fixture.visible.value = false;
-    await tester.pump();
-    await _explorerDrop(tester, folderRow, [fixture.dragged.path]);
-    await _settle(tester, () => moves.isNotEmpty);
-    expect(moves, isEmpty);
-    await tester.pump(const Duration(seconds: 10));
-  });
+      // A hidden tab stays mounted at the same bounds but must not take it.
+      fixture.visible.value = false;
+      await tester.pump();
+      await _explorerDrop(tester, folderRow, [fixture.dragged.path]);
+      await _settle(tester, () => moves.isNotEmpty);
+      expect(moves, isEmpty);
+      await tester.pump(const Duration(seconds: 10));
+    },
+  );
 }

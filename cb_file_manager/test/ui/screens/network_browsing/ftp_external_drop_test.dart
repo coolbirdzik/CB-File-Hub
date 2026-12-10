@@ -61,13 +61,17 @@ class _FtpFixture extends NetworkServiceBase implements SftpFileAccess {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Sends what desktop_drop's Windows plugin sends for an OS file drop:
-/// client-area coordinates in physical pixels.
+/// Sends desktop_drop's messages for an OS file drop at [logical]. The
+/// Windows plugin reports physical client pixels and desktop_drop divides
+/// them by the DPR only there; elsewhere the location is used as is.
 Future<void> _nativeDrop(
   WidgetTester tester,
-  Offset physical,
+  Offset logical,
   List<String> paths,
 ) async {
+  final physical = Platform.isWindows
+      ? logical * tester.view.devicePixelRatio
+      : logical;
   const codec = StandardMethodCodec();
   Future<void> send(String method, Object? args) =>
       tester.binding.defaultBinaryMessenger.handlePlatformMessage(
@@ -234,7 +238,7 @@ void main() {
     testWidgets('files and folders dropped from the desktop upload to '
         '${empty ? 'an empty' : 'a'} FTP folder', (tester) async {
       final h = await _Harness.start(tester, empty: empty);
-      await _nativeDrop(tester, _Harness.dropPoint * 1.5, [
+      await _nativeDrop(tester, _Harness.dropPoint, [
         h.file.path,
         h.folder.path,
       ]);
@@ -268,7 +272,7 @@ void main() {
 
   testWidgets('a hidden FTP tab ignores a desktop drop', (tester) async {
     final h = await _Harness.start(tester, visible: false);
-    await _nativeDrop(tester, _Harness.dropPoint * 1.5, [h.file.path]);
+    await _nativeDrop(tester, _Harness.dropPoint, [h.file.path]);
     await _settle(tester, () => h.fs.text('/tài liệu.txt') != null);
     expect(h.fs.text('/tài liệu.txt'), isNull);
     await h.finish();
