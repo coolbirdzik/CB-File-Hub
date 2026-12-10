@@ -1007,13 +1007,30 @@ build_linux() {
     print_success "Linux build completed!"
 }
 
-# Code signing identity for macOS builds. A self-signed certificate, not a
-# Developer ID: macOS privacy permissions (Full Disk Access, Files & Folders...)
-# are keyed to the app's designated requirement. An ad-hoc signature pins that
-# to the binary's hash, so every update looked like a new app and lost them; a
-# fixed certificate keeps it the same across versions. CI imports it from the
-# MACOS_CERT_BASE64 secret. See docs/technical/10-macos-code-signing.md.
+# Code signing identity for macOS builds. Not notarized, so users still open the
+# app once via Privacy & Security > Open Anyway.
+#
+# MACOS_TEAM_ID (preferred): sign with the Apple Development certificate of that
+# team. The keychain then knows the app as "teamid:<id>", so saved secrets (SSH
+# vault...) stay readable across rebuilds, updates and dev/release builds; a
+# certificate without a Team ID is known by its per-build cdhash and the user is
+# asked for the login password after every build. The designated requirement is
+# pinned to the team too, so the yearly certificate renewal keeps Full Disk
+# Access.
+#
+# Without MACOS_TEAM_ID the legacy self-signed MACOS_SIGN_IDENTITY is used.
+# CI imports the certificate from MACOS_CERT_BASE64. See
+# docs/technical/10-macos-code-signing.md.
+MACOS_TEAM_ID="${MACOS_TEAM_ID:-}"
 MACOS_SIGN_IDENTITY="${MACOS_SIGN_IDENTITY:-CB File Hub Signing}"
+
+# Prints the Team ID (certificate subject OU) of the certificate with SHA-1 $1.
+macos_cert_team_id() {
+    security find-certificate -a -Z -p ${MACOS_SIGNING_KEYCHAIN:+"$MACOS_SIGNING_KEYCHAIN"} 2>/dev/null |
+        awk -v hash="$1" '/^SHA-256 hash:/ { keep = 0; next } /^SHA-1 hash:/ { keep = ($3 == hash); next } keep' |
+        openssl x509 -noout -subject -nameopt multiline 2>/dev/null |
+        awk -F' = ' '/organizationalUnitName/ { print $2; exit }'
+}
 
 # Prints the SHA-1 of the signing certificate, or "-" (ad-hoc) when it is not
 # in the keychain. Signing by hash avoids "ambiguous identity" errors when the
@@ -1022,9 +1039,22 @@ MACOS_SIGN_IDENTITY="${MACOS_SIGN_IDENTITY:-CB File Hub Signing}"
 # MACOS_SIGNING_KEYCHAIN (set by CI) limits the lookup and signing to that
 # keychain instead of relying on the user keychain search list.
 resolve_macos_sign_identity() {
-    local hash
-    hash=$(security find-identity -p codesigning ${MACOS_SIGNING_KEYCHAIN:+"$MACOS_SIGNING_KEYCHAIN"} 2>/dev/null |
-        awk -v name="\"$MACOS_SIGN_IDENTITY\"" 'index($0, name) { print $2; exit }')
+    local hash="" line candidate name
+    while IFS= read -r line; do
+        # Revoked or expired certificates are listed too; they cannot sign.
+        case "$line" in *CSSMERR_TP_CERT_REVOKED* | *CSSMERR_TP_CERT_EXPIRED*) continue ;; esac
+        candidate=$(awk '{ print $2 }' <<<"$line")
+        name=$(sed -E 's/^[^"]*"([^"]*)".*/\1/' <<<"$line")
+        if [ -n "$MACOS_TEAM_ID" ]; then
+            case "$name" in "Apple Development:"* | "Developer ID Application:"*) ;; *) continue ;; esac
+            [ "$(macos_cert_team_id "$candidate")" = "$MACOS_TEAM_ID" ] || continue
+        elif [ "$name" != "$MACOS_SIGN_IDENTITY" ]; then
+            continue
+        fi
+        hash=$candidate
+        break
+    done < <(security find-identity -p codesigning ${MACOS_SIGNING_KEYCHAIN:+"$MACOS_SIGNING_KEYCHAIN"} 2>/dev/null |
+        grep -E '^ *[0-9]+\) [0-9A-F]{40} "')
     if [ -n "$hash" ]; then
         echo "$hash"
     elif [ "${MACOS_REQUIRE_SIGN_IDENTITY:-}" = "1" ]; then
@@ -1034,11 +1064,20 @@ resolve_macos_sign_identity() {
     fi
 }
 
+# Human-readable name of what resolve_macos_sign_identity looks for.
+macos_sign_identity_label() {
+    if [ -n "$MACOS_TEAM_ID" ]; then
+        echo "Apple Development certificate of team $MACOS_TEAM_ID"
+    else
+        echo "\"$MACOS_SIGN_IDENTITY\""
+    fi
+}
+
 # Sign a macOS app bundle inside-out. It is not notarized, so users open the
 # app via System Settings > Privacy & Security > Open Anyway; macOS only offers
 # that button when the signature is intact (a broken one reads "damaged").
-# No hardened runtime: without a Developer ID there is no Team ID, so library
-# validation would refuse to load the bundled frameworks.
+# No hardened runtime: the bundled frameworks are signed by other parties, so
+# library validation would refuse to load them.
 sign_macos_app() {
     local app="$1"
     local entitlements="$2"
@@ -1063,7 +1102,13 @@ sign_macos_app() {
         codesign "${sign_args[@]}" "$item"
     done < <(find "$app/Contents/Frameworks" -mindepth 1 -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0)
 
-    codesign "${sign_args[@]}" --entitlements "$entitlements" "$app"
+    local app_args=(--entitlements "$entitlements")
+    if [ "$identity" != "-" ] && [ -n "$MACOS_TEAM_ID" ]; then
+        local bundle_id
+        bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")
+        app_args+=(-r="designated => identifier \"$bundle_id\" and anchor apple generic and certificate leaf[subject.OU] = \"$MACOS_TEAM_ID\"")
+    fi
+    codesign "${sign_args[@]}" "${app_args[@]}" "$app"
     codesign --verify --deep --strict --verbose=2 "$app"
 }
 
@@ -1101,14 +1146,14 @@ build_macos() {
 
     local SIGN_IDENTITY
     if ! SIGN_IDENTITY=$(resolve_macos_sign_identity); then
-        print_error "Signing certificate \"$MACOS_SIGN_IDENTITY\" not found in ${MACOS_SIGNING_KEYCHAIN:-the keychain}"
+        print_error "Signing certificate ($(macos_sign_identity_label)) not found in ${MACOS_SIGNING_KEYCHAIN:-the keychain}"
         security find-identity -p codesigning ${MACOS_SIGNING_KEYCHAIN:+"$MACOS_SIGNING_KEYCHAIN"} || true
         return 1
     fi
     if [ "$SIGN_IDENTITY" = "-" ]; then
-        print_warning "\"$MACOS_SIGN_IDENTITY\" not found, signing ad-hoc: installs of this build lose macOS privacy permissions on every update"
+        print_warning "$(macos_sign_identity_label) not found, signing ad-hoc: installs of this build lose macOS privacy permissions on every update"
     else
-        print_info "Signing $(basename "$APP_PATH") with \"$MACOS_SIGN_IDENTITY\"..."
+        print_info "Signing $(basename "$APP_PATH") with $(macos_sign_identity_label)..."
     fi
     print_info "Creating architecture-specific DMGs..."
     local DMG_DIR="$BUILD_DIR/macos/dmg"

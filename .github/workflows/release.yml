@@ -658,10 +658,14 @@ jobs:
       - name: Setup Rust macOS targets (cb_native)
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
+      # MACOS_TEAM_ID (repository variable) selects the Apple Development
+      # certificate of that team; unset falls back to the self-signed
+      # "CB File Hub Signing". See docs/technical/10-macos-code-signing.md.
       - name: Import signing certificate
         env:
           MACOS_CERT_BASE64: ${{ secrets.MACOS_CERT_BASE64 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_TEAM_ID: ${{ vars.MACOS_TEAM_ID }}
         run: |
           if [ -z "$MACOS_CERT_BASE64" ] || [ -z "$MACOS_CERT_PASSWORD" ]; then
             echo "::error::MACOS_CERT_BASE64 and MACOS_CERT_PASSWORD secrets are required to sign the macOS app"
@@ -679,18 +683,30 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           rm -f "$CERT"
+          if [ -n "$MACOS_TEAM_ID" ]; then
+            # codesign embeds the chain; an Apple Development certificate is
+            # issued by the WWDR G3 intermediate, which runners may lack.
+            curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr.cer"
+            security import "$RUNNER_TEMP/wwdr.cer" -k "$KEYCHAIN" || true
+            rm -f "$RUNNER_TEMP/wwdr.cer"
+          fi
+          echo "MACOS_SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           # An identity needs the private key too; a .p12 exported without it
-          # imports fine but cannot sign. Fail here with the reason.
-          IDENTITIES="$(security find-identity -p codesigning "$KEYCHAIN")"
-          echo "$IDENTITIES"
-          if ! grep -qF '"CB File Hub Signing"' <<<"$IDENTITIES"; then
+          # imports fine but cannot sign. Fail here with the reason, using the
+          # same lookup as the build.
+          security find-identity -p codesigning "$KEYCHAIN"
+          if ! MACOS_SIGNING_KEYCHAIN="$KEYCHAIN" MACOS_REQUIRE_SIGN_IDENTITY=1 \
+              bash -c 'source <(sed -n "/^MACOS_TEAM_ID=/,/^# Build macOS (.app/p" scripts/build.sh); resolve_macos_sign_identity' >/dev/null; then
             echo "Certificates in MACOS_CERT_BASE64:"
             security find-certificate -a "$KEYCHAIN" | grep '"labl"' || echo "  (none)"
             echo "Private keys: $(security dump-keychain "$KEYCHAIN" | grep -c 'class: 0x00000010' || true)"
-            echo "::error::MACOS_CERT_BASE64 has no \"CB File Hub Signing\" signing identity (certificate + private key). Re-export it from Keychain Access > login > My Certificates as .p12."
+            if [ -n "$MACOS_TEAM_ID" ]; then
+              echo "::error::MACOS_CERT_BASE64 has no Apple Development signing identity (certificate + private key) of team $MACOS_TEAM_ID. Re-export it from Keychain Access > login > My Certificates as .p12, and check the MACOS_TEAM_ID variable."
+            else
+              echo "::error::MACOS_CERT_BASE64 has no \"CB File Hub Signing\" signing identity (certificate + private key). Re-export it from Keychain Access > login > My Certificates as .p12."
+            fi
             exit 1
           fi
-          echo "MACOS_SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
       - name: Install subtitle build tools
         run: brew install cmake pkg-config
@@ -698,6 +714,7 @@ jobs:
       - name: Build macOS DMG
         env:
           MACOS_REQUIRE_SIGN_IDENTITY: "1"
+          MACOS_TEAM_ID: ${{ vars.MACOS_TEAM_ID }}
           CB_BUILD_NUMBER: ${{ needs.generate-release-notes.outputs.version_code }}
         run: bash scripts/build.sh macos
 

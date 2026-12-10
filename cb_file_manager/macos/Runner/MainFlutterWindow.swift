@@ -98,7 +98,10 @@ class MainFlutterWindow: NSWindow {
       case "trashCleanerItems":
         let args = call.arguments as? [String: Any]
         let paths = args?["paths"] as? [String] ?? []
-        DispatchQueue.global(qos: .utility).async {
+        // The user is waiting on this. At .utility, trashItem in iCloud/File
+        // Provider folders (Desktop, Documents) took ~0.5-0.9 s per item, so
+        // a 64-item batch looked frozen for over a minute.
+        DispatchQueue.global(qos: .userInitiated).async {
           let rows: [[String: Any]] = paths.map { path in
             guard path.hasPrefix("/"), path != "/",
               !path.split(separator: "/").contains("..") else {

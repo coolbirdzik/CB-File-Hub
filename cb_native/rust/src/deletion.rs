@@ -1,5 +1,10 @@
 //! Permanent deletion of exact approved targets, on bounded Rust workers.
 //! Recycle Bin operations deliberately remain with the Windows Shell.
+//!
+//! Progress counters: 0 targets finished, 1 targets requested, 2 targets
+//! failed, 3 file bytes removed so far. On Unix a directory is removed file by
+//! file, so counter 3 and the current path move while a large folder is still
+//! being deleted instead of jumping when it ends.
 use crate::{
     job::Job,
     wire::{Reader, Writer},
@@ -13,7 +18,7 @@ use std::{
     },
 };
 
-fn delete_target(path: &Path) -> io::Result<()> {
+fn delete_target(path: &Path, job: Option<&Job>) -> io::Result<()> {
     // Never interpret an empty/relative path or a volume root as a target.
     if !path.is_absolute()
         || path.file_name().is_none()
@@ -41,11 +46,13 @@ fn delete_target(path: &Path) -> io::Result<()> {
         }
     }
     let result = if metadata.is_dir() {
-        // Use std's symlink-safe implementation rather than a path-based walker
-        // that could follow a directory replaced by a link during traversal.
-        fs::remove_dir_all(path)
+        remove_dir_tree(path, job)
     } else {
-        fs::remove_file(path)
+        fs::remove_file(path).inspect(|()| {
+            if let Some(job) = job {
+                job.add_counter(3, metadata.len());
+            }
+        })
     };
     match result {
         Err(error) if error.kind() == io::ErrorKind::NotFound => match fs::symlink_metadata(path) {
@@ -53,6 +60,115 @@ fn delete_target(path: &Path) -> io::Result<()> {
             _ => Err(error),
         },
         other => other,
+    }
+}
+
+/// Windows: std's handle-relative implementation never follows a directory
+/// replaced by a link during traversal. It reports nothing until it ends.
+#[cfg(not(unix))]
+fn remove_dir_tree(path: &Path, _job: Option<&Job>) -> io::Result<()> {
+    fs::remove_dir_all(path)
+}
+
+/// Unix: removes the tree file by file through directory descriptors opened
+/// with `O_NOFOLLOW`, like std's `remove_dir_all`, so a directory swapped for
+/// a link mid-walk is refused rather than followed. Each removed file adds
+/// its size to counter 3 and becomes the current path.
+#[cfg(unix)]
+fn remove_dir_tree(path: &Path, job: Option<&Job>) -> io::Result<()> {
+    use rustix::{
+        fd::AsFd,
+        fs::{openat, Mode, OFlags, CWD},
+    };
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a directory with a parent",
+        ));
+    };
+    // Parent components resolve normally, as they do for std.
+    let parent_fd = openat(
+        CWD,
+        parent,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    unix_tree::remove(parent_fd.as_fd(), name, path, job)
+}
+
+#[cfg(unix)]
+mod unix_tree {
+    use super::Job;
+    use rustix::{
+        fd::{AsFd, BorrowedFd},
+        fs::{openat, statat, unlinkat, AtFlags, Dir, FileType, Mode, OFlags},
+        io::Errno,
+    };
+    use std::{ffi::OsStr, ffi::OsString, io, os::unix::ffi::OsStrExt, path::Path};
+
+    fn gone(error: &Errno) -> bool {
+        *error == Errno::NOENT
+    }
+
+    /// Removes directory [name] inside [parent]; [display] is its full path.
+    pub fn remove(
+        parent: BorrowedFd<'_>,
+        name: &OsStr,
+        display: &Path,
+        job: Option<&Job>,
+    ) -> io::Result<()> {
+        let dir_fd = openat(
+            parent,
+            name,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
+        // Read the whole listing first: removing entries while readdir is
+        // still running can skip some on macOS. Dir uses its own descriptor,
+        // released here, so only one descriptor is held per tree level.
+        let mut names = Vec::<OsString>::new();
+        {
+            let mut dir = Dir::read_from(dir_fd.as_fd())?;
+            while let Some(entry) = dir.read() {
+                let entry = entry?;
+                let bytes = entry.file_name().to_bytes();
+                if bytes != b"." && bytes != b".." {
+                    names.push(OsStr::from_bytes(bytes).to_owned());
+                }
+            }
+        }
+        for child in &names {
+            if job.is_some_and(|job| job.cancelled()) {
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+            }
+            let stat = match statat(dir_fd.as_fd(), child.as_os_str(), AtFlags::SYMLINK_NOFOLLOW) {
+                Ok(stat) => stat,
+                Err(error) if gone(&error) => continue,
+                Err(error) => return Err(error.into()),
+            };
+            let child_path = display.join(child);
+            if FileType::from_raw_mode(stat.st_mode as _) == FileType::Directory {
+                remove(dir_fd.as_fd(), child, &child_path, job)?;
+                continue;
+            }
+            match unlinkat(dir_fd.as_fd(), child.as_os_str(), AtFlags::empty()) {
+                Ok(()) => {
+                    if let Some(job) = job {
+                        job.add_counter(3, stat.st_size.max(0) as u64);
+                        if let Some(text) = child_path.to_str() {
+                            job.set_current(text);
+                        }
+                    }
+                }
+                Err(error) if gone(&error) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        drop(dir_fd);
+        match unlinkat(parent, name, AtFlags::REMOVEDIR) {
+            Err(error) if gone(&error) => Ok(()),
+            other => other.map_err(Into::into),
+        }
     }
 }
 
@@ -79,7 +195,7 @@ pub fn start(port: i64, config: &[u8]) -> Option<Arc<Job>> {
                         break;
                     };
                     job.set_current(path);
-                    let result = delete_target(Path::new(path));
+                    let result = delete_target(Path::new(path), Some(job));
                     let mut record = Writer::default();
                     record.u32(index as u32);
                     match result {
@@ -147,6 +263,42 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn directory_progress_counts_bytes_of_every_removed_file() {
+        let root = std::env::temp_dir().join(format!(
+            "cb_delete_bytes_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(root.join("selected/a/b")).unwrap();
+        fs::write(root.join("selected/one"), [0u8; 100]).unwrap();
+        fs::write(root.join("selected/a/two"), [0u8; 20]).unwrap();
+        fs::write(root.join("selected/a/b/three"), [0u8; 3]).unwrap();
+        fs::create_dir_all(root.join("outside")).unwrap();
+        fs::write(root.join("outside/keep"), "keep").unwrap();
+        std::os::unix::fs::symlink(root.join("outside"), root.join("selected/a/link")).unwrap();
+        let mut config = Writer::default();
+        config.u32(1);
+        config.str(root.join("selected").to_str().unwrap());
+        config.u32(1);
+        let job = start(0, &config.into_bytes()).unwrap();
+        let (state, output) = wait(&job);
+        assert_eq!(state, JOB_DONE);
+        let mut r = Reader::new(&output);
+        assert_eq!((r.u32().unwrap(), r.i64().unwrap()), (0, 0));
+        assert!(!root.join("selected").exists());
+        assert_eq!(fs::read_to_string(root.join("outside/keep")).unwrap(), "keep");
+        // The link is removed as an entry; its length is not file content
+        // inside the tree, but it is removed space, so it is counted too.
+        let link_len = root.join("outside").to_str().unwrap().len() as u64;
+        assert_eq!(job.progress().0[3], 123 + link_len);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn directory_links_do_not_delete_their_destination() {
         let root = std::env::temp_dir().join(format!(
@@ -171,7 +323,7 @@ mod tests {
             fs::remove_dir_all(root).unwrap();
             return;
         }
-        delete_target(&root.join("selected/link")).unwrap();
+        delete_target(&root.join("selected/link"), None).unwrap();
         assert_eq!(
             fs::read_to_string(root.join("outside/keep")).unwrap(),
             "keep"
@@ -181,7 +333,7 @@ mod tests {
             .unwrap();
         #[cfg(not(windows))]
         std::os::unix::fs::symlink(root.join("outside"), root.join("selected/link")).unwrap();
-        delete_target(&root.join("selected")).unwrap();
+        delete_target(&root.join("selected"), None).unwrap();
         assert_eq!(
             fs::read_to_string(root.join("outside/keep")).unwrap(),
             "keep"

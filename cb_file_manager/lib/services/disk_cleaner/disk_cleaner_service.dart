@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:cb_native/cb_native.dart';
 import 'package:ffi/ffi.dart';
@@ -948,18 +949,35 @@ class DiskCleanerService {
   /// During preparation, [onProgress] uses total == 0 and done is the number
   /// of discovered targets, not deletions. Once the total is known, done
   /// restarts at the number of completed/skipped deletion targets.
+  ///
+  /// [onBytesProgress] weighs the same progress by size: bytes removed so far
+  /// out of the bytes of every target that reaches a delete call. It moves
+  /// while a large folder is being deleted, and is always called just before
+  /// the [onProgress] call of the same update.
   Future<CleanReport> cleanJunk({
     required List<JunkItem> items,
     required bool permanent,
     void Function(int done, int total, String? currentPath)? onProgress,
+    void Function(int doneBytes, int totalBytes)? onBytesProgress,
     Future<CleanFailureAction> Function(CleanFailureDetails details)?
     onDeleteFailure,
   }) async {
+    void emit(
+      int done,
+      int total,
+      String? currentPath,
+      int doneBytes,
+      int totalBytes,
+    ) {
+      onBytesProgress?.call(doneBytes, totalBytes);
+      onProgress?.call(done, total, currentPath);
+    }
+
     if (_trashForTesting != null) {
       return _cleanJunkInternal(
         items: items,
         permanent: permanent,
-        onProgress: onProgress,
+        onProgress: onProgress == null && onBytesProgress == null ? null : emit,
         onDeleteFailure: onDeleteFailure,
       );
     }
@@ -990,7 +1008,13 @@ class DiskCleanerService {
       }
       if (msg is _CleanProgressMessage) {
         try {
-          onProgress?.call(msg.done, msg.total, msg.currentPath);
+          emit(
+            msg.done,
+            msg.total,
+            msg.currentPath,
+            msg.doneBytes,
+            msg.totalBytes,
+          );
         } catch (e, st) {
           AppLogger.warning(
             '[DiskCleaner] onProgress threw: $e',
@@ -1072,7 +1096,7 @@ class DiskCleanerService {
   Future<CleanReport> _cleanJunkInternal({
     required List<JunkItem> items,
     required bool permanent,
-    void Function(int done, int total, String? currentPath)? onProgress,
+    _CleanProgressSink? onProgress,
     Future<CleanFailureAction> Function(CleanFailureDetails details)?
     onDeleteFailure,
   }) async {
@@ -1090,15 +1114,37 @@ class DiskCleanerService {
     // this guard the bar visibly jumps back after every chunk.
     var reportedTotal = -1;
     var reportedDone = 0;
+    // Bytes weigh the bar by what is actually removed: the scan already knows
+    // every target's size, so nothing has to be counted before deleting, and
+    // a large folder moves the bar while it is deleted instead of at its end.
+    // [bytesSettled] covers finished targets; [bytesInFlight] the running
+    // native call, from streamed file bytes or completed chunks.
+    var bytesTotal = 0;
+    var bytesSettled = 0;
+    var bytesInFlight = 0;
+    var bytesReported = 0;
     void report(int done, int total, String? currentPath) {
       if (onProgress == null) return;
+      final bytes = math.min(bytesTotal, bytesSettled + bytesInFlight);
+      final bytesAdvanced = bytes > bytesReported;
+      if (bytesAdvanced) bytesReported = bytes;
       if (total != reportedTotal) {
         reportedTotal = total;
         reportedDone = done;
       } else if (done > reportedDone) {
         reportedDone = done;
+      } else if (done < reportedDone) {
+        // Bookkeeping catching up behind native progress: its path belongs
+        // to an item already counted, so showing it walks the label back.
+        return;
       }
-      onProgress(reportedDone, total, currentPath);
+      onProgress(reportedDone, total, currentPath, bytesReported, bytesTotal);
+    }
+
+    void settleBytes(Iterable<JunkItem> finished) {
+      for (final item in finished) {
+        bytesSettled += item.sizeBytes;
+      }
     }
 
     final trash = _trashForTesting ?? TrashManager();
@@ -1178,6 +1224,12 @@ class DiskCleanerService {
     }
 
     int done = skippedUnsafe.length + duplicateCount;
+    // Skipped and duplicate targets never reach a delete call; leaving them
+    // out keeps a skipped 10 GB folder from filling the bar before anything
+    // was removed.
+    for (final item in [...bulkItems, ...binItems]) {
+      bytesTotal += item.sizeBytes;
+    }
     report(done, total, null);
 
     void recordSuccess(JunkItem item, {String? actionLabel, bool log = true}) {
@@ -1474,6 +1526,7 @@ class DiskCleanerService {
                     : 'recycle-bin move',
                 knownInUse: true,
               );
+              settleBytes([item]);
               done++;
               report(done, total, item.path);
             }
@@ -1492,6 +1545,7 @@ class DiskCleanerService {
             actionLabel: permanent ? 'permanent delete' : 'recycle-bin move',
             log: false,
           );
+          settleBytes(autoSkippedInUse);
           done += autoSkippedInUse.length;
           report(done, total, autoSkippedInUse.last.path);
         }
@@ -1504,6 +1558,17 @@ class DiskCleanerService {
         final paths = batchedDeletes
             .map((item) => item.path)
             .toList(growable: false);
+        // Bytes of batchedDeletes[0, i), for calls that finish in order.
+        final prefixBytes = List<int>.filled(batchedDeletes.length + 1, 0);
+        for (var i = 0; i < batchedDeletes.length; i++) {
+          prefixBytes[i + 1] = prefixBytes[i] + batchedDeletes[i].sizeBytes;
+        }
+        final batchBytes = prefixBytes.last;
+        void batchProgress(int bytes) => bytesInFlight = math.max(
+          bytesInFlight,
+          math.min(batchBytes, bytes),
+        );
+        bytesInFlight = 0;
         report(done, total, paths.first);
 
         try {
@@ -1520,6 +1585,8 @@ class DiskCleanerService {
               paths,
               chunkSize: paths.length,
               timeoutOverride: fastSkipTimeout,
+              // Results arrive out of order, so only streamed bytes count.
+              onBytes: batchProgress,
               onChunkStart: (path, completed, _) =>
                   report(done + completed, total, path),
               onError: (path, error) => deleteErrors[path] = error,
@@ -1527,13 +1594,32 @@ class DiskCleanerService {
           } else {
             ok = await trash.moveMultipleToTrashBatched(
               paths,
-              chunkSize: paths.length,
+              // macOS trashes one item at a time behind a platform-channel
+              // call, so a whole-batch call reports nothing until it
+              // returns. Smaller calls let the bar advance. Windows keeps
+              // one IFileOperation batch.
+              chunkSize: Platform.isMacOS
+                  ? _macTrashProgressChunk
+                  : paths.length,
               timeoutOverride: fastSkipTimeout,
               onError: (path, error) => deleteErrors[path] = error,
               onChunkStart: (path, completed, _) =>
                   report(done + completed, total, path),
+              // Trash chunks finish in order.
+              onChunkDone: (completed, _) {
+                final finished = completed.clamp(0, paths.length);
+                batchProgress(prefixBytes[finished]);
+                report(
+                  done + finished,
+                  total,
+                  finished > 0 ? paths[finished - 1] : null,
+                );
+              },
             );
           }
+          // Every target of the batch has an outcome now.
+          bytesInFlight = 0;
+          bytesSettled += batchBytes;
 
           var batchSuccessCount = 0;
           var batchSuccessBytes = 0;
@@ -1561,6 +1647,8 @@ class DiskCleanerService {
             );
           }
         } catch (e) {
+          bytesInFlight = 0;
+          bytesSettled += batchBytes;
           for (var i = 0; i < batchedDeletes.length; i++) {
             final item = batchedDeletes[i];
             if (skipAllRemainingDeletes) {
@@ -1620,6 +1708,7 @@ class DiskCleanerService {
           actionLabel: 'delete from Recycle Bin',
         );
       }
+      settleBytes([item]);
       done++;
       report(done, total, item.path);
     }
@@ -1784,6 +1873,9 @@ class DiskCleanerService {
       return false;
     }
   }
+
+  /// Paths per macOS Trash platform call during cleanup.
+  static const int _macTrashProgressChunk = 8;
 
   static const String _fileInUseFailure =
       'Skipped because the file is currently in use';
@@ -2739,12 +2831,31 @@ class _CleanWorkerArgs {
   });
 }
 
+/// Cleanup progress: [done]/[total] count targets, [doneBytes]/[totalBytes]
+/// weigh them by size (see [DiskCleanerService.cleanJunk]).
+typedef _CleanProgressSink =
+    void Function(
+      int done,
+      int total,
+      String? currentPath,
+      int doneBytes,
+      int totalBytes,
+    );
+
 class _CleanProgressMessage {
   final int done;
   final int total;
   final String? currentPath;
+  final int doneBytes;
+  final int totalBytes;
 
-  const _CleanProgressMessage(this.done, this.total, this.currentPath);
+  const _CleanProgressMessage(
+    this.done,
+    this.total,
+    this.currentPath,
+    this.doneBytes,
+    this.totalBytes,
+  );
 }
 
 class _CleanFailurePrompt {
@@ -2791,23 +2902,57 @@ void _cleanWorkerEntry(_CleanWorkerArgs args) async {
   const progressInterval = Duration(milliseconds: 80);
   var progressTotal = 0;
   var furthestDone = 0;
+  var furthestBytes = 0;
+  _CleanProgressMessage? deferredProgress;
+  Timer? deferredProgressTimer;
 
-  void sendProgress(int done, int total, String? currentPath) {
+  void sendNow(_CleanProgressMessage message) {
+    deferredProgressTimer?.cancel();
+    deferredProgressTimer = null;
+    deferredProgress = null;
+    lastProgressSentAt = DateTime.now();
+    args.replyTo.send(message);
+  }
+
+  void sendProgress(
+    int done,
+    int total,
+    String? currentPath,
+    int doneBytes,
+    int totalBytes,
+  ) {
     // Native batch I/O can finish before its outcomes are classified below.
     // Do not replay a lower count while that bookkeeping catches up.
-    if (total != progressTotal) {
+    final phaseChanged = total != progressTotal;
+    if (phaseChanged) {
       progressTotal = total;
       furthestDone = 0;
     }
-    if (done < furthestDone) return;
-    furthestDone = done;
-    final now = DateTime.now();
+    if (done < furthestDone && doneBytes <= furthestBytes) return;
+    furthestDone = math.max(furthestDone, done);
+    furthestBytes = math.max(furthestBytes, doneBytes);
+    final message = _CleanProgressMessage(
+      furthestDone,
+      total,
+      currentPath,
+      furthestBytes,
+      totalBytes,
+    );
     final isFinal = total > 0 && done >= total;
-    if (!isFinal && now.difference(lastProgressSentAt) < progressInterval) {
+    final elapsed = DateTime.now().difference(lastProgressSentAt);
+    // Preparing → deleting must reach the UI at once: the tick that follows
+    // may sit behind a slow native call, leaving the bar on "Preparing".
+    if (phaseChanged || isFinal || elapsed >= progressInterval) {
+      sendNow(message);
       return;
     }
-    lastProgressSentAt = now;
-    args.replyTo.send(_CleanProgressMessage(done, total, currentPath));
+    // Defer, never drop: the newest tick goes out when the window closes.
+    deferredProgress = message;
+    deferredProgressTimer ??= Timer(progressInterval - elapsed, () {
+      final pending = deferredProgress;
+      deferredProgressTimer = null;
+      if (pending != null) sendNow(pending);
+    });
   }
 
   // Pending failure-prompt completers, keyed by request id.
@@ -2836,8 +2981,10 @@ void _cleanWorkerEntry(_CleanWorkerArgs args) async {
       onProgress: sendProgress,
       onDeleteFailure: bridgePrompt,
     );
+    deferredProgressTimer?.cancel();
     args.replyTo.send(_CleanFinished(report));
   } catch (e, st) {
+    deferredProgressTimer?.cancel();
     args.replyTo.send(_CleanFailed(e, st));
   } finally {
     await controlSub.cancel();

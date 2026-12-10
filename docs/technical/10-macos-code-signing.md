@@ -1,41 +1,59 @@
 # macOS code signing
 
-The macOS DMG is signed with a self-signed certificate named
-`CB File Hub Signing`. It is not a Developer ID and the app is not notarized, so
-users still allow the app once via System Settings > Privacy & Security >
-Open Anyway (see `installer/macos/README.txt`).
+The macOS DMG is signed with the maintainer's personal **Apple Development**
+certificate (selected by Team ID, `MACOS_TEAM_ID`). It is not a Developer ID
+and the app is not notarized, so users still allow the app once via System
+Settings > Privacy & Security > Open Anyway (see `installer/macos/README.txt`).
+Before this, it was signed with the self-signed `CB File Hub Signing`
+certificate; that path is still used when `MACOS_TEAM_ID` is unset.
 
-## Why the certificate must never change
+## Why the signature needs a Team ID
 
-macOS privacy permissions (Full Disk Access, Files & Folders, Photos...) are
-stored against the app's *designated requirement*:
+Two macOS mechanisms remember the app by its signature:
 
-- Ad-hoc signature (`codesign --sign -`): `cdhash H"..."`, the hash of that one
-  build. Every update looked like a different app and lost all permissions.
-- Certificate signature: `identifier "..." and certificate leaf = H"..."`. It
-  is the same for every build signed with the same certificate, so permissions
-  survive updates, including the in-app updater's bundle replacement
-  (`lib/services/app_update/desktop_update_installer.dart`).
+- **Privacy permissions** (Full Disk Access, Files & Folders, Photos...) are
+  stored against the app's *designated requirement*. Ad-hoc signing pins it to
+  the binary's hash (`cdhash H"..."`), so every update looked like a new app.
+  A certificate keeps it stable. `scripts/build.sh` pins the release app's
+  requirement to the team, `identifier "com.cb.cbFileManager" and anchor apple
+  generic and certificate leaf[subject.OU] = <team>`, so the yearly renewal of
+  the Apple Development certificate keeps the permissions too.
+- **Keychain items** (SSH vault, cloud tokens, `flutter_secure_storage`) carry
+  a partition list. An app with a Team ID is `teamid:<id>`; an app without one,
+  including the self-signed certificate, is `cdhash:<hash>` of that build. The
+  list keeps one cdhash, so with the self-signed certificate every rebuild,
+  every update and every switch between the dev build and the installed app
+  asked for the login password ("Always Allow" only lasted until the other
+  binary was approved). `log show --predicate 'process == "securityd"'`
+  shows it as `ACL partition mismatch`.
 
-Replacing or losing the certificate resets every user's permissions once more.
-Keep the exported `.p12` and its password in a password manager.
+Dev builds and the release must use the same team, or they keep taking the
+keychain item from each other. Changing the team resets every user's
+permissions and asks for the keychain once more. Keep the exported `.p12` and
+its password in a password manager.
 
 Check an installed build with:
 
 ```bash
+codesign -dvv "/Applications/CB File Hub.app" 2>&1 | grep TeamIdentifier
 codesign -d -r- "/Applications/CB File Hub.app"
 ```
 
 ## Where it is used
 
 - `scripts/build.sh` (`resolve_macos_sign_identity`, `sign_macos_app`) signs
-  with the certificate when it is in the keychain, otherwise ad-hoc with a
-  warning. `MACOS_SIGN_IDENTITY` overrides the name;
+  with the Apple Development certificate of `MACOS_TEAM_ID` when it is in the
+  keychain, otherwise ad-hoc with a warning. Without `MACOS_TEAM_ID` it looks
+  for `MACOS_SIGN_IDENTITY` (default `CB File Hub Signing`).
   `MACOS_REQUIRE_SIGN_IDENTITY=1` turns a missing certificate into an error.
+  Local DMG: `MACOS_TEAM_ID=<team> just macos-dmg` (or export it in the shell
+  profile).
 - `.github/workflows/release.yml` (`build-macos`) imports it into a temporary
-  keychain from two secrets and requires it:
-  - `MACOS_CERT_BASE64`: `base64 -i cb-signing.p12`
-  - `MACOS_CERT_PASSWORD`: the `.p12` export password
+  keychain, adds Apple's WWDR G3 intermediate, and requires it:
+  - repository **variable** `MACOS_TEAM_ID`: the Team ID (not secret, it is
+    in every signed binary)
+  - secret `MACOS_CERT_BASE64`: `base64 -i cb-signing.p12`
+  - secret `MACOS_CERT_PASSWORD`: the `.p12` export password
 
 - Local `flutter run` / `flutter build macos` builds use it when
   `macos/Runner/Configs/Signing.local.xcconfig` (git-ignored, copy of the
@@ -60,8 +78,8 @@ The installed app and the dev build share one permission entry
 before this certificate), each grant replaces the other's and they keep losing
 access; install a certificate-signed release.
 
-No hardened runtime: without a Team ID, library validation would refuse the
-bundled frameworks.
+No hardened runtime: library validation would refuse the bundled frameworks,
+which are signed by other parties.
 
 ## Subtitle helper layout
 
@@ -81,16 +99,31 @@ they cannot validate a macOS signature.
 
 ## Creating the certificate (one time only)
 
-1. Keychain Access > Certificate Assistant > Create a Certificate...
-2. Name `CB File Hub Signing`, Identity Type *Self Signed Root*, Certificate
-   Type *Code Signing*, tick *Let me override defaults*, validity `7300` days,
-   keep the other defaults, store it in the *login* keychain.
-3. `security find-identity -p codesigning` lists it (as
-   `CSSMERR_TP_NOT_TRUSTED`, which is expected and does not affect signing).
-4. In *My Certificates*, right-click it > Export > `.p12` with a password, then
-   set the two secrets:
+A free Apple ID is enough; its *Personal Team* has its own stable Team ID.
 
-```bash
-base64 -i cb-signing.p12 | gh secret set MACOS_CERT_BASE64
-gh secret set MACOS_CERT_PASSWORD
-```
+1. Xcode > Settings > Accounts > `+` > Apple ID, sign in with the personal
+   Apple ID. If the Apple ID also belongs to a company team, pick the row named
+   `<Name> (Personal Team)`.
+2. Manage Certificates... > `+` > **Apple Development**.
+3. Find the Team ID (the `OU`):
+
+   ```bash
+   security find-identity -v -p codesigning | grep "Apple Development"
+   security find-certificate -c "Apple Development: <Name> (<ID>)" -p |
+     openssl x509 -noout -subject
+   ```
+
+4. Keychain Access > login > *My Certificates*, expand the certificate to check
+   it has its private key, right-click > Export > `.p12` with a password, then:
+
+   ```bash
+   gh variable set MACOS_TEAM_ID --body <TEAMID>
+   base64 -i cb-signing.p12 | gh secret set MACOS_CERT_BASE64
+   gh secret set MACOS_CERT_PASSWORD
+   rm cb-signing.p12
+   ```
+
+5. Point local builds at it in `Signing.local.xcconfig` (see the `.example`).
+
+The certificate expires after a year. Renew it in Xcode the same way and
+update the two secrets; the Team ID and the pinned requirement stay the same.

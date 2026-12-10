@@ -1,9 +1,9 @@
 // Copy to Signing.local.xcconfig (git-ignored) to sign local builds with the
-// release certificate "CB File Hub Signing" (see
+// same Apple Development certificate as the release (see
 // docs/technical/10-macos-code-signing.md). Dev builds then share the release
-// app's identity: macOS keeps Full Disk Access across rebuilds, and one grant
-// covers both the dev build and the installed app. Without this file builds
-// are ad-hoc signed and lose permissions on every rebuild.
+// app's team: saved keychain secrets (SSH vault) stay readable across rebuilds
+// without a login password prompt, and Full Disk Access survives rebuilds.
+// Without this file builds are ad-hoc signed and lose both on every rebuild.
 CODE_SIGN_STYLE = Manual
-CODE_SIGN_IDENTITY = CB File Hub Signing
-DEVELOPMENT_TEAM =
+CODE_SIGN_IDENTITY = Apple Development: <Name> (<ID>)
+DEVELOPMENT_TEAM = <TEAMID>

@@ -119,4 +119,79 @@ void main() {
       expect(finalStore.profiles.single.password, 'test-password');
     },
   );
+
+  test(
+    'a write from one app instance keeps hosts saved by another instance',
+    () async {
+      // The dev build and the installed release share one vault item.
+      final release = SshProfileStore();
+      final dev = SshProfileStore();
+      await release.load();
+      await dev.load();
+      await dev.saveProfile(
+        const SshProfile(id: 'd', name: 'dev', host: 'a', username: 'u'),
+      );
+      // The release copy still holds the snapshot from before dev's save.
+      await release.trust('b', 22, 'SHA256:release');
+      await release.saveProfile(
+        const SshProfile(id: 'r', name: 'rel', host: 'b', username: 'u'),
+      );
+      expect(release.profiles.map((p) => p.id), containsAll(['d', 'r']));
+      final reloaded = SshProfileStore();
+      await reloaded.load();
+      expect(reloaded.profiles.map((p) => p.id), containsAll(['d', 'r']));
+      expect(reloaded.knownHosts['b:22'], 'SHA256:release');
+    },
+  );
+
+  test('a failed vault read aborts the change without writing', () async {
+    final storage = _UnreadableVault();
+    final store = SshProfileStore(storage: storage);
+    await store.saveProfile(
+      const SshProfile(id: '1', name: 'kept', host: 'h', username: 'u'),
+    );
+    storage.failReads = true;
+    final writes = storage.writes;
+    await expectLater(store.deleteProfile('1'), throwsStateError);
+    expect(storage.writes, writes);
+    expect(store.profiles.single.id, '1');
+    storage.failReads = false;
+    final reloaded = SshProfileStore(storage: storage);
+    await reloaded.load();
+    expect(reloaded.profiles.single.name, 'kept');
+  });
+}
+
+/// A keychain read the user cancelled or that the OS refused.
+class _UnreadableVault extends FlutterSecureStorage {
+  bool failReads = false;
+  int writes = 0;
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) {
+    if (failReads) throw StateError('Keychain access denied');
+    return super.read(key: key);
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) {
+    writes++;
+    return super.write(key: key, value: value);
+  }
 }

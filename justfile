@@ -250,7 +250,7 @@ android-aab: clean deps
 linux:
     bash scripts/build.sh linux
 
-# Build macOS DMG (signed with "CB File Hub Signing" if in the keychain, else ad-hoc; output: build/macos/dmg/*.dmg)
+# Build macOS DMG (signed with the Apple Development cert of $MACOS_TEAM_ID if set and in the keychain, else "CB File Hub Signing", else ad-hoc; output: build/macos/dmg/*.dmg)
 macos:
     bash scripts/build.sh macos
 

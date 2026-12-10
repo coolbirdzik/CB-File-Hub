@@ -9,6 +9,7 @@ import 'package:cb_file_manager/services/disk_cleaner/disk_tree_node.dart';
 import 'package:cb_file_manager/services/disk_cleaner/full_disk_scan_isolate.dart';
 import 'package:cb_file_manager/ui/screens/cb_agent_cleaner/cb_agent_cleaner_screen.dart';
 import 'package:cb_file_manager/ui/screens/cb_agent_cleaner/cleaner_dashboard.dart';
+import 'package:cb_file_manager/ui/screens/cb_agent_cleaner/cleaner_progress_widgets.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -89,6 +90,11 @@ class _Cleaner extends DiskCleanerService {
   final holds = <Completer<void>>[];
   int? throwOnRequest;
   bool reportPreparation = false;
+  bool reportFolderBytes = false;
+
+  // The real getter listens to a macOS platform channel on Mac hosts.
+  @override
+  Stream<void> get driveChanges => const Stream<void>.empty();
 
   @override
   Future<List<DriveSpace>> getDriveSpace() async => const [
@@ -122,12 +128,18 @@ class _Cleaner extends DiskCleanerService {
     required List<JunkItem> items,
     required bool permanent,
     void Function(int done, int total, String? currentPath)? onProgress,
+    void Function(int doneBytes, int totalBytes)? onBytesProgress,
     Future<CleanFailureAction> Function(CleanFailureDetails details)?
     onDeleteFailure,
   }) async {
     requests.add((items: items, permanent: permanent));
     final index = requests.length - 1;
     if (reportPreparation) onProgress?.call(1234, 0, r'C:\cache\reading');
+    if (reportFolderBytes) {
+      // One of two targets is a folder still being deleted.
+      onBytesProgress?.call(50, 200);
+      onProgress?.call(0, 2, r'C:\remove.iso\inner.bin');
+    }
     if (index < holds.length) await holds[index].future;
     if (throwOnRequest == index) throw StateError('Test cleanup failed');
     if (failDelete && onDeleteFailure != null) {
@@ -342,6 +354,43 @@ void main() {
   }
 
   for (final permanent in [false, true]) {
+    testWidgets(
+      'macOS ${permanent ? '⌥⌘⌫' : '⌘⌫'} deletes the selection '
+      '(permanent: $permanent)',
+      (tester) async {
+        final cleaner = _Cleaner();
+        await _pumpCleaner(tester, cleaner);
+        await _select(tester);
+
+        // A Mac's ⌫ key is backspace; plain ⌫ alone must not delete.
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        if (permanent) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        if (permanent) {
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        }
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _finishCleanup(tester);
+
+        expect(cleaner.requests, hasLength(1));
+        expect(cleaner.requests.single.permanent, permanent);
+        expect(cleaner.requests.single.items.single.path, r'C:\remove.iso');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+  }
+
+  for (final permanent in [false, true]) {
     testWidgets('Enter confirms selected deletion (permanent: $permanent)', (
       tester,
     ) async {
@@ -438,6 +487,37 @@ void main() {
       expect(cleaner.scans, 1);
     },
   );
+
+  testWidgets('the bar follows removed bytes inside a folder being deleted', (
+    tester,
+  ) async {
+    final cleaner = _Cleaner()..reportFolderBytes = true;
+    final hold = Completer<void>();
+    cleaner.holds.add(hold);
+    await _pumpCleaner(tester, cleaner);
+    await _select(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final progress = find.byKey(const ValueKey('cleaner-cleaning-progress'));
+    // The indicator animates toward this target value.
+    final bar = find.descendant(
+      of: progress,
+      matching: find.byType(CleanerProgressBar),
+    );
+    // 50 of 200 bytes, although no target has finished (0 / 2).
+    expect(tester.widget<CleanerProgressBar>(bar).value, 0.25);
+    expect(
+      find.descendant(of: progress, matching: find.text('25%')),
+      findsOneWidget,
+    );
+    expect(find.textContaining(r'C:\remove.iso\inner.bin'), findsOneWidget);
+    hold.complete();
+    await _finishCleanup(tester);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final language in ['en', 'vi']) {
     testWidgets(

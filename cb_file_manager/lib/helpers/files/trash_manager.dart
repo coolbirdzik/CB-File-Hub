@@ -824,6 +824,7 @@ class TrashManager {
     void Function(String path, Object error)? onError,
     Duration? timeoutOverride,
     bool useNative = true,
+    void Function(int removedBytes)? onBytes,
   }) async {
     if (filePaths.isEmpty) return <String>{};
     if (_includeGeneratedSubtitles(filePaths)) {
@@ -837,6 +838,7 @@ class TrashManager {
           timeoutOverride: timeoutOverride,
           onError: onError,
           useNative: useNative,
+          onBytes: paths == filePaths ? onBytes : null,
         ),
         onError: onError,
       );
@@ -854,6 +856,9 @@ class TrashManager {
         filePaths,
         concurrency: concurrency,
         onProgress: (progress) {
+          // Counter 3: file bytes removed so far, also inside directories
+          // still being deleted (see deletion.rs).
+          onBytes?.call(progress.counters[3]);
           onChunkStart?.call(progress.currentPath, done, filePaths.length);
         },
         onResult: (result) {

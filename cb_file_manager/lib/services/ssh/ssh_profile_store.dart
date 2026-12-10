@@ -171,29 +171,53 @@ class SshProfileStore extends ChangeNotifier {
   Future<void> load() => _loading ??= _load();
   Future<void> _load() async {
     try {
-      final raw = await storage.read(key: storageKey);
-      if (raw == null) return;
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      _profiles = (j['profiles'] as List)
-          .map((e) => SshProfile.fromJson(e))
-          .toList();
-      _keys = (j['keys'] as List).map((e) => SshStoredKey.fromJson(e)).toList();
-      _proxies = (j['proxies'] as List? ?? [])
-          .map((e) => SshProxy.fromJson(e))
-          .toList();
-      _forwards = (j['forwards'] as List? ?? [])
-          .map((e) => SshForward.fromJson(e))
-          .toList();
-      _knownHosts = Map<String, String>.from(j['knownHosts'] ?? {});
+      await _refresh();
     } catch (_) {
       _loading = null;
       rethrow;
     }
   }
 
+  /// Reads the vault document as it is now. Another copy of the app (a dev
+  /// build next to the installed release share this item) may have written
+  /// since this process loaded. A missing item keeps what is in memory, so a
+  /// vanished document is rewritten rather than replaced by an empty one.
+  /// Returns whether the in-memory state changed.
+  Future<bool> _refresh() async {
+    final raw = await storage.read(key: storageKey);
+    if (raw == null || raw == _lastRaw) return false;
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    final profiles = (j['profiles'] as List)
+        .map((e) => SshProfile.fromJson(e))
+        .toList();
+    final keys = (j['keys'] as List)
+        .map((e) => SshStoredKey.fromJson(e))
+        .toList();
+    final proxies = (j['proxies'] as List? ?? [])
+        .map((e) => SshProxy.fromJson(e))
+        .toList();
+    final forwards = (j['forwards'] as List? ?? [])
+        .map((e) => SshForward.fromJson(e))
+        .toList();
+    final knownHosts = Map<String, String>.from(j['knownHosts'] ?? {});
+    _profiles = profiles;
+    _keys = keys;
+    _proxies = proxies;
+    _forwards = forwards;
+    _knownHosts = knownHosts;
+    _lastRaw = raw;
+    return true;
+  }
+
+  String? _lastRaw;
+
+  /// Read-modify-write: the change is applied to the vault as stored, not to
+  /// the snapshot taken at launch, so it cannot erase another instance's
+  /// edits. A failed read aborts the change and nothing is written.
   Future<void> _change(void Function() change) {
     final operation = _writes.then((_) async {
       await load();
+      if (await _refresh()) notifyListeners();
       final oldProfiles = List<SshProfile>.of(_profiles);
       final oldKeys = List<SshStoredKey>.of(_keys);
       final oldProxies = List<SshProxy>.of(_proxies);
@@ -201,16 +225,15 @@ class SshProfileStore extends ChangeNotifier {
       final oldHosts = Map<String, String>.of(_knownHosts);
       try {
         change();
-        await storage.write(
-          key: storageKey,
-          value: jsonEncode({
-            'profiles': _profiles.map((e) => e.toJson()).toList(),
-            'keys': _keys.map((e) => e.toJson()).toList(),
-            'proxies': _proxies.map((e) => e.toJson()).toList(),
-            'forwards': _forwards.map((e) => e.toJson()).toList(),
-            'knownHosts': _knownHosts,
-          }),
-        );
+        final raw = jsonEncode({
+          'profiles': _profiles.map((e) => e.toJson()).toList(),
+          'keys': _keys.map((e) => e.toJson()).toList(),
+          'proxies': _proxies.map((e) => e.toJson()).toList(),
+          'forwards': _forwards.map((e) => e.toJson()).toList(),
+          'knownHosts': _knownHosts,
+        });
+        await storage.write(key: storageKey, value: raw);
+        _lastRaw = raw;
         notifyListeners();
       } catch (_) {
         _profiles = oldProfiles;

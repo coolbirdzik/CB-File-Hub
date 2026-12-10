@@ -46,6 +46,7 @@ class _Trash implements TrashManager {
     void Function(String, Object)? onError,
     Duration? timeoutOverride,
     bool useNative = true,
+    void Function(int)? onBytes,
   }) => _delete(filePaths, true, onError);
 
   @override

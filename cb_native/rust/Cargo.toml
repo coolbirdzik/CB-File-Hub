@@ -27,7 +27,8 @@ sevenz-rust2 = { version = "0.20", default-features = false, features = ["bzip2"
 # Text of PDFs for the agent's content search (lopdf underneath).
 pdf-extract = "0.12"
 
-[target.'cfg(target_os = "android")'.dependencies]
+# Directory-descriptor deletion (deletion.rs) and Android statx birth times.
+[target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]

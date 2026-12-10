@@ -24,6 +24,7 @@ class _Trash implements TrashManager {
     void Function(String, Object)? onError,
     Duration? timeoutOverride,
     bool useNative = true,
+    void Function(int)? onBytes,
   }) async {
     beforeDelete?.call();
     paths.addAll(filePaths);
@@ -46,6 +47,7 @@ class _ProgressTrash implements TrashManager {
     void Function(String, Object)? onError,
     Duration? timeoutOverride,
     bool useNative = true,
+    void Function(int)? onBytes,
   }) async {
     final ok = <String>{};
     for (var i = 0; i < filePaths.length; i++) {
@@ -58,6 +60,36 @@ class _ProgressTrash implements TrashManager {
       onChunkStart?.call(path, i + 1, filePaths.length);
     }
     return ok;
+  }
+}
+
+/// Streams removed bytes while one large folder is still being deleted, the
+/// way the Rust job reports counter 3.
+class _StreamingTrash implements TrashManager {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+
+  @override
+  Future<Set<String>> deleteMultiplePermanently(
+    List<String> filePaths, {
+    int chunkSize = 200,
+    void Function(String, int, int)? onChunkStart,
+    void Function(int, int)? onChunkDone,
+    void Function(String, Object)? onError,
+    Duration? timeoutOverride,
+    bool useNative = true,
+    void Function(int)? onBytes,
+  }) async {
+    for (final removed in [30, 60, 90]) {
+      onBytes?.call(removed);
+      onChunkStart?.call('${filePaths.first}/inner$removed', 0, 2);
+    }
+    // Native counters cover file bytes only; never past the batch size.
+    onBytes?.call(500);
+    for (var i = 0; i < filePaths.length; i++) {
+      onChunkStart?.call(filePaths[i], i + 1, filePaths.length);
+    }
+    return filePaths.toSet();
   }
 }
 
@@ -165,6 +197,54 @@ void main() {
         );
       }
       expect(deleting.last.$1, total);
+    },
+  );
+
+  test(
+    'size-weighted progress moves while one large folder is still deleted',
+    () async {
+      final big = Directory(p.join(root.path, 'folder0'));
+      final small = File(p.join(root.path, 'folder1', 'file0.tmp'));
+      final service = DiskCleanerService.forTesting(
+        fullDiskScanSpawner: spawnFullDiskScan,
+        trashManager: _StreamingTrash(),
+      );
+      final events = <(int done, int doneBytes, int totalBytes, String?)>[];
+      var bytes = (0, 0);
+      final report = await service.cleanJunk(
+        items: [
+          JunkItem(
+            path: big.path,
+            sizeBytes: 100,
+            categoryId: 'selected_item',
+            isUserSelected: true,
+          ),
+          JunkItem(
+            path: small.path,
+            sizeBytes: 20,
+            categoryId: 'selected_item',
+            isUserSelected: true,
+          ),
+        ],
+        permanent: true,
+        onBytesProgress: (done, total) => bytes = (done, total),
+        onProgress: (done, total, path) {
+          if (total > 0) events.add((done, bytes.$1, bytes.$2, path));
+        },
+      );
+
+      expect(report.succeeded, hasLength(2));
+      expect(events.every((event) => event.$3 == 120), isTrue);
+      // Bytes rise while no target has finished yet, with the inner file
+      // being removed shown as the current path.
+      final midFolder = events.where((e) => e.$1 == 0 && e.$2 > 0).toList();
+      expect(midFolder.map((e) => e.$2), containsAllInOrder([30, 60, 90]));
+      expect(midFolder.last.$4, '${big.path}/inner90');
+      for (var i = 1; i < events.length; i++) {
+        expect(events[i].$2, greaterThanOrEqualTo(events[i - 1].$2));
+      }
+      expect(events.last.$2, 120);
+      expect(events.last.$1, 2);
     },
   );
 

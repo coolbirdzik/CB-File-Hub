@@ -32,6 +32,7 @@ import '../../../bloc/cleaner_app_leftovers/cleaner_app_leftovers.dart';
 import '../../../bloc/cleaner_app_storage/cleaner_app_storage.dart';
 import '../../../bloc/cleaner_smart_clean/cleaner_smart_clean.dart';
 import '../../../config/languages/app_localizations.dart';
+import '../../../helpers/core/desktop_shortcuts.dart';
 import '../../../helpers/files/external_app_helper.dart';
 import '../../../helpers/files/windows_shell_context_menu.dart';
 import '../../../ui/controllers/file_operations_handler.dart';
@@ -3398,6 +3399,30 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
     final isShift = HardwareKeyboard.instance.isShiftPressed;
+    // A Mac's ⌫ key is backspace; forward Delete needs fn. Use Finder's
+    // ⌘⌫ (Trash) and ⌥⌘⌫ (delete immediately). Checked before the
+    // Ctrl/⌘ shortcuts below because ⌘ also counts as Ctrl there.
+    final macPermanentDelete =
+        DesktopShortcuts.isMacOS &&
+        DesktopShortcuts.matches(
+          event,
+          LogicalKeyboardKey.backspace,
+          meta: true,
+          alt: true,
+          includeRepeats: true,
+        );
+    final macTrashDelete =
+        DesktopShortcuts.isMacOS &&
+        DesktopShortcuts.matches(
+          event,
+          LogicalKeyboardKey.backspace,
+          meta: true,
+          includeRepeats: true,
+        );
+    final isDeleteKey =
+        key == LogicalKeyboardKey.delete ||
+        macTrashDelete ||
+        macPermanentDelete;
 
     if (_activeSubFeature == _CleanerSubFeature.appInsights) {
       if (isCtrl && key == LogicalKeyboardKey.keyA) {
@@ -3407,7 +3432,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         }
         return KeyEventResult.handled;
       }
-      if (key == LogicalKeyboardKey.delete) {
+      if (isDeleteKey) {
         // App Insights never maps keyboard deletion to files, app data, or an
         // uninstaller. Cleanup must go through the confirmed cache review.
         return KeyEventResult.handled;
@@ -3428,8 +3453,12 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
       return KeyEventResult.handled;
     }
 
-    if (key == LogicalKeyboardKey.delete) {
-      unawaited(_deleteCurrentSelectionImmediately(permanent: isShift));
+    if (isDeleteKey) {
+      unawaited(
+        _deleteCurrentSelectionImmediately(
+          permanent: macPermanentDelete || (!macTrashDelete && isShift),
+        ),
+      );
       return KeyEventResult.handled;
     }
 
@@ -5057,11 +5086,10 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         key: const ValueKey('cleaner-cleaning-progress'),
         valueListenable: _cleanProgress,
         builder: (context, snap, _) {
-          final progress = snap.total > 0 ? snap.done / snap.total : null;
-          final progressValue = progress?.clamp(0.0, 1.0);
-          final progressPercent = progress == null
+          final progressValue = snap.fraction;
+          final progressPercent = progressValue == null
               ? null
-              : (progress.clamp(0.0, 1.0) * 100).toStringAsFixed(0);
+              : (progressValue * 100).toStringAsFixed(0);
           final isPreparing = snap.total == 0;
           return Container(
             padding: const EdgeInsets.fromLTRB(
@@ -5126,7 +5154,10 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                     _buildProgressStatChip(
                       theme: theme,
                       icon: PhosphorIconsLight.hardDrive,
-                      label: _fmt(cleaningBytes),
+                      // Removed so far, live, out of what is being removed.
+                      label: snap.totalBytes > 0
+                          ? '${_fmt(snap.doneBytes)} / ${_fmt(snap.totalBytes)}'
+                          : _fmt(cleaningBytes),
                     ),
                     if (progressPercent != null)
                       _buildProgressStatChip(
@@ -5630,16 +5661,28 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     );
 
     try {
+      var doneBytes = 0;
+      var totalBytes = 0;
       final result = await _service.cleanJunk(
         items: items,
         permanent: permanent,
         onDeleteFailure: _promptDeleteFailureAction,
+        // Called just before onProgress of the same update.
+        onBytesProgress: (done, total) {
+          doneBytes = done;
+          totalBytes = total;
+        },
         onProgress: (done, total, currentPath) {
           if (!mounted) return;
           final snapshot = _CleanProgressSnapshot(
             done: done,
             total: total,
-            currentPath: currentPath ?? '',
+            doneBytes: doneBytes,
+            totalBytes: totalBytes,
+            // A tick without a path keeps showing the last file named.
+            currentPath:
+                currentPath ??
+                (_pendingCleanProgress ?? _cleanProgress.value).currentPath,
             status: permanent
                 ? l.diskCleanerPermanentlyDeleting
                 : (!Platform.isWindows
@@ -6003,6 +6046,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     _cleanProgress.value = _CleanProgressSnapshot(
       done: prev.done,
       total: prev.total,
+      doneBytes: prev.doneBytes,
+      totalBytes: prev.totalBytes,
       currentPath: details.item.path,
       status: l.diskCleanerWaitingDecision,
     );
@@ -6115,6 +6160,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
       _cleanProgress.value = _CleanProgressSnapshot(
         done: prev.done,
         total: prev.total,
+        doneBytes: prev.doneBytes,
+        totalBytes: prev.totalBytes,
         currentPath: prev.currentPath,
         status: details.permanent
             ? l.diskCleanerPermanentlyDeleting
@@ -8082,13 +8129,28 @@ class _FlatTreeRowWidgetState extends State<_FlatTreeRowWidget> {
 class _CleanProgressSnapshot {
   final int done;
   final int total;
+
+  /// Bytes removed out of the bytes sent to delete calls; 0/0 when the
+  /// cleanup does not weigh progress by size.
+  final int doneBytes;
+  final int totalBytes;
   final String currentPath;
   final String status;
 
   const _CleanProgressSnapshot({
     this.done = 0,
     this.total = 0,
+    this.doneBytes = 0,
+    this.totalBytes = 0,
     this.currentPath = '',
     this.status = '',
   });
+
+  /// Size-weighted when sizes are known, so one large folder moves the bar
+  /// while it is deleted; otherwise by target count. Null while preparing.
+  double? get fraction {
+    if (total == 0) return null;
+    if (totalBytes > 0) return (doneBytes / totalBytes).clamp(0.0, 1.0);
+    return (done / total).clamp(0.0, 1.0);
+  }
 }
