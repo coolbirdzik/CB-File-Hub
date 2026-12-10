@@ -374,12 +374,13 @@ void main() {
             : file.path;
         await service.setDefaultDownloadDirectory(p.join(root.path, 'payload'));
         final notices = <({String title, String body, bool isError})>[];
+        final statusCenter = OperationProgressController();
         final receiver = TorrentBackgroundReceiver(
           service,
           notify: ({required title, required body, required isError}) async {
             notices.add((title: title, body: body, isError: isError));
           },
-          statusCenter: OperationProgressController(),
+          statusCenter: statusCenter,
         );
         expect(await receiver.receiveSource(source), isNotNull);
         expect(await receiver.receiveSource(source), isNotNull);
@@ -389,6 +390,9 @@ void main() {
         ]);
         expect(notices.every((n) => !n.isError), isTrue);
         expect(engine.addedDirectories, hasLength(1));
+        // The repeat is kept in the history but does not raise the badge.
+        expect(statusCenter.finishedEntries, hasLength(2));
+        expect(statusCenter.unseenCount, 1);
       },
     );
   }

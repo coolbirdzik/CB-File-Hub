@@ -251,8 +251,12 @@ class OperationProgressController extends ChangeNotifier {
     int? bytesTotal,
     int? bytesCompleted,
     bool showInStatusCenter = true,
+    // Recorded for the Status Center history without adding to the unread
+    // badge (e.g. a torrent that was already in the library).
+    bool markSeen = false,
   }) {
     final id = _newId();
+    if (markSeen) _seenEntryIds.add(id);
     _entriesById[id] = OperationProgressEntry(
       id: id,
       title: title,

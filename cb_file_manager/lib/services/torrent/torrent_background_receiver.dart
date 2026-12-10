@@ -90,7 +90,14 @@ class TorrentBackgroundReceiver {
     } else {
       body = '$name\n$error';
     }
-    _recordStatus(title, body, isError: error != null);
+    // A duplicate or an already-imported torrent stays in the history but
+    // does not add to the unread badge.
+    _recordStatus(
+      title,
+      body,
+      isError: error != null,
+      markSeen: error == null && existed,
+    );
     try {
       await notify(title: title, body: body, isError: error != null);
     } catch (e) {
@@ -100,7 +107,12 @@ class TorrentBackgroundReceiver {
     return entry;
   }
 
-  void _recordStatus(String title, String body, {required bool isError}) {
+  void _recordStatus(
+    String title,
+    String body, {
+    required bool isError,
+    bool markSeen = false,
+  }) {
     final status = statusCenter;
     if (status == null) return;
     final id = status.begin(
@@ -108,6 +120,7 @@ class TorrentBackgroundReceiver {
       total: 1,
       detail: body,
       kind: OperationProgressKind.network,
+      markSeen: markSeen,
     );
     if (isError) {
       status.fail(id, detail: body);

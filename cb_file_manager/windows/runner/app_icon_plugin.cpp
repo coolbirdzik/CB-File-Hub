@@ -161,7 +161,7 @@ static void SetTaskbarBadgeImpl(HWND hwnd, int count) {
     return;
   }
 
-  const std::wstring label = count > 99 ? L"99+" : std::to_wstring(count);
+  const std::wstring label = count > 1000 ? L"1000+" : std::to_wstring(count);
   const int size = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(root));
   HICON icon = CreateBadgeIcon(size > 0 ? size : 16, label);
   if (!icon) return;

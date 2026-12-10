@@ -136,4 +136,21 @@ void main() {
     controller.succeed(controller.begin(title: 'Task 5', total: 1));
     expect(controller.unseenCount, 1);
   });
+
+  test('06.08 markSeen entries stay in history without counting as unseen', () {
+    final controller = OperationProgressController(finishedHistoryLimit: 2);
+
+    for (var i = 0; i < 4; i++) {
+      controller.succeed(
+        controller.begin(title: 'Seen $i', total: 1, markSeen: true),
+      );
+    }
+
+    expect(controller.finishedEntries, hasLength(2));
+    // Pruning a seen entry must not leak into the unread count either.
+    expect(controller.unseenCount, 0);
+
+    controller.succeed(controller.begin(title: 'New', total: 1));
+    expect(controller.unseenCount, 1);
+  });
 }

@@ -342,7 +342,7 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final label = count > 99 ? '99+' : '$count';
+    final label = count > 1000 ? '1000+' : '$count';
     final color = isUnread
         ? theme.colorScheme.error
         : theme.colorScheme.primary;
