@@ -124,14 +124,19 @@ static int configure_resampler(Audio& a, const AVFrame* frame) {
     const AVChannelLayout* layout = frame ? &frame->ch_layout : &a.codec->ch_layout;
     // A count without positions cannot be downmixed; assume the usual layout
     // for that many channels. Counts with no usual layout fail in swr_init.
-    AVChannelLayout fallback{};
+    // FFmpeg 5's swr_alloc_set_opts2 takes mutable layouts, while later
+    // versions take const layouts. Own a copy instead of casting away const
+    // or letting the resampler modify the decoder's layout.
+    AVChannelLayout input{};
     if (layout->order == AV_CHANNEL_ORDER_UNSPEC) {
-        av_channel_layout_default(&fallback, in_channels);
-        layout = &fallback;
+        av_channel_layout_default(&input, in_channels);
+    } else {
+        const int copied = av_channel_layout_copy(&input, layout);
+        if (copied < 0) return copied;
     }
     int status = swr_alloc_set_opts2(&swr, &mono, AV_SAMPLE_FMT_FLT, rate,
-        layout, static_cast<AVSampleFormat>(in_format), in_rate, 0, nullptr);
-    av_channel_layout_uninit(&fallback);
+        &input, static_cast<AVSampleFormat>(in_format), in_rate, 0, nullptr);
+    av_channel_layout_uninit(&input);
     if (status < 0) { swr_free(&swr); return status; }
 #else
     const uint64_t layout = frame ? frame->channel_layout : a.codec->channel_layout;
