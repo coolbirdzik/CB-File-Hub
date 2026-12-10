@@ -1018,60 +1018,8 @@ build_linux() {
 # pinned to the team too, so the yearly certificate renewal keeps Full Disk
 # Access.
 #
-# Without MACOS_TEAM_ID the legacy self-signed MACOS_SIGN_IDENTITY is used.
-# CI imports the certificate from MACOS_CERT_BASE64. See
-# docs/technical/10-macos-code-signing.md.
-MACOS_TEAM_ID="${MACOS_TEAM_ID:-}"
-MACOS_SIGN_IDENTITY="${MACOS_SIGN_IDENTITY:-CB File Hub Signing}"
-
-# Prints the Team ID (certificate subject OU) of the certificate with SHA-1 $1.
-macos_cert_team_id() {
-    security find-certificate -a -Z -p ${MACOS_SIGNING_KEYCHAIN:+"$MACOS_SIGNING_KEYCHAIN"} 2>/dev/null |
-        awk -v hash="$1" '/^SHA-256 hash:/ { keep = 0; next } /^SHA-1 hash:/ { keep = ($3 == hash); next } keep' |
-        openssl x509 -noout -subject -nameopt multiline 2>/dev/null |
-        awk -F' = ' '/organizationalUnitName/ { print $2; exit }'
-}
-
-# Prints the SHA-1 of the signing certificate, or "-" (ad-hoc) when it is not
-# in the keychain. Signing by hash avoids "ambiguous identity" errors when the
-# name exists twice. MACOS_REQUIRE_SIGN_IDENTITY=1 makes a missing certificate
-# an error instead, so a release never falls back to ad-hoc by accident.
-# MACOS_SIGNING_KEYCHAIN (set by CI) limits the lookup and signing to that
-# keychain instead of relying on the user keychain search list.
-resolve_macos_sign_identity() {
-    local hash="" line candidate name
-    while IFS= read -r line; do
-        # Revoked or expired certificates are listed too; they cannot sign.
-        case "$line" in *CSSMERR_TP_CERT_REVOKED* | *CSSMERR_TP_CERT_EXPIRED*) continue ;; esac
-        candidate=$(awk '{ print $2 }' <<<"$line")
-        name=$(sed -E 's/^[^"]*"([^"]*)".*/\1/' <<<"$line")
-        if [ -n "$MACOS_TEAM_ID" ]; then
-            case "$name" in "Apple Development:"* | "Developer ID Application:"*) ;; *) continue ;; esac
-            [ "$(macos_cert_team_id "$candidate")" = "$MACOS_TEAM_ID" ] || continue
-        elif [ "$name" != "$MACOS_SIGN_IDENTITY" ]; then
-            continue
-        fi
-        hash=$candidate
-        break
-    done < <(security find-identity -p codesigning ${MACOS_SIGNING_KEYCHAIN:+"$MACOS_SIGNING_KEYCHAIN"} 2>/dev/null |
-        grep -E '^ *[0-9]+\) [0-9A-F]{40} "')
-    if [ -n "$hash" ]; then
-        echo "$hash"
-    elif [ "${MACOS_REQUIRE_SIGN_IDENTITY:-}" = "1" ]; then
-        return 1
-    else
-        echo "-"
-    fi
-}
-
-# Human-readable name of what resolve_macos_sign_identity looks for.
-macos_sign_identity_label() {
-    if [ -n "$MACOS_TEAM_ID" ]; then
-        echo "Apple Development certificate of team $MACOS_TEAM_ID"
-    else
-        echo "\"$MACOS_SIGN_IDENTITY\""
-    fi
-}
+# See docs/technical/10-macos-code-signing.md.
+source "$SCRIPT_DIR/macos_signing_identity.sh"
 
 # Sign a macOS app bundle inside-out. It is not notarized, so users open the
 # app via System Settings > Privacy & Security > Open Anyway; macOS only offers

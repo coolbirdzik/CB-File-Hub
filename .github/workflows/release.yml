@@ -632,8 +632,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Verify subtitle bundle layout and code signing
-        run: node --test scripts/tests/macos_subtitle_bundle.test.mjs scripts/tests/macos_arch_bundle.test.mjs
+      - name: Verify macOS bundle layout and code signing
+        run: node --test scripts/tests/macos_subtitle_bundle.test.mjs scripts/tests/macos_arch_bundle.test.mjs scripts/tests/macos_signing_identity.test.mjs
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -667,6 +667,7 @@ jobs:
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
           MACOS_TEAM_ID: ${{ vars.MACOS_TEAM_ID }}
         run: |
+          source scripts/macos_signing_identity.sh
           if [ -z "$MACOS_CERT_BASE64" ] || [ -z "$MACOS_CERT_PASSWORD" ]; then
             echo "::error::MACOS_CERT_BASE64 and MACOS_CERT_PASSWORD secrets are required to sign the macOS app"
             exit 1
@@ -696,7 +697,7 @@ jobs:
           # same lookup as the build.
           security find-identity -p codesigning "$KEYCHAIN"
           if ! MACOS_SIGNING_KEYCHAIN="$KEYCHAIN" MACOS_REQUIRE_SIGN_IDENTITY=1 \
-              bash -c 'source <(sed -n "/^MACOS_TEAM_ID=/,/^# Build macOS (.app/p" scripts/build.sh); resolve_macos_sign_identity' >/dev/null; then
+              resolve_macos_sign_identity >/dev/null; then
             echo "Certificates in MACOS_CERT_BASE64:"
             security find-certificate -a "$KEYCHAIN" | grep '"labl"' || echo "  (none)"
             echo "Private keys: $(security dump-keychain "$KEYCHAIN" | grep -c 'class: 0x00000010' || true)"
