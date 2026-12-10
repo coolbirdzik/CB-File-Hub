@@ -41,7 +41,8 @@ codesign -d -r- "/Applications/CB File Hub.app"
 
 ## Where it is used
 
-- `scripts/build.sh` (`resolve_macos_sign_identity`, `sign_macos_app`) signs
+- `scripts/build.sh` shares the identity lookup in
+  `scripts/macos_signing_identity.sh` with CI. It signs
   with the Apple Development certificate of `MACOS_TEAM_ID` when it is in the
   keychain, otherwise ad-hoc with a warning. Without `MACOS_TEAM_ID` it looks
   for `MACOS_SIGN_IDENTITY` (default `CB File Hub Signing`).

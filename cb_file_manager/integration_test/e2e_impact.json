@@ -140,6 +140,7 @@
         ".github/workflows/build-test.yml",
         "scripts/ci/e2e_*.mjs",
         "scripts/fetch_llama_runtime.sh",
+        "scripts/windows_runtime_zip.sh",
         "mobile_smb_native/**",
         "cb_native/**",
         "cb_file_manager/pubspec.{yaml,lock}",
