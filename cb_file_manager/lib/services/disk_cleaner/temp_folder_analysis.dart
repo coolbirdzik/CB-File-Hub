@@ -225,9 +225,7 @@ class TempFolderClassifier {
           .add(assessed);
     }
     final lists = byKey.values.toList()
-      ..sort(
-        (a, b) => _sum(b).compareTo(_sum(a)),
-      );
+      ..sort((a, b) => _sum(b).compareTo(_sum(a)));
     final groups = <TempEntryGroup>[
       for (final (index, list) in lists.indexed)
         TempEntryGroup(
@@ -551,7 +549,9 @@ class TempFolderClassifier {
     r'(?<=[g-z_])[0-9a-f]{6,}(?=$|\.)',
     caseSensitive: false,
   );
-  static final RegExp _lastWord = RegExp(r'(?<=[-_])([A-Za-z0-9]{5,12})(?=$|\.)');
+  static final RegExp _lastWord = RegExp(
+    r'(?<=[-_])([A-Za-z0-9]{5,12})(?=$|\.)',
+  );
   static final RegExp _hexRun = RegExp(
     r'(?<![a-z])(?=[0-9a-z._-]*\d)[0-9a-f][0-9a-f._-]{3,}(?![a-z])',
     caseSensitive: false,

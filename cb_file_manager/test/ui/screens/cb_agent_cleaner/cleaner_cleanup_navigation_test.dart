@@ -354,40 +354,36 @@ void main() {
   }
 
   for (final permanent in [false, true]) {
-    testWidgets(
-      'macOS ${permanent ? '⌥⌘⌫' : '⌘⌫'} deletes the selection '
-      '(permanent: $permanent)',
-      (tester) async {
-        final cleaner = _Cleaner();
-        await _pumpCleaner(tester, cleaner);
-        await _select(tester);
+    testWidgets('macOS ${permanent ? '⌥⌘⌫' : '⌘⌫'} deletes the selection '
+        '(permanent: $permanent)', (tester) async {
+      final cleaner = _Cleaner();
+      await _pumpCleaner(tester, cleaner);
+      await _select(tester);
 
-        // A Mac's ⌫ key is backspace; plain ⌫ alone must not delete.
-        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
-        await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsNothing);
+      // A Mac's ⌫ key is backspace; plain ⌫ alone must not delete.
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
 
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-        if (permanent) {
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-        }
-        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
-        if (permanent) {
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-        }
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-        await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      if (permanent) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      if (permanent) {
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await _finishCleanup(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _finishCleanup(tester);
 
-        expect(cleaner.requests, hasLength(1));
-        expect(cleaner.requests.single.permanent, permanent);
-        expect(cleaner.requests.single.items.single.path, r'C:\remove.iso');
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-    );
+      expect(cleaner.requests, hasLength(1));
+      expect(cleaner.requests.single.permanent, permanent);
+      expect(cleaner.requests.single.items.single.path, r'C:\remove.iso');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   }
 
   for (final permanent in [false, true]) {

@@ -133,23 +133,24 @@ void main() {
     });
 
     test('inside a tool folder, the folder name links children to the app', () {
-      final inside = TempFolderClassifier(
-        now: now,
-        processes: const RunningProcesses(
-          operatingSystem: 'windows',
-          executables: ['claude.exe'],
-        ),
-        contextName: 'claude',
-      ).assess(
-        TempEntryMeasure(
-          path: '$_temp\\claude\\7f8f67a5c0c844a5',
-          name: '7f8f67a5c0c844a5',
-          isDirectory: true,
-          bytes: 1,
-          files: 1,
-          lastActivity: now.subtract(const Duration(days: 11)),
-        ),
-      );
+      final inside =
+          TempFolderClassifier(
+            now: now,
+            processes: const RunningProcesses(
+              operatingSystem: 'windows',
+              executables: ['claude.exe'],
+            ),
+            contextName: 'claude',
+          ).assess(
+            TempEntryMeasure(
+              path: '$_temp\\claude\\7f8f67a5c0c844a5',
+              name: '7f8f67a5c0c844a5',
+              isDirectory: true,
+              bytes: 1,
+              files: 1,
+              lastActivity: now.subtract(const Duration(days: 11)),
+            ),
+          );
       expect(inside.ownerRunning, isTrue);
       expect(inside.runningProcess, 'claude.exe');
       expect(inside.verdict, TempVerdict.review);
@@ -250,17 +251,17 @@ void main() {
     test('measures size, files and newest activity of each entry', () {
       final cache = Directory('${root.path}${Platform.pathSeparator}AppCache')
         ..createSync();
-      File('${cache.path}${Platform.pathSeparator}a.bin').writeAsBytesSync(
-        List.filled(1000, 1),
-      );
+      File(
+        '${cache.path}${Platform.pathSeparator}a.bin',
+      ).writeAsBytesSync(List.filled(1000, 1));
       final nested = Directory('${cache.path}${Platform.pathSeparator}sub')
         ..createSync();
-      File('${nested.path}${Platform.pathSeparator}b.bin').writeAsBytesSync(
-        List.filled(500, 2),
-      );
-      File('${root.path}${Platform.pathSeparator}setup.log').writeAsStringSync(
-        'hello',
-      );
+      File(
+        '${nested.path}${Platform.pathSeparator}b.bin',
+      ).writeAsBytesSync(List.filled(500, 2));
+      File(
+        '${root.path}${Platform.pathSeparator}setup.log',
+      ).writeAsStringSync('hello');
 
       final result = TempFolderProbe.measure(root.path);
       expect(result.complete, isTrue);
@@ -274,29 +275,25 @@ void main() {
       expect(byName['setup.log']!.bytes, 5);
     });
 
-    test(
-      'a file held open by a process is reported as open',
-      () async {
-        final dir = Directory('${root.path}${Platform.pathSeparator}Busy')
-          ..createSync();
-        final file = File('${dir.path}${Platform.pathSeparator}busy.db')
-          ..writeAsStringSync('x');
-        final handle = file.openSync(mode: FileMode.append);
-        try {
-          final busy = TempFolderProbe.measure(
-            root.path,
-          ).entries.singleWhere((e) => e.name == 'Busy');
-          expect(busy.probedFiles, greaterThan(0));
-          expect(busy.lockedFiles, 1);
-        } finally {
-          handle.closeSync();
-        }
-        final free = TempFolderProbe.measure(
+    test('a file held open by a process is reported as open', () async {
+      final dir = Directory('${root.path}${Platform.pathSeparator}Busy')
+        ..createSync();
+      final file = File('${dir.path}${Platform.pathSeparator}busy.db')
+        ..writeAsStringSync('x');
+      final handle = file.openSync(mode: FileMode.append);
+      try {
+        final busy = TempFolderProbe.measure(
           root.path,
         ).entries.singleWhere((e) => e.name == 'Busy');
-        expect(free.lockedFiles, 0);
-      },
-      skip: Platform.isWindows ? false : 'Open-file probe is Windows only',
-    );
+        expect(busy.probedFiles, greaterThan(0));
+        expect(busy.lockedFiles, 1);
+      } finally {
+        handle.closeSync();
+      }
+      final free = TempFolderProbe.measure(
+        root.path,
+      ).entries.singleWhere((e) => e.name == 'Busy');
+      expect(free.lockedFiles, 0);
+    }, skip: Platform.isWindows ? false : 'Open-file probe is Windows only');
   });
 }

@@ -155,9 +155,7 @@ Workflow for "what in temp can I delete / which apps still use temp":
     final refresh = args['refresh'];
     if (refresh != null && refresh is! bool) return 'refresh must be a bool.';
     final verdict = args['verdict'] as String?;
-    if (verdict != null &&
-        verdict.isNotEmpty &&
-        _verdictOf(verdict) == null) {
+    if (verdict != null && verdict.isNotEmpty && _verdictOf(verdict) == null) {
       return 'verdict must be CLEAN, REVIEW or KEEP.';
     }
     return null;
@@ -374,9 +372,7 @@ Workflow for "what in temp can I delete / which apps still use temp":
 
     Iterable<TempEntryAssessment> picked = all;
     if (groupId.isNotEmpty) {
-      final group = analysis.groups
-          .where((g) => g.id == groupId)
-          .firstOrNull;
+      final group = analysis.groups.where((g) => g.id == groupId).firstOrNull;
       if (group == null) {
         return {
           ...header,
@@ -387,9 +383,8 @@ Workflow for "what in temp can I delete / which apps still use temp":
       picked = group.entries;
     }
     if (verdict != null) picked = picked.where((e) => e.verdict == verdict);
-    final filtered =
-        picked.where((e) => e.entry.bytes >= minBytes).toList()
-          ..sort((a, b) => b.entry.bytes.compareTo(a.entry.bytes));
+    final filtered = picked.where((e) => e.entry.bytes >= minBytes).toList()
+      ..sort((a, b) => b.entry.bytes.compareTo(a.entry.bytes));
     final limit = ((args['limit'] as int?) ?? 25).clamp(1, 60);
     final page = _fit(
       filtered.skip(offset).take(limit).map((e) => _item(e, current)),
@@ -425,10 +420,7 @@ Workflow for "what in temp can I delete / which apps still use temp":
     final lastOpened = group.entries
         .map((e) => e.ownerLastOpened)
         .whereType<DateTime>()
-        .fold<DateTime?>(
-          null,
-          (a, b) => a == null || b.isAfter(a) ? b : a,
-        );
+        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
     final reasons = <String>{
       for (final e in group.entries)
         for (final r in e.reasons) _reasonCodes[r]!,
@@ -440,8 +432,7 @@ Workflow for "what in temp can I delete / which apps still use temp":
       if (group.entries.any((e) => e.installed)) 'installed': true,
       'app_running': running ?? 'unknown',
       'running_process': ?process,
-      if (lastOpened != null)
-        'app_last_opened': _date(lastOpened),
+      if (lastOpened != null) 'app_last_opened': _date(lastOpened),
       'entries': group.entries.length,
       'size': _size(group.bytes),
       if (ages.isNotEmpty) 'newest_change_days': ages.reduce(_min),
@@ -469,8 +460,7 @@ Workflow for "what in temp can I delete / which apps still use temp":
     'owner': e.owner ?? 'unknown',
     'app_running': e.ownerRunning ?? 'unknown',
     if (e.runningProcess != null) 'running_process': e.runningProcess,
-    if (e.ownerLastOpened != null)
-      'app_last_opened': _date(e.ownerLastOpened!),
+    if (e.ownerLastOpened != null) 'app_last_opened': _date(e.ownerLastOpened!),
     if (e.entry.probedFiles > 0)
       'open_files': '${e.entry.lockedFiles}/${e.entry.probedFiles} probed',
     'verdict': _verdictName(e.verdict),
