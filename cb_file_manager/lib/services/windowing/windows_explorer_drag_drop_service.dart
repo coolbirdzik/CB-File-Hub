@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cb_file_manager/utils/app_logger.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 class WindowsExplorerFileDropEvent {
   final List<String> paths;
@@ -28,8 +30,49 @@ class WindowsExplorerDragDropService {
   static final StreamController<WindowsExplorerFileDropEvent> _dropController =
       StreamController<WindowsExplorerFileDropEvent>.broadcast();
 
-  static Stream<WindowsExplorerFileDropEvent> get fileDrops =>
-      _dropController.stream;
+  /// Files dropped on this window from Explorer or another app.
+  ///
+  /// desktop_drop registers the OLE drop target of the Flutter view, which is
+  /// a child of the window that holds this plugin's target, so OLE hands
+  /// every drop over the content to desktop_drop. Its drops are relayed here.
+  static Stream<WindowsExplorerFileDropEvent> get fileDrops {
+    _listenToDesktopDrop();
+    return _dropController.stream;
+  }
+
+  static bool _desktopDropListening = false;
+
+  static void _listenToDesktopDrop() {
+    if (_desktopDropListening || !Platform.isWindows) return;
+    _desktopDropListening = true;
+    DesktopDrop.instance
+      ..init()
+      ..addRawDropEventListener(relayDesktopDrop);
+  }
+
+  /// Relays a desktop_drop event, whose location is in physical client
+  /// pixels of the Flutter view.
+  @visibleForTesting
+  static void relayDesktopDrop(DropEvent event) {
+    if (event is! DropDoneEvent) return;
+    final paths = event.files
+        .map((file) => file.path.trim())
+        .where((path) => path.isNotEmpty)
+        .toList(growable: false);
+    if (paths.isEmpty) return;
+    final dispatcher = WidgetsBinding.instance.platformDispatcher;
+    final ratio =
+        (dispatcher.implicitView ?? dispatcher.views.firstOrNull)
+            ?.devicePixelRatio ??
+        1.0;
+    _dropController.add(
+      WindowsExplorerFileDropEvent(
+        paths: paths,
+        globalPosition: event.location / ratio,
+        effect: 'move',
+      ),
+    );
+  }
 
   static Future<WindowsExplorerDragResult> startFileDrag(
     List<String> paths,

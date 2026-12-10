@@ -143,7 +143,10 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
   SftpBrowserActions? _sftpActions;
   SftpFileAccess? _sftpService;
   bool _wasWorking = false;
-  bool _dropHover = false;
+
+  /// A notifier, not state: desktop_drop reports the exit synchronously
+  /// while this screen rebuilds when its tab is hidden mid-drag.
+  final _osDropHover = ValueNotifier(false);
   Widget? _cachedContentView;
   Object? _cachedContentKey;
   final Map<List<FileSystemEntity>, List<FileSystemEntity>> _matchingCache =
@@ -337,6 +340,7 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
   @override
   void dispose() {
     // Clean up resources
+    _osDropHover.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     _scrollController.dispose();
@@ -1623,37 +1627,58 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
     }
   }
 
-  /// Files dropped from the desktop are uploaded into the open folder.
+  /// In-app file drags carry local paths; virtual and remote entries never
+  /// leave their own browser.
+  static bool _isLocalDragPath(String path) =>
+      !path.startsWith('#') && p.isAbsolute(path);
+
+  /// Files dropped from the desktop, or dragged in from a local file pane,
+  /// are uploaded into the open folder.
   Widget _wrapUploadDrop(Widget child) {
     if (!_isDesktopMode || _sftpActions == null) return child;
     return DropTarget(
-      onDragEntered: (_) => setState(() => _dropHover = true),
-      onDragExited: (_) => setState(() => _dropHover = false),
+      // Visited tabs stay mounted at the same bounds in the shell's
+      // IndexedStack, so a hidden tab must not take the drop.
+      enable: TickerMode.valuesOf(context).enabled,
+      onDragEntered: (_) => _osDropHover.value = true,
+      onDragExited: (_) => _osDropHover.value = false,
       onDragDone: (details) {
-        setState(() => _dropHover = false);
+        _osDropHover.value = false;
         unawaited(_uploadHere(details.files.map((f) => f.path).toList()));
       },
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          child,
-          if (_dropHover)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: .08),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 2,
+      child: DragTarget<List<String>>(
+        onWillAcceptWithDetails: (details) =>
+            _sftpActions?.busy == false &&
+            details.data.isNotEmpty &&
+            details.data.every(_isLocalDragPath),
+        onAcceptWithDetails: (details) =>
+            unawaited(_uploadHere(List.of(details.data))),
+        builder: (context, candidates, _) => ValueListenableBuilder<bool>(
+          valueListenable: _osDropHover,
+          child: child,
+          builder: (context, osHover, child) => Stack(
+            fit: StackFit.passthrough,
+            children: [
+              child!,
+              if (osHover || candidates.isNotEmpty)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: .08),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.primary,
+                          width: 2,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

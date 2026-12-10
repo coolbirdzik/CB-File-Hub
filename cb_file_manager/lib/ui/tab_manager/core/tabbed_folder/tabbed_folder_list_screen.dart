@@ -879,7 +879,16 @@ class _TabbedFolderListScreenState extends State<TabbedFolderListScreen>
 
   Future<void> _handleNativeFileDrop(WindowsExplorerFileDropEvent event) async {
     if (!mounted || !Platform.isWindows) return;
-    if (context.read<TabManagerBloc>().state.activeTabId != widget.tabId) {
+    // Every visited tab stays mounted in the shell's IndexedStack with
+    // tickers off, and split panes share one tab: only the visible pane under
+    // the drop takes it. A drop on the AI chat panel is not a move.
+    if (!TickerMode.valuesOf(context).enabled) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null ||
+        !box.hasSize ||
+        !(Offset.zero & box.size).contains(
+          box.globalToLocal(event.globalPosition),
+        )) {
       return;
     }
     final hitFolder = FileDragDropItem.folderAt(context, event.globalPosition);
