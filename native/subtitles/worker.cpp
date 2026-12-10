@@ -70,6 +70,13 @@ struct Audio {
     // The decoder was flushed at end of stream; continuing needs a seek.
     bool drained = false;
     bool resumed = false;
+    // Input format the resampler is configured for. A decoder may change it
+    // mid-stream (implicit HE-AAC SBR, in-band config), so frames are checked.
+    int in_rate = 0, in_format = -1, in_channels = 0;
+    // Damaged packets the last request skipped, and frames it decoded; the
+    // totals cover every request since this input was opened.
+    int skipped = 0, decoded = 0;
+    int64_t total_skipped = 0, total_decoded = 0;
     ~Audio() {
         av_frame_free(&frame); av_packet_free(&packet);
         swr_free(&swr); avcodec_free_context(&codec); avformat_close_input(&format);
@@ -96,6 +103,69 @@ static void checkAudio(const Audio& a, int status, const char* operation) {
     const bool io = status == AVERROR(EIO) || status == AVERROR(EAGAIN) || status == AVERROR(EINTR);
     const std::string prefix = timeout ? "Audio read timed out: " : io ? "Audio read failed: " : "";
     throw AudioReadError(prefix + operation + ": " + detail, timeout || io);
+}
+
+#if LIBAVUTIL_VERSION_MAJOR >= 57
+static int channel_count(const AVCodecContext* c, const AVFrame* f) { return f ? f->ch_layout.nb_channels : c->ch_layout.nb_channels; }
+#else
+static int channel_count(const AVCodecContext* c, const AVFrame* f) { return f ? f->channels : c->channels; }
+#endif
+
+// (Re)builds the resampler for the codec's current output, or for `frame`'s
+// when given. The previous resampler is kept if the new one cannot be built.
+static int configure_resampler(Audio& a, const AVFrame* frame) {
+    const int in_rate = frame ? frame->sample_rate : a.codec->sample_rate;
+    const int in_format = frame ? frame->format : a.codec->sample_fmt;
+    const int in_channels = channel_count(a.codec, frame);
+    if (in_rate <= 0 || in_channels <= 0 || in_format < 0) return AVERROR(EINVAL);
+    SwrContext* swr = nullptr;
+#if LIBAVUTIL_VERSION_MAJOR >= 57
+    AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
+    const AVChannelLayout* layout = frame ? &frame->ch_layout : &a.codec->ch_layout;
+    // A count without positions cannot be downmixed; assume the usual layout
+    // for that many channels. Counts with no usual layout fail in swr_init.
+    AVChannelLayout fallback{};
+    if (layout->order == AV_CHANNEL_ORDER_UNSPEC) {
+        av_channel_layout_default(&fallback, in_channels);
+        layout = &fallback;
+    }
+    int status = swr_alloc_set_opts2(&swr, &mono, AV_SAMPLE_FMT_FLT, rate,
+        layout, static_cast<AVSampleFormat>(in_format), in_rate, 0, nullptr);
+    av_channel_layout_uninit(&fallback);
+    if (status < 0) { swr_free(&swr); return status; }
+#else
+    const uint64_t layout = frame ? frame->channel_layout : a.codec->channel_layout;
+    swr = swr_alloc_set_opts(nullptr, AV_CH_LAYOUT_MONO, AV_SAMPLE_FMT_FLT, rate,
+        layout ? layout : av_get_default_channel_layout(in_channels),
+        static_cast<AVSampleFormat>(in_format), in_rate, 0, nullptr);
+    if (!swr) return AVERROR(ENOMEM);
+    int status = 0;
+#endif
+    status = swr_init(swr);
+    if (status < 0) { swr_free(&swr); return status; }
+    swr_free(&a.swr);
+    a.swr = swr;
+    a.in_rate = in_rate; a.in_format = in_format; a.in_channels = in_channels;
+    return 0;
+}
+
+// A damaged packet can carry a bogus in-band configuration (e.g. a program
+// config element announcing 28 channels) that the decoder keeps for every
+// following frame. Reopening from the container's parameters restores the
+// stream's real configuration; the old decoder is kept if that fails.
+static int reopen_decoder(Audio& a) {
+    const AVCodec* decoder = a.codec->codec;
+    AVCodecContext* codec = avcodec_alloc_context3(decoder);
+    if (!codec) return AVERROR(ENOMEM);
+    int status = avcodec_parameters_to_context(codec, a.format->streams[a.stream]->codecpar);
+    if (status >= 0) {
+        codec->thread_count = 2;
+        status = avcodec_open2(codec, decoder, nullptr);
+    }
+    if (status < 0) { avcodec_free_context(&codec); return status; }
+    avcodec_free_context(&a.codec);
+    a.codec = codec;
+    return 0;
 }
 
 static void openAudio(Audio& a, const std::string& source, int track) {
@@ -131,18 +201,7 @@ static void openAudio(Audio& a, const std::string& source, int track) {
     check(avcodec_parameters_to_context(a.codec, st->codecpar), "Cannot configure audio codec");
     a.codec->thread_count = 2;
     check(avcodec_open2(a.codec, decoder, nullptr), "Cannot initialize audio codec");
-#if LIBAVUTIL_VERSION_MAJOR >= 57
-    AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
-    check(swr_alloc_set_opts2(&a.swr, &mono, AV_SAMPLE_FMT_FLT, rate,
-          &a.codec->ch_layout, a.codec->sample_fmt, a.codec->sample_rate, 0, nullptr),
-          "Cannot configure audio resampling");
-#else
-    a.swr = swr_alloc_set_opts(nullptr, AV_CH_LAYOUT_MONO, AV_SAMPLE_FMT_FLT, rate,
-        a.codec->channel_layout ? a.codec->channel_layout : av_get_default_channel_layout(a.codec->channels),
-        a.codec->sample_fmt, a.codec->sample_rate, 0, nullptr);
-    if (!a.swr) throw std::runtime_error("Cannot configure audio resampling");
-#endif
-    check(swr_init(a.swr), "Cannot initialize audio resampling");
+    check(configure_resampler(a, nullptr), "Cannot configure audio resampling");
 }
 
 // Decode at original media speed. Keep the input and its expensive container
@@ -187,14 +246,57 @@ static std::vector<float> readAudio(Audio& a, const json& request) {
     int64_t filled = static_cast<int64_t>(pcm.size());
     int64_t next_sample = first + filled;
     bool done = filled >= wanted;
+    // Damaged packets (a torrent piece never downloaded, a bad sector) make
+    // the decoder fail with AVERROR_INVALIDDATA, or -1 from older AAC paths.
+    // Players skip them and so does this reader: the gap stays silent and the
+    // next intact packet resynchronizes on its own timestamp. Decoder errors
+    // are about the data; I/O errors come from av_read_frame, not from here.
+    a.skipped = 0;
+    a.decoded = 0;
+    std::string damaged;
+    auto skip_damaged = [&](int status, const char* operation) {
+        if (status == AVERROR(ENOMEM) || Clock::now() > a.deadline) { checkAudio(a, status, operation); return; }
+        if (damaged.empty()) {
+            char detail[AV_ERROR_MAX_STRING_SIZE]{};
+            av_strerror(status, detail, sizeof(detail));
+            damaged = std::string(operation) + ": " + detail;
+        }
+        ++a.skipped;
+    };
+    // Skipped media still moves the timeline, so a damaged stretch that runs
+    // past the request ends it instead of reading on until the deadline.
+    auto skip_media = [&](int64_t timestamp, int64_t samples) {
+        if (timestamp != AV_NOPTS_VALUE) {
+            const int64_t us = av_rescale_q(timestamp, st->time_base, AV_TIME_BASE_Q) - origin_us;
+            next_sample = av_rescale(us, rate, AV_TIME_BASE);
+        }
+        next_sample += samples;
+        if (next_sample - first >= wanted) done = true;
+    };
     auto receive = [&]() {
         while (!done) {
             const int result = avcodec_receive_frame(a.codec, a.frame);
             if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) break;
-            checkAudio(a, result, "Audio frame decoding failed");
+            if (result < 0) { skip_damaged(result, "Audio frame decoding failed"); continue; }
+            if (a.frame->sample_rate != a.in_rate || a.frame->format != a.in_format ||
+                channel_count(a.codec, a.frame) != a.in_channels) {
+                // Converting with the old layout would read planes this frame
+                // does not have. A frame no resampler accepts is damaged, and
+                // the decoder that produced it has adopted a bogus config.
+                if (configure_resampler(a, a.frame) < 0) {
+                    skip_damaged(AVERROR_INVALIDDATA, "Cannot configure audio resampling");
+                    skip_media(a.frame->best_effort_timestamp, a.frame->sample_rate > 0
+                        ? av_rescale(a.frame->nb_samples, rate, a.frame->sample_rate) : 0);
+                    av_frame_unref(a.frame);
+                    const int reopened = reopen_decoder(a);
+                    if (reopened < 0) checkAudio(a, reopened, "Cannot initialize audio codec");
+                    break;
+                }
+            }
+            ++a.decoded;
             const int capacity = static_cast<int>(av_rescale_rnd(
-                swr_get_delay(a.swr, a.codec->sample_rate) + a.frame->nb_samples,
-                rate, a.codec->sample_rate, AV_ROUND_UP));
+                swr_get_delay(a.swr, a.in_rate) + a.frame->nb_samples,
+                rate, a.in_rate, AV_ROUND_UP));
             std::vector<float> samples(static_cast<size_t>(capacity));
             uint8_t* out = reinterpret_cast<uint8_t*>(samples.data());
             const int64_t delay = swr_get_delay(a.swr, rate);
@@ -232,7 +334,14 @@ static std::vector<float> readAudio(Audio& a, const json& request) {
         if (a.packet->stream_index == stream) {
             int status = avcodec_send_packet(a.codec, a.packet);
             if (status == AVERROR(EAGAIN)) { receive(); status = avcodec_send_packet(a.codec, a.packet); }
-            checkAudio(a, status, "Cannot feed audio decoder"); receive();
+            if (status < 0) {
+                // The decoder consumed the packet even though it rejected
+                // it; never send it again.
+                skip_damaged(status, "Cannot feed audio decoder");
+                skip_media(a.packet->pts, a.packet->duration > 0
+                    ? av_rescale_q(a.packet->duration, st->time_base, AVRational{1, rate}) : 0);
+            }
+            receive();
         }
         av_packet_unref(a.packet);
     }
@@ -243,6 +352,17 @@ static std::vector<float> readAudio(Audio& a, const json& request) {
     if (!done && a.format->pb && a.format->pb->error < 0 && a.format->pb->error != AVERROR_EOF)
         checkAudio(a, a.format->pb->error, "Audio read failed");
     if (!done) { avcodec_send_packet(a.codec, nullptr); receive(); a.drained = true; }
+    // Damaged but watchable files lose about a tenth of their packets, yet a
+    // cluster can fill most of a short 8 s chunk; garbage streams lose 70-99%
+    // everywhere. So judge everything read from this input, once there is
+    // enough of it (~20-30 s of audio): past half damaged, the stream is
+    // unusable and silence would become a falsely complete "no speech" result.
+    a.total_skipped += a.skipped;
+    a.total_decoded += a.decoded;
+    if (a.skipped > 0 && a.total_skipped >= a.total_decoded && a.total_skipped + a.total_decoded >= 1000)
+        throw AudioReadError(damaged, false);
+    // The media continues past the request, so a damaged tail is silence.
+    if (done) filled = std::max<int64_t>(filled, wanted);
     pcm.resize(static_cast<size_t>(filled));
     a.carry = pcm;
     a.carry_start = first;
@@ -297,7 +417,8 @@ static json decode_response(const json& request) {
         if (first_audible < 0 && std::fabs(pcm[i]) > 0.01f) first_audible = static_cast<int64_t>(i);
     }
     return {{"samples", pcm.size()}, {"rms", pcm.empty() ? 0 : std::sqrt(energy / pcm.size())},
-        {"reused_input", reused}, {"resumed_read", resumed}, {"first_audible", first_audible}};
+        {"reused_input", reused}, {"resumed_read", resumed}, {"first_audible", first_audible},
+        {"skipped_packets", input->skipped}, {"decoded_frames", input->decoded}};
 }
 
 #ifdef CB_SUBTITLE_NEMO

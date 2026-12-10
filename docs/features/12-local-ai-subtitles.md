@@ -118,6 +118,14 @@ Every other stream is discarded (`AVDISCARD_ALL`), so demuxers skip video
 payload; MP4 never reads it. A request that starts inside the previous
 request's decoded audio (the usual 800 ms overlap) continues the same decoder
 from the retained PCM instead of seeking back; any other position seeks.
+Damaged audio packets (for example a torrent piece that never downloaded) are
+skipped the way a player skips them: the gap is silence on the original
+timeline. A packet whose bogus in-band config switches the decoder to a layout
+no resampler accepts (e.g. 28 channels) reopens the decoder from the container's
+parameters. A job fails with "Cannot read the audio" only when, after about
+20–30 s of audio has been read from the file, at least half of all packets read
+so far are damaged. A short chunk where the damage happens to cluster does not
+fail on its own.
 When the bundled Silero VAD weights load, a CPU worker recognizes only detected
 speech: a chunk of music or noise skips the encoder, and timestamps are mapped
 back to the chunk. whisper.cpp runs Silero on the CPU (about 0.4 s per 30 s

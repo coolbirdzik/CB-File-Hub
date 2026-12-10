@@ -173,6 +173,51 @@ class WorkerTest(unittest.TestCase):
                 self.assert_same_audio(resumed, fresh, tolerance_samples=1024)
                 self.assertLess(rewind['rms'], 0.01)
 
+    def damaged_aac_fixture(self, name, start, end, seconds=20):
+        """An AAC tone in MP4 with bytes [start, end) of the file (as fractions
+        of its size) overwritten, like a torrent piece never fetched."""
+        listing = ''.join(subprocess.run([str(args.ffmpeg), '-hide_banner', flag], capture_output=True,
+                                         text=True, timeout=30).stdout for flag in ('-encoders', '-demuxers'))
+        if ' aac ' not in listing or ' lavfi ' not in listing:
+            self.skipTest('This ffmpeg lacks the lavfi/aac support for a damaged AAC fixture')
+        media = self.root / name
+        subprocess.run([str(args.ffmpeg), '-v', 'error', '-f', 'lavfi', '-i',
+                        'sine=frequency=440:sample_rate=48000', '-t', str(seconds), '-c:a', 'aac', '-b:a', '128k',
+                        '-movflags', '+faststart', str(media)], check=True, timeout=60)
+        data = bytearray(media.read_bytes())
+        first, last = int(len(data) * start), int(len(data) * end)
+        seed = 0x2545F491
+        for i in range(first, last):
+            seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+            data[i] = seed >> 16 & 0xFF
+        media.write_bytes(bytes(data))
+        return media
+
+    @unittest.skipUnless(args.ffmpeg, 'Pass --ffmpeg to verify damaged AAC packets')
+    def test_damaged_packets_are_skipped_not_fatal(self):
+        media = self.damaged_aac_fixture('damaged.m4a', 0.5, 0.52)
+        whole, after = self.run_worker(self.decode(0, 20000, media), self.decode(15000, 2000, media))
+        self.assertNotIn('error', whole)
+        self.assertGreater(whole['skipped_packets'], 0)
+        self.assertGreater(whole['decoded_frames'], whole['skipped_packets'] * 4)
+        # The damaged stretch is silent; the timeline keeps its length.
+        self.assertEqual(whole['samples'], 320000)
+        self.assertGreater(whole['rms'], 0.05)
+        self.assertNotIn('error', after)
+        self.assertEqual(after['skipped_packets'], 0)
+        self.assertGreater(after['rms'], 0.05)
+
+    @unittest.skipUnless(args.ffmpeg, 'Pass --ffmpeg to verify undecodable AAC')
+    def test_undecodable_audio_still_fails(self):
+        # Silence would make a garbage stream look like a video without speech.
+        # The verdict needs ~20 s of packets, so one short chunk is not judged.
+        media = self.damaged_aac_fixture('garbage.m4a', 0.1, 1.0, seconds=60)
+        short, garbage = self.run_worker(self.decode(5000, 8000, media), self.decode(13000, 30000, media))
+        self.assertNotIn('error', short)
+        self.assertGreater(short['skipped_packets'], short['decoded_frames'])
+        self.assertIn('error', garbage)
+        self.assertRegex(garbage['error'], 'Cannot feed audio decoder|Audio frame decoding failed')
+
     def test_bad_input_does_not_poison_the_next_request(self):
         first, missing, next_chunk = self.run_worker(
             {'command': 'decode', 'source': str(self.wav), 'start_ms': 0, 'duration_ms': 1000},
