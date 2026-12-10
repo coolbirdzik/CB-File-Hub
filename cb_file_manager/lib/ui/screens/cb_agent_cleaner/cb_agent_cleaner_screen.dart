@@ -2150,6 +2150,32 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     _sendToAi(msg.toString());
   }
 
+  /// Smart Clean's Temp group, handed to the agent's temp analysis. Names
+  /// the largest items so the answer is about what the user sees.
+  void _askAiAboutTemp(CleanerSmartCleanGroup group) {
+    const maxListed = 10;
+    final l10n = AppLocalizations.of(context)!;
+    final msg = StringBuffer()
+      ..writeln(
+        l10n.cleanerSmartCleanAgentTempIntro(
+          group.items.length,
+          _fmt(group.bytes),
+          CleanerQuickClean.tempMinAge.inDays,
+        ),
+      )
+      ..writeln(l10n.cleanerSmartCleanAgentTempLargest);
+    for (final item in group.items.take(maxListed)) {
+      msg.writeln('- ${item.path} (${_fmt(item.sizeBytes)})');
+    }
+    if (group.items.length > maxListed) {
+      msg.writeln('- …');
+    }
+    msg
+      ..writeln()
+      ..writeln(l10n.cleanerSmartCleanAgentTempRequest);
+    _sendToAi(msg.toString());
+  }
+
   void _askAiReviewPending() {
     // Ensure service has the pending items before agent calls the tool
     _service.pendingCleanupItems = _pendingCleanItems;
@@ -3814,6 +3840,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
           sourcePath: path,
           openContainingFolder: !Directory(path).existsSync(),
         ),
+        // The temp analysis reads Windows-only evidence.
+        onAskAgent: Platform.isWindows ? _askAiAboutTemp : null,
       ),
     );
   }

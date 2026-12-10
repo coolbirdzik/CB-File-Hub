@@ -2182,9 +2182,21 @@ abstract class AppLocalizations {
   String cleanerSmartCleanSelected(String size, int count);
   String get cleanerSmartCleanChecksLabel;
   String cleanerSmartCleanMostlyFrom(String apps);
+  String get cleanerSmartCleanAskAgentTempTooltip;
+
+  /// First line of the chat message the Temp group's "Ask CB Agent" sends.
+  String cleanerSmartCleanAgentTempIntro(int count, String size, int days);
+  String get cleanerSmartCleanAgentTempLargest;
+
+  /// Keeps `get_tool_guide {"topic":"temp"}` and `analyze_temp_folder`
+  /// literal: the agent matches the tool names.
+  String get cleanerSmartCleanAgentTempRequest;
   String get cleanerSmartCleanUnknownApp;
   String cleanerSmartCleanFolderSource(String folder);
   String cleanerSmartCleanOtherSources(int count);
+
+  /// Lists [count] more of the [remaining] folded sources.
+  String cleanerSmartCleanShowMoreSources(int count, int remaining);
   String get cleanerSmartCleanKindWebCache;
   String get cleanerSmartCleanKindCodeCache;
   String get cleanerSmartCleanKindGpuCache;
@@ -2208,7 +2220,6 @@ abstract class AppLocalizations {
   String get cleanerSmartCleanKindDeletedFileInfo;
   String get cleanerSmartCleanKindOtherInfo;
   String get cleanerSmartCleanImpactRebuilt;
-  String get cleanerSmartCleanImpactLeftover;
   String get cleanerSmartCleanImpactDiagnostic;
   String get cleanerSmartCleanImpactPermanent;
   String get cleanerSmartCleanInstalledBadge;

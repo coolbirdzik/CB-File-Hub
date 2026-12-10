@@ -5238,11 +5238,34 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String cleanerSmartCleanMostlyFrom(String apps) => 'Çoğu $apps kaynaklı';
   @override
+  String get cleanerSmartCleanAskAgentTempTooltip =>
+      'Hangi geçici dosyaların güvenle temizlenebileceğini ve hangi '
+      'uygulamaların bunları hâlâ kullanıyor olabileceğini CB Agent\'a sor';
+  @override
+  String cleanerSmartCleanAgentTempIntro(int count, String size, int days) =>
+      'Akıllı Temizlik geçici klasörlerimde $count öğe ($size) listeledi. '
+      'Kayıtlı son değişikliği en az $days gün önce olan öğeleri seçer; bir '
+      'klasör için bu zaman, içindeki dosyalarda yapılan değişiklikleri '
+      'kaçırabilir.';
+  @override
+  String get cleanerSmartCleanAgentTempLargest => 'En büyük öğeler:';
+  @override
+  String get cleanerSmartCleanAgentTempRequest =>
+      'get_tool_guide {"topic":"temp"} çağır, ardından analyze_temp_folder '
+      'çağır. Bu öğeler için neyin güvenle temizlenebileceğini, neyin daha '
+      'yakından incelenmesi gerektiğini ve hangi uygulamaların bunları hâlâ '
+      'kullanıyor olabileceğini söyle. Gözlemlediklerini bildir (son '
+      'değişiklik, açık dosyalar, çalışan uygulamalar); hiçbir şeyin '
+      'kullanılmadığını iddia etme.';
+  @override
   String get cleanerSmartCleanUnknownApp => 'Bilinmeyen uygulama';
   @override
   String cleanerSmartCleanFolderSource(String folder) => '"$folder" klasörü';
   @override
   String cleanerSmartCleanOtherSources(int count) => '$count diğer kaynak';
+  @override
+  String cleanerSmartCleanShowMoreSources(int count, int remaining) =>
+      '$count tane daha göster ($remaining kaldı)';
   @override
   String get cleanerSmartCleanKindWebCache => 'Web önbelleği';
   @override
@@ -5300,8 +5323,6 @@ class TurkishLocalizations implements AppLocalizations {
       'Birçok uygulamadan küçük miktarlar; her biri ayrı listelenemeyecek kadar küçük.';
   @override
   String get cleanerSmartCleanImpactRebuilt => 'Kendiliğinden yeniden oluşur';
-  @override
-  String get cleanerSmartCleanImpactLeftover => 'Artık kullanılmıyor';
   @override
   String get cleanerSmartCleanImpactDiagnostic => 'Yalnızca sorun giderme için';
   @override

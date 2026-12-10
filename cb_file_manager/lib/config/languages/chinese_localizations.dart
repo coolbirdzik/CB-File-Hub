@@ -4889,11 +4889,29 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String cleanerSmartCleanMostlyFrom(String apps) => '主要来自 $apps';
   @override
+  String get cleanerSmartCleanAskAgentTempTooltip =>
+      '询问 CB Agent 哪些临时文件可以清理，以及哪些应用可能仍在使用';
+  @override
+  String cleanerSmartCleanAgentTempIntro(int count, String size, int days) =>
+      '智能清理在我的临时文件夹中列出了 $count 项（$size）。它选取记录的最后更改时间'
+      '至少在 $days 天前的项目；对于文件夹，该时间可能遗漏其中文件的更改。';
+  @override
+  String get cleanerSmartCleanAgentTempLargest => '最大的项目：';
+  @override
+  String get cleanerSmartCleanAgentTempRequest =>
+      '请调用 get_tool_guide {"topic":"temp"}，然后调用 analyze_temp_folder。'
+      '针对这些项目，告诉我哪些可以安全清理、哪些需要仔细查看、哪些应用可能仍在使用。'
+      '请说明你观察到的情况（最后更改时间、已打开的文件、正在运行的应用）；'
+      '不要断言任何内容未被使用。';
+  @override
   String get cleanerSmartCleanUnknownApp => '未知应用';
   @override
   String cleanerSmartCleanFolderSource(String folder) => '文件夹“$folder”';
   @override
   String cleanerSmartCleanOtherSources(int count) => '其他 $count 个来源';
+  @override
+  String cleanerSmartCleanShowMoreSources(int count, int remaining) =>
+      '再显示 $count 个（剩余 $remaining 个）';
   @override
   String get cleanerSmartCleanKindWebCache => '网页缓存';
   @override
@@ -4944,8 +4962,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get cleanerSmartCleanKindOtherInfo => '来自多个应用的少量文件，各自太小，不单独列出。';
   @override
   String get cleanerSmartCleanImpactRebuilt => '会自动重建';
-  @override
-  String get cleanerSmartCleanImpactLeftover => '已不再使用';
   @override
   String get cleanerSmartCleanImpactDiagnostic => '仅用于排查问题';
   @override

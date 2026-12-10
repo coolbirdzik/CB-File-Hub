@@ -23,6 +23,8 @@ import 'agent_file_tools.dart';
 import 'agent_mobile_tools.dart';
 import 'agent_tag_tools.dart';
 import 'disk_cleaner_skill.dart';
+import 'temp_folder_skill.dart';
+import '../app_insights/windows_app_inventory_service.dart';
 import '../video_library_service.dart';
 
 /// Result of executing a tool.
@@ -54,8 +56,26 @@ class ToolExecutor {
     this.ownerTabId,
     AgentTagStore? tagStore,
     AgentMobileTools Function(AgentFileTools fileTools)? mobileTools,
+    TempFolderSkill? tempFolderSkill,
   }) : _tagStoreOverride = tagStore,
-       _mobileToolsFactory = mobileTools ?? AgentMobileTools.new;
+       _mobileToolsFactory = mobileTools ?? AgentMobileTools.new,
+       _tempFolderSkillOverride = tempFolderSkill;
+
+  final TempFolderSkill? _tempFolderSkillOverride;
+  TempFolderSkill? _tempFolderSkillCache;
+  TempFolderSkill get _tempFolderSkill =>
+      _tempFolderSkillOverride ??
+      (_tempFolderSkillCache ??= TempFolderSkill(
+        loadAppEvidence: Platform.isWindows ? _loadWindowsAppEvidence : null,
+      ));
+
+  /// Installed Windows apps and their last launch, for the temp skill.
+  static Future<TempAppEvidence> _loadWindowsAppEvidence() async {
+    final service = WindowsAppInventoryService();
+    final inventory = await service.loadInventory();
+    final usage = await service.loadUsageEvidence(inventory.apps);
+    return (apps: inventory.apps, usage: usage);
+  }
 
   AgentTagStore? _tagStoreOverride;
   AgentTagStore get _tagStore => _tagStoreOverride ??= AgentTagStore();
@@ -392,12 +412,15 @@ class ToolExecutor {
           'cleaner' when AgentToolCatalog.isMobile =>
             'The Disk Cleaner is a desktop feature. On this phone use folder_size, find_large_files and find_recent_files to see what uses space, and delete_file to recycle what the user approves.',
           'cleaner' => DiskCleanerSkill.skillBlock,
+          'temp' when AgentToolCatalog.isMobile =>
+            'Temp folder analysis is a desktop feature.',
+          'temp' => TempFolderSkill.skillBlock,
           'app' when AgentToolCatalog.isMobile =>
             'CB File Hub uses tabs and app tags. Virtual #home/#tags/#albums/#video/#ai-chat screens are not filesystem directories. Use get_context for the working folder and list_storage for the phone storage volumes.',
           'app' =>
             'CB File Hub uses tabs and app tags. Virtual #home/#tags/#albums/#video/#ai-chat screens are not filesystem directories. Use get_context for the working folder. get_current_app_storage({}) inspects existing app storage analysis; get_current_cleaner_scan({}) reads an existing scan.',
           _ => throw ArgumentError(
-            'Unknown topic. Choose files, tags, media, cleaner, app.',
+            'Unknown topic. Choose files, tags, media, cleaner, temp, app.',
           ),
         };
         return ToolResult(toolName: call.name, output: guide);
@@ -457,6 +480,18 @@ class ToolExecutor {
               'File operation succeeded; tag metadata update failed: $error';
         }
         return ToolResult(toolName: call.name, output: jsonEncode(data));
+      }
+      if (TempFolderSkill.names.contains(call.name)) {
+        final data = await _tempFolderSkill.execute(
+          call.arguments,
+          // Below _truncate's limit, so a page is never cut mid-JSON.
+          maxChars: _fileTools.pageChars.clamp(1500, _maxOutputLength - 500),
+        );
+        return ToolResult(
+          toolName: call.name,
+          output: jsonEncode(data),
+          success: data['ok'] == true,
+        );
       }
       if (AgentTagTools.names.contains(call.name)) {
         final data = await AgentTagTools(

@@ -16,6 +16,13 @@ import '../../../services/disk_cleaner/cleaner_review_candidates.dart';
 /// Expanded rows list at most this many files.
 const int _maxListedItems = 50;
 
+/// The "other sources" row lists its sources this many at a time.
+const int _foldedPageSize = 50;
+
+/// Source key of a group's "other sources" row. Real source keys always
+/// contain '/', so this never names one of them.
+const String _foldedSourcesKey = 'folded';
+
 /// Start, scan and result cards stay readable on wide panes.
 const double _cardMaxWidth = 560;
 
@@ -23,6 +30,10 @@ const double _cardMaxWidth = 560;
 const double _wideFooterBreakpoint = 560;
 
 const double _checkboxColumnWidth = 40;
+
+/// The group that offers [CleanerSmartCleanView.onAskAgent]: the agent's temp
+/// analysis covers %TEMP% only.
+const String _agentCategoryId = 'windows_temp';
 
 /// Smart Clean, laid out like the other Cleaner pages: a header with the
 /// page's state, the body, and a footer with the selection and the action.
@@ -43,6 +54,10 @@ class CleanerSmartCleanView extends StatefulWidget {
   final bool usesTrash;
   final ValueChanged<String>? onOpenReviewFile;
 
+  /// Hands the Temp group to CB Agent for its temp analysis. Null hides the
+  /// button, for platforms without that analysis.
+  final ValueChanged<CleanerSmartCleanGroup>? onAskAgent;
+
   const CleanerSmartCleanView({
     super.key,
     required this.cubit,
@@ -52,6 +67,7 @@ class CleanerSmartCleanView extends StatefulWidget {
     this.enabled = true,
     this.usesTrash = false,
     this.onOpenReviewFile,
+    this.onAskAgent,
   });
 
   @override
@@ -63,6 +79,9 @@ class _CleanerSmartCleanViewState extends State<CleanerSmartCleanView> {
 
   /// [CleanerSmartCleanState.sourceId]s whose files are listed.
   final Set<String> _expandedSources = <String>{};
+
+  /// How many folded sources each group's "other sources" row lists.
+  final Map<String, int> _foldedShown = <String, int>{};
 
   CleanerSmartCleanCubit get _cubit => widget.cubit;
 
@@ -79,6 +98,7 @@ class _CleanerSmartCleanViewState extends State<CleanerSmartCleanView> {
       listener: (context, state) => setState(() {
         _expanded.clear();
         _expandedSources.clear();
+        _foldedShown.clear();
       }),
       builder: (context, state) {
         final l = AppLocalizations.of(context)!;
@@ -394,6 +414,7 @@ class _CleanerSmartCleanViewState extends State<CleanerSmartCleanView> {
                     if (index > 0) const SizedBox(height: CbSpacing.xs),
                     _GroupRow(
                       group: group,
+                      scannedAt: state.scannedAt ?? DateTime.now(),
                       selection: state.groupSelection(group.categoryId),
                       share: total == 0 ? 0 : group.bytes / total,
                       title: widget.categoryTitle(group.categoryId),
@@ -402,6 +423,11 @@ class _CleanerSmartCleanViewState extends State<CleanerSmartCleanView> {
                           : widget.categoryReason(group.categoryId),
                       apps: group.isPermanent ? const [] : group.topApps(),
                       icon: _categoryIcon(group.categoryId),
+                      onAskAgent:
+                          group.categoryId == _agentCategoryId &&
+                              widget.onAskAgent != null
+                          ? () => widget.onAskAgent!(group)
+                          : null,
                       enabled: true,
                       expanded: _expanded.contains(group.categoryId),
                       onToggle: () => _cubit.toggleGroup(group.categoryId),
@@ -414,6 +440,22 @@ class _CleanerSmartCleanViewState extends State<CleanerSmartCleanView> {
                           state.isSourceSelected(group.categoryId, key),
                       onToggleSource: (key) =>
                           _cubit.toggleSource(group.categoryId, key),
+                      foldedSelection: state.sourcesSelection(
+                        group.categoryId,
+                        group.foldedSources,
+                      ),
+                      onToggleFolded: () => _cubit.toggleSources(
+                        group.categoryId,
+                        group.foldedSources.map((source) => source.key),
+                      ),
+                      foldedShown:
+                          _foldedShown[group.categoryId] ?? _foldedPageSize,
+                      onShowMoreFolded: () => setState(() {
+                        _foldedShown[group.categoryId] =
+                            (_foldedShown[group.categoryId] ??
+                                _foldedPageSize) +
+                            _foldedPageSize;
+                      }),
                       isSourceExpanded: (key) => _expandedSources.contains(
                         CleanerSmartCleanState.sourceId(group.categoryId, key),
                       ),
@@ -460,6 +502,21 @@ class _CleanerSmartCleanViewState extends State<CleanerSmartCleanView> {
       icon: PhosphorIconsLight.broom,
       label: l.cleanerSmartCleanCleanButton(size),
     );
+    final allSelected = state.allSelected;
+    final hasSelectable = state.groups.any((group) => !group.isPermanent);
+    final selectAllButton = hasSelectable
+        ? CbButton(
+            key: const ValueKey<String>('cleaner-smart-clean-select-all'),
+            size: CbButtonSize.lg,
+            onPressed: widget.enabled
+                ? (allSelected ? _cubit.deselectAll : _cubit.selectAll)
+                : null,
+            icon: allSelected
+                ? PhosphorIconsLight.checkSquare
+                : PhosphorIconsLight.square,
+            label: allSelected ? l.deselectAll : l.selectAll,
+          )
+        : null;
     return Container(
       decoration: CbDecorations.bar(context),
       child: Column(
@@ -483,12 +540,28 @@ class _CleanerSmartCleanViewState extends State<CleanerSmartCleanView> {
                 if (constraints.maxWidth < _wideFooterBreakpoint) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [summary, const SizedBox(height: 8), cleanButton],
+                    children: [
+                      summary,
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (selectAllButton != null) ...[
+                            selectAllButton,
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(child: cleanButton),
+                        ],
+                      ),
+                    ],
                   );
                 }
                 return Row(
                   children: [
                     Expanded(child: summary),
+                    if (selectAllButton != null) ...[
+                      selectAllButton,
+                      const SizedBox(width: 8),
+                    ],
                     cleanButton,
                   ],
                 );
@@ -961,6 +1034,9 @@ class _SelectionCheckbox extends StatelessWidget {
 class _GroupRow extends StatelessWidget {
   final CleanerSmartCleanGroup group;
 
+  /// "Now" for the rows' "last changed 3 days ago" labels.
+  final DateTime scannedAt;
+
   /// Tristate: null when only some sources are checked.
   final bool? selection;
   final double share;
@@ -979,8 +1055,20 @@ class _GroupRow extends StatelessWidget {
   final bool Function(String sourceKey) isSourceExpanded;
   final void Function(String sourceKey) onExpandSource;
 
+  /// Tristate over [CleanerSmartCleanGroup.foldedSources].
+  final bool? foldedSelection;
+  final VoidCallback onToggleFolded;
+
+  /// How many folded sources the expanded "other sources" row lists.
+  final int foldedShown;
+  final VoidCallback onShowMoreFolded;
+
+  /// Null hides the "Ask CB Agent" button.
+  final VoidCallback? onAskAgent;
+
   const _GroupRow({
     required this.group,
+    required this.scannedAt,
     required this.selection,
     required this.share,
     required this.title,
@@ -995,7 +1083,23 @@ class _GroupRow extends StatelessWidget {
     required this.onToggleSource,
     required this.isSourceExpanded,
     required this.onExpandSource,
+    required this.foldedSelection,
+    required this.onToggleFolded,
+    required this.foldedShown,
+    required this.onShowMoreFolded,
+    this.onAskAgent,
   });
+
+  Widget _sourceRow(CleanerSmartCleanSource source) => _SourceRow(
+    categoryId: group.categoryId,
+    source: source,
+    scannedAt: scannedAt,
+    selected: isSourceSelected(source.key),
+    enabled: enabled,
+    expanded: isSourceExpanded(source.key),
+    onToggle: () => onToggleSource(source.key),
+    onExpand: () => onExpandSource(source.key),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1003,6 +1107,7 @@ class _GroupRow extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final muted = c.textSecondary;
     final accent = group.isPermanent ? c.status.danger : c.accent.base;
+    final folded = group.foldedSources;
 
     return Column(
       key: ValueKey<String>('cleaner-smart-clean-group-${group.categoryId}'),
@@ -1091,6 +1196,20 @@ class _GroupRow extends StatelessWidget {
                           ),
                         ),
                       ],
+                      if (onAskAgent != null) ...[
+                        const SizedBox(height: 6),
+                        CbButton(
+                          key: ValueKey<String>(
+                            'cleaner-smart-clean-ask-agent-${group.categoryId}',
+                          ),
+                          onPressed: onAskAgent,
+                          label: l.diskCleanerAskAgent,
+                          icon: PhosphorIconsLight.sparkle,
+                          tooltip: l.cleanerSmartCleanAskAgentTempTooltip,
+                          size: CbButtonSize.xs,
+                          variant: CbButtonVariant.subtle,
+                        ),
+                      ],
                       const SizedBox(height: 6),
                       _ShareBar(share: share, color: accent),
                     ],
@@ -1137,16 +1256,24 @@ class _GroupRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (index, source) in group.sources.indexed) ...[
+                for (final (index, source) in group.shownSources.indexed) ...[
                   if (index > 0) const SizedBox(height: CbSpacing.xs),
-                  _SourceRow(
+                  _sourceRow(source),
+                ],
+                if (folded.isNotEmpty) ...[
+                  const SizedBox(height: CbSpacing.xs),
+                  _FoldedSourcesRow(
                     categoryId: group.categoryId,
-                    source: source,
-                    selected: isSourceSelected(source.key),
+                    sources: folded,
+                    scannedAt: scannedAt,
+                    selection: foldedSelection,
                     enabled: enabled,
-                    expanded: isSourceExpanded(source.key),
-                    onToggle: () => onToggleSource(source.key),
-                    onExpand: () => onExpandSource(source.key),
+                    expanded: isSourceExpanded(_foldedSourcesKey),
+                    onToggle: onToggleFolded,
+                    onExpand: () => onExpandSource(_foldedSourcesKey),
+                    shown: foldedShown,
+                    onShowMore: onShowMoreFolded,
+                    sourceRow: _sourceRow,
                   ),
                 ],
               ],
@@ -1162,6 +1289,7 @@ class _GroupRow extends StatelessWidget {
 class _SourceRow extends StatelessWidget {
   final String categoryId;
   final CleanerSmartCleanSource source;
+  final DateTime scannedAt;
   final bool selected;
   final bool enabled;
   final bool expanded;
@@ -1171,6 +1299,7 @@ class _SourceRow extends StatelessWidget {
   const _SourceRow({
     required this.categoryId,
     required this.source,
+    required this.scannedAt,
     required this.selected,
     required this.enabled,
     required this.expanded,
@@ -1180,26 +1309,242 @@ class _SourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final muted = context.cbColors.textSecondary;
+    final hidden = source.items.length - _maxListedItems;
+    return _SourceTile(
+      id: CleanerSmartCleanState.sourceId(categoryId, source.key),
+      title: _sourceTitle(l, source),
+      origin: source.origin,
+      lastModified: source.newestModified,
+      scannedAt: scannedAt,
+      bytes: source.bytes,
+      count: source.items.length,
+      selection: selected,
+      enabled: enabled,
+      expanded: expanded,
+      onToggle: onToggle,
+      onExpand: onExpand,
+      details: () => Padding(
+        padding: const EdgeInsets.fromLTRB(_checkboxColumnWidth + 4, 0, 56, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final item in source.items.take(_maxListedItems))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: CbTooltip(
+                        message: item.originalPath ?? item.path,
+                        child: Text(
+                          item.originalPath ?? item.path,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: CbTypography.monoSm,
+                        ),
+                      ),
+                    ),
+                    if (item.lastModified != null &&
+                        source.origin.kind != CleanerItemKind.deletedFile) ...[
+                      const SizedBox(width: 12),
+                      Text(
+                        _dateText(item.lastModified!),
+                        style: CbTypography.bodySm.copyWith(color: muted),
+                      ),
+                    ],
+                    const SizedBox(width: 12),
+                    Text(
+                      FormatUtils.formatFileSize(item.sizeBytes),
+                      style: CbTypography.bodySm.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            if (hidden > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l.cleanerSmartCleanMoreItems(hidden),
+                  style: CbTypography.bodySm.copyWith(color: muted),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The smaller sources of a group under one row. Its checkbox checks or
+/// unchecks all of them; expanded, it lists each with its own checkbox, a
+/// page at a time.
+class _FoldedSourcesRow extends StatelessWidget {
+  final String categoryId;
+
+  /// Largest first.
+  final List<CleanerSmartCleanSource> sources;
+
+  /// Tristate over [sources].
+  final bool? selection;
+  final bool enabled;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final VoidCallback onExpand;
+
+  /// How many of [sources] are listed when expanded.
+  final int shown;
+  final VoidCallback onShowMore;
+  final Widget Function(CleanerSmartCleanSource source) sourceRow;
+  final DateTime scannedAt;
+
+  const _FoldedSourcesRow({
+    required this.categoryId,
+    required this.sources,
+    required this.scannedAt,
+    required this.selection,
+    required this.enabled,
+    required this.expanded,
+    required this.onToggle,
+    required this.onExpand,
+    required this.shown,
+    required this.onShowMore,
+    required this.sourceRow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    var bytes = 0, count = 0;
+    final kinds = <CleanerItemKind>{};
+    for (final source in sources) {
+      bytes += source.bytes;
+      count += source.items.length;
+      kinds.add(source.origin.kind);
+    }
+    final listed = sources.take(shown).toList(growable: false);
+    final remaining = sources.length - listed.length;
+    return _SourceTile(
+      id: CleanerSmartCleanState.sourceId(categoryId, _foldedSourcesKey),
+      title: l.cleanerSmartCleanOtherSources(sources.length),
+      // Keep the kind when the folded sources agree on it, so crash reports
+      // are not described as temporary files.
+      origin: CleanerItemOrigin(
+        kind: kinds.length == 1 ? kinds.single : CleanerItemKind.other,
+      ),
+      lastModified: CleanerSmartCleanSource.newestOf(
+        sources.expand((source) => source.items),
+      ),
+      scannedAt: scannedAt,
+      bytes: bytes,
+      count: count,
+      selection: selection,
+      enabled: enabled,
+      expanded: expanded,
+      onToggle: onToggle,
+      onExpand: onExpand,
+      details: () => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 0, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, source) in listed.indexed) ...[
+              if (index > 0) const SizedBox(height: CbSpacing.xs),
+              sourceRow(source),
+            ],
+            if (remaining > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: CbButton(
+                    key: ValueKey<String>(
+                      'cleaner-smart-clean-folded-more-$categoryId',
+                    ),
+                    onPressed: onShowMore,
+                    icon: PhosphorIconsLight.caretDown,
+                    label: l.cleanerSmartCleanShowMoreSources(
+                      remaining < _foldedPageSize ? remaining : _foldedPageSize,
+                      remaining,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Checkbox, icon, title, tags, size and a disclosure; [details] below it
+/// when [expanded].
+class _SourceTile extends StatelessWidget {
+  /// [CleanerSmartCleanState.sourceId] of the row, for its widget keys.
+  final String id;
+  final String title;
+  final CleanerItemOrigin origin;
+
+  /// Newest last-write time of the row's files; null when none is known.
+  /// A write time, not a last-use time: reading a file does not change it.
+  final DateTime? lastModified;
+
+  /// "Now" for [lastModified]'s age.
+  final DateTime scannedAt;
+  final int bytes;
+  final int count;
+
+  /// Tristate: null when only some of what the row holds is checked.
+  final bool? selection;
+  final bool enabled;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final VoidCallback onExpand;
+
+  /// Built only while [expanded].
+  final Widget Function() details;
+
+  const _SourceTile({
+    required this.id,
+    required this.title,
+    required this.origin,
+    required this.lastModified,
+    required this.scannedAt,
+    required this.bytes,
+    required this.count,
+    required this.selection,
+    required this.enabled,
+    required this.expanded,
+    required this.onToggle,
+    required this.onExpand,
+    required this.details,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.cbColors;
     final l = AppLocalizations.of(context)!;
     final muted = c.textSecondary;
-    final origin = source.origin;
+    final impactText = _impactLabel(l, origin.impact);
     final impactColor = switch (origin.impact) {
-      CleanerItemImpact.rebuilt || CleanerItemImpact.leftover => c.accent.base,
-      CleanerItemImpact.redownload => c.textSecondary,
+      CleanerItemImpact.rebuilt => c.accent.base,
+      CleanerItemImpact.leftover ||
+      CleanerItemImpact.redownload ||
       CleanerItemImpact.diagnostic => c.textSecondary,
       CleanerItemImpact.permanent => c.status.danger,
     };
-    final id = CleanerSmartCleanState.sourceId(categoryId, source.key);
-    final hidden = source.items.length - _maxListedItems;
     final installed = origin.installedApp;
+    // A Recycle Bin entry's date is when it was deleted, not changed.
+    final showAge = origin.kind != CleanerItemKind.deletedFile;
+    final modified = lastModified;
 
     return Column(
       key: ValueKey<String>('cleaner-smart-clean-source-$id'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SelectableRow(
-          selected: selected,
+          selected: selection != false,
           onPressed: enabled ? onToggle : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1213,8 +1558,8 @@ class _SourceRow extends StatelessWidget {
                     key: ValueKey<String>(
                       'cleaner-smart-clean-source-toggle-$id',
                     ),
-                    value: selected,
-                    label: _sourceTitle(l, source),
+                    value: selection,
+                    label: title,
                     onChanged: enabled ? (_) => onToggle() : null,
                   ),
                 ),
@@ -1243,7 +1588,7 @@ class _SourceRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _sourceTitle(l, source),
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: CbTypography.body.copyWith(
@@ -1259,10 +1604,31 @@ class _SourceRow extends StatelessWidget {
                               text: _kindLabel(l, origin.kind),
                               color: muted,
                             ),
-                            _Tag(
-                              text: _impactLabel(l, origin.impact),
-                              color: impactColor,
-                            ),
+                            if (impactText != null)
+                              _Tag(text: impactText, color: impactColor),
+                            if (showAge)
+                              modified == null
+                                  ? _Tag(
+                                      key: ValueKey<String>(
+                                        'cleaner-smart-clean-source-age-$id',
+                                      ),
+                                      text: l.cleanerLeftoversActivityUnknown,
+                                      color: muted,
+                                    )
+                                  : CbTooltip(
+                                      message: l.cleanerLeftoversLastModified(
+                                        _dateText(modified),
+                                      ),
+                                      child: _Tag(
+                                        key: ValueKey<String>(
+                                          'cleaner-smart-clean-source-age-$id',
+                                        ),
+                                        text: l.cleanerLeftoversLastModified(
+                                          _ageText(l, modified, scannedAt),
+                                        ),
+                                        color: muted,
+                                      ),
+                                    ),
                             if (installed != null)
                               _Tag(
                                 text: l.cleanerSmartCleanInstalledBadge,
@@ -1288,13 +1654,13 @@ class _SourceRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          FormatUtils.formatFileSize(source.bytes),
+                          FormatUtils.formatFileSize(bytes),
                           style: CbTypography.body.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
-                          l.cleanerSmartCleanItemCount(source.items.length),
+                          l.cleanerSmartCleanItemCount(count),
                           style: CbTypography.bodySm.copyWith(color: muted),
                         ),
                       ],
@@ -1316,52 +1682,7 @@ class _SourceRow extends StatelessWidget {
             ),
           ),
         ),
-        if (expanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              _checkboxColumnWidth + 4,
-              0,
-              56,
-              8,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final item in source.items.take(_maxListedItems))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: CbTooltip(
-                            message: item.originalPath ?? item.path,
-                            child: Text(
-                              item.originalPath ?? item.path,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: CbTypography.monoSm,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          FormatUtils.formatFileSize(item.sizeBytes),
-                          style: CbTypography.bodySm.copyWith(color: muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (hidden > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      l.cleanerSmartCleanMoreItems(hidden),
-                      style: CbTypography.bodySm.copyWith(color: muted),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        if (expanded) details(),
       ],
     );
   }
@@ -1372,7 +1693,7 @@ class _Tag extends StatelessWidget {
   final String text;
   final Color color;
 
-  const _Tag({required this.text, required this.color});
+  const _Tag({super.key, required this.text, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -1391,9 +1712,6 @@ class _Tag extends StatelessWidget {
 }
 
 String _sourceTitle(AppLocalizations l, CleanerSmartCleanSource source) {
-  if (source.mergedCount > 0) {
-    return l.cleanerSmartCleanOtherSources(source.mergedCount);
-  }
   final origin = source.origin;
   final app = origin.app;
   if (app == null) {
@@ -1458,14 +1776,37 @@ String _kindInfo(AppLocalizations l, CleanerItemKind kind) => switch (kind) {
   CleanerItemKind.deviceSymbols => l.cleanerSmartCleanKindDeviceSymbolsInfo,
 };
 
-String _impactLabel(AppLocalizations l, CleanerItemImpact impact) =>
+/// Null for [CleanerItemImpact.leftover]: a scan cannot tell whether an app
+/// still uses its temporary files, so the row shows when they last changed
+/// instead of claiming they are unused.
+String? _impactLabel(AppLocalizations l, CleanerItemImpact impact) =>
     switch (impact) {
       CleanerItemImpact.rebuilt => l.cleanerSmartCleanImpactRebuilt,
-      CleanerItemImpact.leftover => l.cleanerSmartCleanImpactLeftover,
+      CleanerItemImpact.leftover => null,
       CleanerItemImpact.diagnostic => l.cleanerSmartCleanImpactDiagnostic,
       CleanerItemImpact.permanent => l.cleanerSmartCleanImpactPermanent,
       CleanerItemImpact.redownload => l.cleanerSmartCleanImpactRedownload,
     };
+
+/// "3 days ago" for [when], measured from [now].
+String _ageText(AppLocalizations l, DateTime when, DateTime now) {
+  final delta = now.difference(when);
+  if (delta.inMinutes < 5) return l.diskCleanerTimeJustNow;
+  if (delta.inHours < 24) return l.diskCleanerTimeToday;
+  final days = delta.inDays;
+  if (days <= 1) return l.diskCleanerTimeYesterday;
+  if (days < 7) return l.diskCleanerTimeDaysAgo(days);
+  final weeks = days ~/ 7;
+  if (weeks < 5) return l.diskCleanerTimeWeeksAgo(weeks);
+  return l.diskCleanerTimeMonthsAgo(days ~/ 30);
+}
+
+/// Local calendar date, `2026-10-26`.
+String _dateText(DateTime date) {
+  final local = date.toLocal();
+  String twoDigits(int value) => value.toString().padLeft(2, '0');
+  return '${local.year}-${twoDigits(local.month)}-${twoDigits(local.day)}';
+}
 
 /// Thin bar showing a group's share of everything found.
 class _ShareBar extends StatelessWidget {

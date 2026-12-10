@@ -23,7 +23,7 @@ class AgentToolCatalog {
       {},
     ),
     'get_tool_guide': AgentToolSpec(
-      'Read workflows and less common tools. Topics: files, tags, media, cleaner, app.',
+      'Read workflows and less common tools. Topics: files, tags, media, cleaner, temp (what in the temp folder can be deleted, which apps still use it), app.',
       {'topic': 'string'},
     ),
     'list_directory': AgentToolSpec(
@@ -226,6 +226,7 @@ class AgentToolCatalog {
     'explore_cleaner_scan',
     'search_cleaner_scan',
     'get_current_app_storage',
+    'analyze_temp_folder',
   };
 
   /// Tools reached through get_tool_guide instead of the prompt.
@@ -371,7 +372,7 @@ ${cleanerScreenContext(browsingPath)}''';
   }
 
   static const _desktopWorkflows =
-      '- For detailed workflows and existing album/video/cleaner tools, call get_tool_guide with topic files, tags, media, cleaner or app.';
+      '- For detailed workflows and existing album/video/cleaner tools, call get_tool_guide with topic files, tags, media, cleaner, temp or app. Questions about the temp folder (%TEMP%, what in it can be deleted, which apps still use it) → topic temp.';
 
   static const _mobileWorkflows =
       '''- For detailed workflows and album/video tools, call get_tool_guide with topic files, tags, media or app.

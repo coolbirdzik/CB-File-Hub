@@ -24,30 +24,42 @@ class CleanerSmartCleanSource extends Equatable {
 
   final int bytes;
 
-  /// Smaller sources folded into this one; 0 for an ordinary source.
-  final int mergedCount;
-
   CleanerSmartCleanSource({
     required this.key,
     required this.origin,
     required List<JunkItem> items,
-    this.mergedCount = 0,
   }) : items = List.unmodifiable(
          [...items]..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes)),
        ),
        bytes = items.fold<int>(0, (sum, item) => sum + item.sizeBytes);
 
+  /// The most recent last-write time among [items]; null when none has one.
+  ///
+  /// The newest, not the oldest: one recently written file means the app may
+  /// still be using the rest.
+  late final DateTime? newestModified = newestOf(items);
+
+  static DateTime? newestOf(Iterable<JunkItem> items) {
+    DateTime? newest;
+    for (final item in items) {
+      final modified = item.lastModified;
+      if (modified != null && (newest == null || modified.isAfter(newest))) {
+        newest = modified;
+      }
+    }
+    return newest;
+  }
+
   @override
-  List<Object?> get props => [key, origin, items, mergedCount];
+  List<Object?> get props => [key, origin, items];
 }
 
 /// One category of found junk, shown as one card.
 class CleanerSmartCleanGroup extends Equatable {
-  /// Sources past this many are folded into one "other sources" row, so a
-  /// %TEMP% full of small app folders stays readable.
+  /// The view lists this many sources; the rest sit under one collapsible
+  /// "other sources" row, so a %TEMP% full of small app folders stays
+  /// readable. Each folded source keeps its own checkbox.
   static const int maxSources = 10;
-
-  static const String otherSourcesKey = 'other';
 
   final String categoryId;
 
@@ -108,24 +120,21 @@ class CleanerSmartCleanGroup extends Equatable {
           items: entry.value,
         ),
     ]..sort((a, b) => b.bytes.compareTo(a.bytes));
-    if (sources.length <= maxSources) return List.unmodifiable(sources);
-
-    final tail = sources.sublist(maxSources - 1);
-    // Keep the kind when the folded sources agree on it, so a crash report
-    // is not described as an unused leftover.
-    final kinds = {for (final source in tail) source.origin.kind};
-    return List.unmodifiable([
-      ...sources.take(maxSources - 1),
-      CleanerSmartCleanSource(
-        key: otherSourcesKey,
-        origin: CleanerItemOrigin(
-          kind: kinds.length == 1 ? kinds.single : CleanerItemKind.other,
-        ),
-        items: [for (final source in tail) ...source.items],
-        mergedCount: tail.length,
-      ),
-    ]);
+    return List.unmodifiable(sources);
   }
+
+  /// The sources listed one by one: all of them when there are at most
+  /// [maxSources], otherwise the largest `maxSources - 1`.
+  List<CleanerSmartCleanSource> get shownSources => sources.length <= maxSources
+      ? sources
+      : sources.sublist(0, maxSources - 1);
+
+  /// The smaller sources listed under one "other sources" row; empty when
+  /// every source is listed.
+  List<CleanerSmartCleanSource> get foldedSources =>
+      sources.length <= maxSources
+      ? const <CleanerSmartCleanSource>[]
+      : sources.sublist(maxSources - 1);
 
   /// Names of the recognised apps holding most of this group, largest first.
   List<String> topApps({int limit = 3}) {
@@ -167,7 +176,6 @@ class CleanerSmartCleanGroup extends Equatable {
                 key: source.key,
                 origin: source.origin,
                 items: items,
-                mergedCount: source.mergedCount,
               ),
       );
     }
@@ -242,6 +250,10 @@ class CleanerSmartCleanState extends Equatable {
   final CleanerSmartCleanError? error;
   final String? errorMessage;
 
+  /// When the results in [groups] were prepared, for "3 days ago" labels.
+  /// Null before a scan finishes.
+  final DateTime? scannedAt;
+
   const CleanerSmartCleanState({
     this.status = CleanerSmartCleanStatus.idle,
     this.groups = const <CleanerSmartCleanGroup>[],
@@ -258,6 +270,7 @@ class CleanerSmartCleanState extends Equatable {
     this.result,
     this.error,
     this.errorMessage,
+    this.scannedAt,
   });
 
   static String sourceId(String categoryId, String sourceKey) =>
@@ -265,6 +278,38 @@ class CleanerSmartCleanState extends Equatable {
 
   bool isSourceSelected(String categoryId, String sourceKey) =>
       !excluded.contains(sourceId(categoryId, sourceKey));
+
+  /// Tristate over [sources] of [categoryId]: true when all are checked,
+  /// false when none is (or there are none), null when only some are.
+  bool? sourcesSelection(
+    String categoryId,
+    Iterable<CleanerSmartCleanSource> sources,
+  ) {
+    var any = false, all = true;
+    for (final source in sources) {
+      if (isSourceSelected(categoryId, source.key)) {
+        any = true;
+      } else {
+        all = false;
+      }
+    }
+    if (!any) return false;
+    return all ? true : null;
+  }
+
+  /// True when every source outside the Recycle Bin is checked: what
+  /// Select all checks.
+  bool get allSelected {
+    var any = false;
+    for (final group in groups) {
+      if (group.isPermanent) continue;
+      for (final source in group.sources) {
+        if (!isSourceSelected(group.categoryId, source.key)) return false;
+        any = true;
+      }
+    }
+    return any;
+  }
 
   /// True when every source of the group is checked, false when none is, and
   /// null when only some are.
@@ -394,6 +439,8 @@ class CleanerSmartCleanState extends Equatable {
       errorMessage: identical(errorMessage, _notSet)
           ? this.errorMessage
           : errorMessage as String?,
+      // Kept: only a finished scan sets it.
+      scannedAt: scannedAt,
     );
   }
 
@@ -414,6 +461,7 @@ class CleanerSmartCleanState extends Equatable {
     result,
     error,
     errorMessage,
+    scannedAt,
   ];
 }
 

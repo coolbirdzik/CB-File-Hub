@@ -5184,11 +5184,33 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String cleanerSmartCleanMostlyFrom(String apps) => 'Chủ yếu từ $apps';
   @override
+  String get cleanerSmartCleanAskAgentTempTooltip =>
+      'Hỏi CB Agent file tạm nào xóa được và ứng dụng nào có thể vẫn đang '
+      'dùng';
+  @override
+  String cleanerSmartCleanAgentTempIntro(int count, String size, int days) =>
+      'Dọn dẹp thông minh liệt kê $count mục ($size) trong thư mục tạm của '
+      'tôi. Nó chọn các mục có lần thay đổi cuối được ghi nhận cách đây ít '
+      'nhất $days ngày; với thư mục, thời gian đó có thể bỏ sót thay đổi ở '
+      'các file bên trong.';
+  @override
+  String get cleanerSmartCleanAgentTempLargest => 'Các mục lớn nhất:';
+  @override
+  String get cleanerSmartCleanAgentTempRequest =>
+      'Hãy gọi get_tool_guide {"topic":"temp"}, rồi analyze_temp_folder. Với '
+      'các mục này, cho tôi biết cái nào xóa được, cái nào cần xem kỹ, và '
+      'ứng dụng nào có thể vẫn đang dùng. Nói rõ những gì bạn quan sát được '
+      '(lần thay đổi cuối, file đang mở, ứng dụng đang chạy); đừng khẳng định '
+      'thứ gì là không còn dùng.';
+  @override
   String get cleanerSmartCleanUnknownApp => 'Không rõ ứng dụng';
   @override
   String cleanerSmartCleanFolderSource(String folder) => 'Thư mục "$folder"';
   @override
   String cleanerSmartCleanOtherSources(int count) => '$count nguồn khác';
+  @override
+  String cleanerSmartCleanShowMoreSources(int count, int remaining) =>
+      'Hiện thêm $count (còn $remaining)';
   @override
   String get cleanerSmartCleanKindWebCache => 'Bộ nhớ đệm web';
   @override
@@ -5246,8 +5268,6 @@ class VietnameseLocalizations implements AppLocalizations {
       'Phần nhỏ từ nhiều ứng dụng, mỗi phần quá nhỏ để liệt kê riêng.';
   @override
   String get cleanerSmartCleanImpactRebuilt => 'Tự tạo lại';
-  @override
-  String get cleanerSmartCleanImpactLeftover => 'Không còn dùng';
   @override
   String get cleanerSmartCleanImpactDiagnostic => 'Chỉ để chẩn đoán lỗi';
   @override

@@ -136,14 +136,41 @@ class CleanerSmartCleanCubit extends Cubit<CleanerSmartCleanState> {
         groups: groups,
         reviewCandidates: prepared.review,
         scanWarnings: report.warnings,
-        excluded: {
-          for (final group in groups)
-            if (group.isPermanent)
-              for (final source in group.sources)
-                CleanerSmartCleanState.sourceId(group.categoryId, source.key),
-        },
+        // Nothing starts checked: the user picks, or presses Select all.
+        excluded: _allSourceIds(groups),
+        scannedAt: now,
       ),
     );
+  }
+
+  static Set<String> _allSourceIds(Iterable<CleanerSmartCleanGroup> groups) => {
+    for (final group in groups)
+      for (final source in group.sources)
+        CleanerSmartCleanState.sourceId(group.categoryId, source.key),
+  };
+
+  /// Checks every group except the Recycle Bin, which is deleted permanently
+  /// and so is only ever checked on its own. A Recycle Bin the user already
+  /// checked stays checked.
+  void selectAll() {
+    if (state.status != CleanerSmartCleanStatus.ready &&
+        state.status != CleanerSmartCleanStatus.cleaning) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        excluded: {...state.excluded}
+          ..removeAll(_allSourceIds(state.groups.where((g) => !g.isPermanent))),
+      ),
+    );
+  }
+
+  void deselectAll() {
+    if (state.status != CleanerSmartCleanStatus.ready &&
+        state.status != CleanerSmartCleanStatus.cleaning) {
+      return;
+    }
+    emit(state.copyWith(excluded: _allSourceIds(state.groups)));
   }
 
   /// Selecting and classifying a large %TEMP% takes hundreds of milliseconds,
@@ -257,6 +284,29 @@ class CleanerSmartCleanCubit extends Cubit<CleanerSmartCleanState> {
     final id = CleanerSmartCleanState.sourceId(categoryId, sourceKey);
     final excluded = {...state.excluded};
     if (!excluded.remove(id)) excluded.add(id);
+    emit(state.copyWith(excluded: excluded));
+  }
+
+  /// [toggleGroup] for some sources of a group, such as the ones folded under
+  /// "other sources": unchecks them all when all are checked, checks them all
+  /// otherwise. One emit, however many sources.
+  void toggleSources(String categoryId, Iterable<String> sourceKeys) {
+    if (state.status != CleanerSmartCleanStatus.ready &&
+        state.status != CleanerSmartCleanStatus.cleaning) {
+      return;
+    }
+    final ids = [
+      for (final key in sourceKeys)
+        CleanerSmartCleanState.sourceId(categoryId, key),
+    ];
+    if (ids.isEmpty) return;
+    final allSelected = ids.every((id) => !state.excluded.contains(id));
+    final excluded = {...state.excluded};
+    if (allSelected) {
+      excluded.addAll(ids);
+    } else {
+      excluded.removeAll(ids);
+    }
     emit(state.copyWith(excluded: excluded));
   }
 

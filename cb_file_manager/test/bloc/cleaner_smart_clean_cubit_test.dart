@@ -80,6 +80,11 @@ void main() {
         }),
       );
       await cubit.scan();
+      // Nothing starts checked.
+      expect(cubit.state.selectedCount, 0);
+      expect(cubit.state.allSelected, isFalse);
+      expect(cubit.state.groupSelection('browser_cache'), isFalse);
+      cubit.selectAll();
 
       final state = cubit.state;
       expect(state.status, CleanerSmartCleanStatus.ready);
@@ -93,6 +98,18 @@ void main() {
       expect(state.groupSelection('browser_cache'), isTrue);
       expect(state.selectedBytes, 510);
       expect(state.selectedCount, 2);
+      expect(state.allSelected, isTrue);
+      cubit.deselectAll();
+      expect(cubit.state.selectedCount, 0);
+      expect(cubit.state.groupSelection('recycle_bin'), isFalse);
+
+      // Select all never unchecks a Recycle Bin the user checked.
+      cubit.toggleGroup('recycle_bin');
+      cubit.selectAll();
+      expect(cubit.state.groupSelection('recycle_bin'), isTrue);
+      expect(cubit.state.groupSelection('browser_cache'), isTrue);
+      cubit.deselectAll();
+      expect(cubit.state.groupSelection('recycle_bin'), isFalse);
       await cubit.close();
     },
   );
@@ -106,6 +123,7 @@ void main() {
       }),
     );
     await cubit.scan();
+    cubit.selectAll();
     cubit.toggleGroup('browser_cache');
     cubit.toggleGroup('recycle_bin');
     expect(cubit.state.selectedBytes, 7010);
@@ -141,6 +159,7 @@ void main() {
       );
       addTearDown(cubit.close);
       await cubit.scan();
+      cubit.selectAll();
       expect(cubit.state.reviewCandidates.single.path, download);
       expect(cubit.state.selectedItems.map((item) => item.path), [_temp]);
       cubit.toggleGroup('old_downloads_review');
@@ -165,6 +184,7 @@ void main() {
       }),
     );
     await cubit.scan();
+    cubit.selectAll();
     final group = cubit.state.groups.single;
     expect(group.sources.map((s) => (s.origin.app, s.origin.kind, s.bytes)), [
       ('Google Chrome', CleanerItemKind.webCache, 600),
@@ -186,6 +206,7 @@ void main() {
       }),
     );
     await cubit.scan();
+    cubit.selectAll();
     final edgeKey = cubit.state.groups.single.sources
         .firstWhere((s) => s.origin.app == 'Microsoft Edge')
         .key;
@@ -208,7 +229,7 @@ void main() {
     await cubit.close();
   });
 
-  test('folds the smallest sources into one row', () {
+  test('keeps every source, listing the largest and folding the rest', () {
     final items = [
       for (var i = 0; i < CleanerSmartCleanGroup.maxSources + 3; i++)
         _item('windows_temp', '$_local\\Temp\\Tool$i\\a.bin', 100 - i),
@@ -217,15 +238,130 @@ void main() {
       categoryId: 'windows_temp',
       items: items,
     );
-    expect(group.sources, hasLength(CleanerSmartCleanGroup.maxSources));
-    final other = group.sources.last;
-    expect(other.key, CleanerSmartCleanGroup.otherSourcesKey);
-    expect(other.mergedCount, 4);
-    expect(other.origin.kind, CleanerItemKind.tempFile);
+    expect(group.sources, hasLength(items.length));
     expect(
-      group.sources.fold<int>(0, (sum, s) => sum + s.items.length),
-      items.length,
+      group.shownSources,
+      hasLength(CleanerSmartCleanGroup.maxSources - 1),
     );
+    expect(group.foldedSources, hasLength(4));
+    expect(group.foldedSources.first.items.single.sizeBytes, 100 - 9);
+    expect([
+      ...group.shownSources,
+      ...group.foldedSources,
+    ], orderedEquals(group.sources));
+  });
+
+  test('a group with few sources folds none', () {
+    final group = CleanerSmartCleanGroup(
+      categoryId: 'windows_temp',
+      items: [
+        for (var i = 0; i < CleanerSmartCleanGroup.maxSources; i++)
+          _item('windows_temp', '$_local\\Temp\\Tool$i\\a.bin', 100 - i),
+      ],
+    );
+    expect(group.shownSources, hasLength(CleanerSmartCleanGroup.maxSources));
+    expect(group.foldedSources, isEmpty);
+  });
+
+  group('folded sources', () {
+    const count = CleanerSmartCleanGroup.maxSources + 3;
+    String path(int i) => '$_local\\Temp\\Tool$i\\a.bin';
+
+    Future<CleanerSmartCleanCubit> scanned() async {
+      final cubit = build(
+        scan: () async => _report({
+          'windows_temp': [
+            for (var i = 0; i < count; i++)
+              _item('windows_temp', path(i), 100 - i),
+          ],
+        }),
+      );
+      await cubit.scan();
+      cubit.selectAll();
+      return cubit;
+    }
+
+    test('one folded source can be left out on its own', () async {
+      final cubit = await scanned();
+      final group = cubit.state.groups.single;
+      final folded = group.foldedSources;
+      final total = cubit.state.selectedBytes;
+
+      cubit.toggleSource('windows_temp', folded[1].key);
+      expect(
+        cubit.state.sourcesSelection('windows_temp', group.foldedSources),
+        isNull,
+      );
+      expect(cubit.state.groupSelection('windows_temp'), isNull);
+      expect(cubit.state.selectedBytes, total - folded[1].bytes);
+
+      await cubit.clean();
+      expect(
+        cleaned.single.map((i) => i.path),
+        isNot(contains(folded[1].items.single.path)),
+      );
+      expect(cleaned.single, hasLength(count - 1));
+      // Only the unchecked source is left, and it stays unchecked.
+      final left = cubit.state.groups.single;
+      expect(left.sources.single.key, folded[1].key);
+      expect(left.foldedSources, isEmpty);
+      expect(cubit.state.groupSelection('windows_temp'), isFalse);
+      await cubit.close();
+    });
+
+    test(
+      'the folded row checks and unchecks all its sources in one go',
+      () async {
+        final cubit = await scanned();
+        final group = cubit.state.groups.single;
+        final keys = group.foldedSources.map((s) => s.key).toList();
+        final shownBytes = group.shownSources.fold<int>(
+          0,
+          (sum, s) => sum + s.bytes,
+        );
+        final states = <CleanerSmartCleanState>[];
+        final sub = cubit.stream.listen(states.add);
+
+        cubit.toggleSources('windows_temp', keys);
+        await Future<void>.delayed(Duration.zero);
+        expect(states, hasLength(1));
+        expect(
+          cubit.state.sourcesSelection('windows_temp', group.foldedSources),
+          isFalse,
+        );
+        expect(cubit.state.selectedBytes, shownBytes);
+
+        // Partly checked: the next toggle checks every folded source.
+        cubit.toggleSource('windows_temp', keys.first);
+        cubit.toggleSources('windows_temp', keys);
+        expect(
+          cubit.state.sourcesSelection('windows_temp', group.foldedSources),
+          isTrue,
+        );
+        expect(cubit.state.groupSelection('windows_temp'), isTrue);
+        await sub.cancel();
+        await cubit.close();
+      },
+    );
+
+    test('after a partial clean the rest are listed again', () async {
+      final cubit = await scanned();
+      final group = cubit.state.groups.single;
+      // Clean only the listed sources.
+      cubit.toggleSources(
+        'windows_temp',
+        group.foldedSources.map((s) => s.key),
+      );
+      await cubit.clean();
+      final left = cubit.state.groups.single;
+      expect(left.sources, hasLength(4));
+      expect(left.foldedSources, isEmpty);
+      expect(left.shownSources.map((s) => s.key), [
+        for (final source in group.foldedSources) source.key,
+      ]);
+      expect(cubit.state.groupSelection('windows_temp'), isFalse);
+      await cubit.close();
+    });
   });
 
   group('installed apps', () {
@@ -253,6 +389,7 @@ void main() {
         installedAppsTimeout: timeout,
       );
       await cubit.scan();
+      cubit.selectAll();
       await cubit.close();
       return cubit.state.groups.single.sources.first;
     }
@@ -287,6 +424,7 @@ void main() {
       clean: (_) async => _cleanReport(const [_temp]),
     );
     await cubit.scan();
+    cubit.selectAll();
     await cubit.clean();
     expect(cubit.state.result!.movedBytes, 10);
     expect(cubit.state.result!.skippedCount, 1);
@@ -301,6 +439,7 @@ void main() {
       clean: (_) async => null,
     );
     await cubit.scan();
+    cubit.selectAll();
     await cubit.clean();
     expect(cubit.state.status, CleanerSmartCleanStatus.ready);
     expect(cubit.state.groups, hasLength(1));
@@ -321,6 +460,7 @@ void main() {
             items.single.path == _temp ? first.future : second.future,
       );
       await cubit.scan();
+      cubit.selectAll();
       cubit.toggleGroup('browser_cache');
       final firstRun = cubit.clean();
       expect(cubit.state.selectedCount, 0);
@@ -388,6 +528,7 @@ void main() {
         clean: (_) => pending.future,
       );
       await cubit.scan();
+      cubit.selectAll();
       cubit.toggleGroup('browser_cache');
       final run = cubit.clean();
       cubit.toggleGroup('browser_cache');
@@ -405,6 +546,7 @@ void main() {
   test('a busy scanner becomes a failure, not a crash', () async {
     final cubit = build(scan: () async => throw CleanerScanBusyError());
     await cubit.scan();
+    cubit.selectAll();
     expect(cubit.state.status, CleanerSmartCleanStatus.failure);
     expect(cubit.state.error, CleanerSmartCleanError.busy);
     await cubit.close();

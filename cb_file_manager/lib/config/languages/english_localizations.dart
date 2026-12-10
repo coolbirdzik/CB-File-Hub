@@ -5205,11 +5205,32 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String cleanerSmartCleanMostlyFrom(String apps) => 'Mostly from $apps';
   @override
+  String get cleanerSmartCleanAskAgentTempTooltip =>
+      'Ask CB Agent which temp files are safe to clean and which apps may '
+      'still use them';
+  @override
+  String cleanerSmartCleanAgentTempIntro(int count, String size, int days) =>
+      'Smart Clean listed $count items ($size) in my temp folders. It picks '
+      'items whose recorded last change is at least $days days old; for a '
+      'folder that time can miss changes to files inside it.';
+  @override
+  String get cleanerSmartCleanAgentTempLargest => 'Largest items:';
+  @override
+  String get cleanerSmartCleanAgentTempRequest =>
+      'Call get_tool_guide {"topic":"temp"}, then analyze_temp_folder. For '
+      'these items, tell me what is safe to clean, what needs a closer look, '
+      'and which apps may still be using them. Report what you observed '
+      '(last change, open files, running apps); do not claim anything is '
+      'unused.';
+  @override
   String get cleanerSmartCleanUnknownApp => 'Unknown app';
   @override
   String cleanerSmartCleanFolderSource(String folder) => 'Folder "$folder"';
   @override
   String cleanerSmartCleanOtherSources(int count) => '$count other sources';
+  @override
+  String cleanerSmartCleanShowMoreSources(int count, int remaining) =>
+      'Show $count more ($remaining left)';
   @override
   String get cleanerSmartCleanKindWebCache => 'Web cache';
   @override
@@ -5267,8 +5288,6 @@ class EnglishLocalizations implements AppLocalizations {
       'Small amounts from several apps, each too small to list on its own.';
   @override
   String get cleanerSmartCleanImpactRebuilt => 'Rebuilt automatically';
-  @override
-  String get cleanerSmartCleanImpactLeftover => 'No longer used';
   @override
   String get cleanerSmartCleanImpactDiagnostic => 'Only for troubleshooting';
   @override

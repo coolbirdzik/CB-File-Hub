@@ -29,7 +29,8 @@ enum CleanerItemImpact {
   /// The app recreates it when it needs it again.
   rebuilt,
 
-  /// Nothing uses it any more.
+  /// Temporary or scratch files. A scan cannot tell whether the app that made
+  /// them still needs them, so this is never shown as "unused".
   leftover,
 
   /// Only useful for troubleshooting or reporting a crash.

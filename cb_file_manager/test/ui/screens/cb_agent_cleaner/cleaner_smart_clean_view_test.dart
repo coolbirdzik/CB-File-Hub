@@ -25,6 +25,16 @@ void main() {
   final now = DateTime(2026, 10, 26, 12);
   final old = now.subtract(const Duration(days: 30));
 
+  /// Nothing starts checked; the footer button checks everything but the
+  /// Recycle Bin.
+  Future<void> tapSelectAll(WidgetTester tester) async {
+    final button = find.byKey(const ValueKey('cleaner-smart-clean-select-all'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
   ScanReport report({required bool bySource}) => ScanReport(
     drivesScanned: const [r'C:\'],
     itemsByCategory: {
@@ -71,6 +81,7 @@ void main() {
     List<InstalledAppInfo> apps = const [],
     ScanReport? scanReport,
     ValueChanged<String>? onOpenReviewFile,
+    ValueChanged<CleanerSmartCleanGroup>? onAskAgent,
     Locale locale = const Locale('en'),
     Brightness brightness = Brightness.light,
     bool enabled = true,
@@ -115,6 +126,7 @@ void main() {
             categoryTitle: (id) => 'title:$id',
             categoryReason: (id) => 'reason:$id',
             onOpenReviewFile: onOpenReviewFile,
+            onAskAgent: onAskAgent,
             enabled: enabled,
           ),
         ),
@@ -207,6 +219,41 @@ void main() {
     );
   }
 
+  testWidgets('the Temp group hands itself to CB Agent', (tester) async {
+    final asked = <CleanerSmartCleanGroup>[];
+    final (cubit, _) = await pump(tester, onAskAgent: asked.add);
+    await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
+    await tester.pumpAndSettle();
+
+    // Visible without expanding the group, and only on the Temp group.
+    final button = find.byKey(
+      const ValueKey('cleaner-smart-clean-ask-agent-windows_temp'),
+    );
+    expect(button, findsOneWidget);
+    expect(find.text('Ask CB Agent'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('cleaner-smart-clean-ask-agent-recycle_bin')),
+      findsNothing,
+    );
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(asked.single.categoryId, 'windows_temp');
+    expect(asked.single.items.single.path, _temp);
+    // Asking is not a selection.
+    expect(cubit.state.selectedCount, 0);
+  });
+
+  testWidgets('no CB Agent button without a handler', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('cleaner-smart-clean-ask-agent-windows_temp')),
+      findsNothing,
+    );
+  });
+
   testWidgets('disabled scan stays idle', (tester) async {
     final (cubit, _) = await pump(tester, enabled: false);
     await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
@@ -222,10 +269,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
     await tester.pumpAndSettle();
 
-    // The Recycle Bin is listed but not counted until checked.
+    // Nothing is checked until the user picks or presses Select all.
     expect(cubit.state.status, CleanerSmartCleanStatus.ready);
+    expect(cubit.state.selectedCount, 0);
+    expect(find.text('Select All'), findsOneWidget);
+    await tapSelectAll(tester);
+    expect(find.text('Deselect all'), findsOneWidget);
+
+    // The Recycle Bin is listed but Select all leaves it unchecked.
     expect(find.text('Permanent'), findsOneWidget);
     expect(find.text('Clean 3.0 MB'), findsOneWidget);
+    expect(cubit.state.groupSelection('recycle_bin'), isFalse);
 
     await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-clean')));
     await tester.pumpAndSettle();
@@ -241,12 +295,109 @@ void main() {
     expect(cubit.state.groups.single.categoryId, 'recycle_bin');
   });
 
+  testWidgets('other sources expand into rows that can be left out', (
+    tester,
+  ) async {
+    const sources = 70;
+    String path(int i) =>
+        r'C:\Users\me\AppData\Local\Temp\Tool'
+        '$i'
+        r'\a.bin';
+    final (cubit, cleaned) = await pump(
+      tester,
+      scanReport: ScanReport(
+        drivesScanned: const [r'C:\'],
+        itemsByCategory: {
+          'windows_temp': [
+            for (var i = 0; i < sources; i++)
+              JunkItem(
+                path: path(i),
+                sizeBytes: (100 - i) * 1024,
+                categoryId: 'windows_temp',
+                lastModified: old,
+              ),
+          ],
+        },
+        warnings: const [],
+        scannedAt: now,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
+    await tester.pumpAndSettle();
+    await tapSelectAll(tester);
+    await tester.tap(
+      find.byKey(const ValueKey('cleaner-smart-clean-expand-windows_temp')),
+    );
+    await tester.pumpAndSettle();
+
+    final group = cubit.state.groups.single;
+    final folded = group.foldedSources;
+    expect(folded, hasLength(sources - CleanerSmartCleanGroup.maxSources + 1));
+    expect(find.text('${folded.length} other sources'), findsOneWidget);
+
+    Future<void> tapKey(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    CheckedState foldedChecked() => tester
+        .getSemantics(
+          find.byKey(
+            const ValueKey(
+              'cleaner-smart-clean-source-toggle-windows_temp/folded',
+            ),
+          ),
+        )
+        .flagsCollection
+        .isChecked;
+
+    // Folded sources are listed a page at a time.
+    String rowKey(int index) =>
+        'cleaner-smart-clean-source-toggle-windows_temp/${folded[index].key}';
+    expect(find.byKey(ValueKey(rowKey(0))), findsNothing);
+    await tapKey('cleaner-smart-clean-source-expand-windows_temp/folded');
+    expect(find.byKey(ValueKey(rowKey(49))), findsOneWidget);
+    expect(find.byKey(ValueKey(rowKey(50))), findsNothing);
+    await tapKey('cleaner-smart-clean-folded-more-windows_temp');
+    expect(find.byKey(ValueKey(rowKey(folded.length - 1))), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('cleaner-smart-clean-folded-more-windows_temp'),
+      ),
+      findsNothing,
+    );
+
+    // One folded source unchecked on its own leaves the row partly checked.
+    await tapKey(rowKey(3));
+    expect(
+      cubit.state.isSourceSelected('windows_temp', folded[3].key),
+      isFalse,
+    );
+    expect(foldedChecked(), CheckedState.mixed);
+
+    // The row's checkbox checks every folded source, then unchecks them all.
+    await tapKey('cleaner-smart-clean-source-toggle-windows_temp/folded');
+    expect(foldedChecked(), CheckedState.isTrue);
+    await tapKey('cleaner-smart-clean-source-toggle-windows_temp/folded');
+    expect(foldedChecked(), CheckedState.isFalse);
+    expect(cubit.state.selectedCount, CleanerSmartCleanGroup.maxSources - 1);
+
+    await tapKey('cleaner-smart-clean-clean');
+    expect(cleaned.single.map((i) => i.path), [
+      for (final source in group.shownSources) source.items.single.path,
+    ]);
+  });
+
   testWidgets('a group lists who made its files, each one can be left out', (
     tester,
   ) async {
     final (cubit, cleaned) = await pump(tester, bySource: true);
     await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
     await tester.pumpAndSettle();
+    await tapSelectAll(tester);
 
     // Only recognised apps are named on the collapsed card.
     expect(find.text('Mostly from Google Chrome'), findsOneWidget);
@@ -259,7 +410,10 @@ void main() {
     expect(find.text('Installer leftovers'), findsOneWidget);
     expect(find.text('Google Chrome'), findsOneWidget);
     expect(find.text('Temporary files'), findsOneWidget);
-    expect(find.text('No longer used'), findsNWidgets(2));
+    // A scan cannot know these are unused: it says when they last changed,
+    // measured from the scan time.
+    expect(find.text('No longer used'), findsNothing);
+    expect(find.text('Last changed 4 weeks ago'), findsNWidgets(2));
     expect(find.text('Clean 5.0 MB'), findsOneWidget);
 
     final chrome = cubit.state.groups
@@ -334,6 +488,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
       await tester.pumpAndSettle();
+      await tapSelectAll(tester);
       await tester.tap(
         find.byKey(
           const ValueKey('cleaner-smart-clean-expand-package_download_cache'),
@@ -446,6 +601,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
       await tester.pumpAndSettle();
+      await tapSelectAll(tester);
       expect(cubit.state.selectedBytes, _mb);
       await tester.tap(
         find.byKey(
@@ -482,6 +638,7 @@ void main() {
     final (cubit, cleaned) = await pump(tester);
     await tester.tap(find.byKey(const ValueKey('cleaner-smart-clean-scan')));
     await tester.pumpAndSettle();
+    await tapSelectAll(tester);
 
     await tester.tap(
       find.byKey(const ValueKey('cleaner-smart-clean-toggle-recycle_bin')),
