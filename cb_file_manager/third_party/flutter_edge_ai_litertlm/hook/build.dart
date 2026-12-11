@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter_edge_ai_litertlm/src/hook/archive.dart';
 // The hook's helpers live in lib/src/hook/, not hook/src/: pub.dev accepts
 // only hook/build.dart under hook/ ("Hook files are experimental").
 import 'package:flutter_edge_ai_litertlm/src/hook/download.dart';
@@ -689,12 +690,7 @@ Future<Directory?> _downloadAndExtract(
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
     tmpDir.createSync(recursive: true);
     try {
-      final result = await Process.run('tar', [
-        '-xzf',
-        archiveFile.path,
-        '-C',
-        tmpDir.path,
-      ]);
+      final result = await extractNativeArchive(archiveFile, tmpDir);
       if (result.exitCode != 0) {
         throw StateError(
           'flutter_edge_ai: could not extract $archiveName for '

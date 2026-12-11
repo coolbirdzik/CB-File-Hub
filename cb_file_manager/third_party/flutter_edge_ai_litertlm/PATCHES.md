@@ -6,6 +6,9 @@ Upstream LICENSE and NOTICES are preserved. The native binaries are not vendored
 the original hook still fetches its pinned, SHA-256 verified release artifacts.
 
 - Removed `resolution: workspace` for use as a local dependency override.
+- Archive extraction on Windows explicitly runs `%SYSTEMROOT%\System32\tar.exe`.
+  Git Bash puts GNU tar ahead of it on PATH; GNU tar treats absolute Windows
+  archive paths as remote hosts and aborts clean-cache CI/release builds.
 - Windows companions use their PE-import filenames (`lib`-prefixed for LiteRT,
   constraints and samplers; `webgpu_dawn.dll` without the prefix for Dawn),
   with upstream Native Assets IDs unchanged. Duplicate extra registrations
