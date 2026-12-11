@@ -3250,6 +3250,18 @@ abstract class AppLocalizations {
   String get cleanerDockerUnusedVolumesHint;
   String cleanerDockerClean(String size);
   String get cleanerDockerConfirmTitle;
+  String get cleanerSimulatorsTitle;
+  String get cleanerSimulatorsUnusableRuntimes;
+  String get cleanerSimulatorsUnsupportedRuntimes;
+  String get cleanerSimulatorsInstalledRuntimes;
+  String get cleanerSimulatorsOrphanDevices;
+  String get cleanerSimulatorsUnsupportedDevices;
+  String cleanerSimulatorsClean(String size);
+  String get cleanerSimulatorsConfirmTitle;
+  String get cleanerSimulatorsConfirmBody;
+  String get cleanerSimulatorsRunning;
+  String cleanerSimulatorsFreed(String size);
+  String cleanerSimulatorsFailed(String error);
   String get cleanerDockerConfirmBody;
   String cleanerDockerRunning(String command);
   String cleanerDockerFreed(String size);

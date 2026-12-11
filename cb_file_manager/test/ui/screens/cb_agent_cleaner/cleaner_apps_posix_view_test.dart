@@ -1,4 +1,5 @@
 import 'package:cb_file_manager/bloc/cleaner_app_insights/cleaner_app_insights.dart';
+import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/config/languages/app_localizations_delegate.dart';
 import 'package:cb_file_manager/services/app_insights/app_insights_models.dart';
 import 'package:cb_file_manager/services/disk_cleaner/app_storage/app_space_insights.dart';
@@ -96,7 +97,16 @@ void main() {
     tester,
   ) async {
     final (managed, reviewed) = await pump(tester, canUninstall: true);
-    expect(find.text('Sizes come from App storage.'), findsOneWidget);
+    // The hint sits behind an info icon, not on the page.
+    expect(find.text('Sizes come from App storage.'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CbTooltip &&
+            widget.message == 'Sizes come from App storage.',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('Windows'), findsNothing);
     expect(find.text('Chatter'), findsWidgets);
 

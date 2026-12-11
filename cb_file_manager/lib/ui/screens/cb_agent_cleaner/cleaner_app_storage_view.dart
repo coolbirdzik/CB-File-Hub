@@ -14,6 +14,7 @@ import '../../../services/app_insights/app_insights_models.dart';
 import '../../../services/disk_cleaner/app_storage/app_space_models.dart';
 import '../../../services/disk_cleaner/cleaner_models.dart';
 import '../../../services/disk_cleaner/docker/docker_storage.dart';
+import '../../../services/disk_cleaner/xcode/simulator_storage.dart';
 import '../../../services/disk_cleaner/editor_storage/editor_storage_models.dart';
 import '../../utils/format_utils.dart';
 import 'cleaner_progress_widgets.dart';
@@ -95,6 +96,9 @@ class _CleanerAppStorageViewState extends State<CleanerAppStorageView> {
   bool _showAllApps = false;
   bool _dockerExpanded = true;
   final Set<DockerCleanKind> _expandedDocker = {};
+
+  /// Simulator groups opened to list each simulator.
+  final Set<SimulatorReason> _expandedSimulators = {};
   bool _cleanableOnly = false;
   int _cleans = 0;
 
@@ -334,7 +338,9 @@ class _CleanerAppStorageViewState extends State<CleanerAppStorageView> {
                     AppCleanGroup.of(e).isNotEmpty ||
                     (e == report.dockerApp &&
                         report.docker!.isReady &&
-                        report.docker!.cleanable.isNotEmpty),
+                        report.docker!.cleanable.isNotEmpty) ||
+                    (e == report.xcodeApp &&
+                        report.simulators!.items.isNotEmpty),
               )
               .toList()
         : report.entries;
@@ -504,7 +510,10 @@ class _CleanerAppStorageViewState extends State<CleanerAppStorageView> {
     final expanded =
         _expandedApps.contains(entry.key) || state.focusedAppId == entry.key;
     final docker = _dockerOf(state, entry);
-    final safe = entry.safeBytes + _dockerSafeBytes(docker);
+    final safe =
+        entry.safeBytes +
+        _dockerSafeBytes(docker) +
+        _simulatorSafeBytes(state, entry);
     final parts = docker != null && docker.isReady
         ? _dockerParts(l, docker)
         : _kindSummary(l, entry);
@@ -1023,6 +1032,238 @@ class _CleanerAppStorageViewState extends State<CleanerAppStorageView> {
     if (confirmed == true && mounted) await _cubit.cleanDocker();
   }
 
+  /// Runtimes and simulators `simctl` deletes, by why they can go. Like
+  /// Docker: permanent, so its own button and confirmation.
+  Widget _buildSimulators(
+    AppLocalizations l,
+    CleanerAppStorageState state,
+    SimulatorReport simulators,
+  ) {
+    final busy =
+        state.isCleaningSimulators ||
+        state.status == CleanerAppStorageStatus.scanning;
+    final selected = state.selectedSimulators;
+    String label(SimulatorReason reason) => switch (reason) {
+      SimulatorReason.unusableRuntime => l.cleanerSimulatorsUnusableRuntimes,
+      SimulatorReason.unsupportedRuntime =>
+        l.cleanerSimulatorsUnsupportedRuntimes,
+      SimulatorReason.installedRuntime => l.cleanerSimulatorsInstalledRuntimes,
+      SimulatorReason.orphanDevice => l.cleanerSimulatorsOrphanDevices,
+      SimulatorReason.unsupportedDevice =>
+        l.cleanerSimulatorsUnsupportedDevices,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final reason in SimulatorReason.values)
+          if (simulators.items.where((i) => i.reason == reason).toList()
+              case final items when items.isNotEmpty)
+            if (items.first.kind == SimulatorItemKind.device)
+              // Often dozens of them: one row, opened on demand.
+              _buildSimulatorGroup(state, reason, label(reason), items, busy)
+            else ...[
+              Padding(
+                padding: const EdgeInsets.only(
+                  top: CbSpacing.sm,
+                  bottom: CbSpacing.xxs,
+                ),
+                child: Text(
+                  label(reason),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: context.cbColors.textSecondary,
+                  ),
+                ),
+              ),
+              for (final item in items) _buildSimulatorRow(state, item, busy),
+            ],
+        const SizedBox(height: CbSpacing.sm),
+        if (state.isCleaningSimulators)
+          CleanerScanStrip(
+            key: const ValueKey<String>('cleaner-app-storage-sim-running'),
+            title: l.cleanerSimulatorsRunning,
+          )
+        else
+          Align(
+            alignment: Alignment.centerRight,
+            child: CbButton(
+              key: const ValueKey<String>('cleaner-app-storage-sim-clean'),
+              variant: CbButtonVariant.danger,
+              icon: PhosphorIconsLight.trashSimple,
+              label: l.cleanerSimulatorsClean(
+                _size(state.simulatorSelectedBytes),
+              ),
+              onPressed: busy || !widget.enabled || selected.isEmpty
+                  ? null
+                  : _cleanSimulators,
+            ),
+          ),
+        if (state.simulatorFreed case final freed?) ...[
+          const SizedBox(height: CbSpacing.sm),
+          _Note(
+            key: const ValueKey<String>('cleaner-app-storage-sim-freed'),
+            icon: PhosphorIconsLight.checkCircle,
+            text: l.cleanerSimulatorsFreed(_size(freed)),
+          ),
+        ],
+        if (state.simulatorError case final error?) ...[
+          const SizedBox(height: CbSpacing.sm),
+          _Note(
+            icon: PhosphorIconsLight.warningCircle,
+            text: l.cleanerSimulatorsFailed(error),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSimulatorRow(
+    CleanerAppStorageState state,
+    SimulatorItem item,
+    bool busy,
+  ) => _buildCheckedRow(
+    key: ValueKey<String>('cleaner-app-storage-sim-${item.key}'),
+    value: state.simulatorSelected.contains(item.key),
+    onChanged: busy ? null : () => _cubit.toggleSimulator(item.key),
+    icon: item.kind == SimulatorItemKind.runtime
+        ? PhosphorIconsLight.package
+        : PhosphorIconsLight.deviceMobile,
+    text: item.detail.isEmpty ? item.name : '${item.name} · ${item.detail}',
+    bytes: item.bytes,
+  );
+
+  Widget _buildSimulatorGroup(
+    CleanerAppStorageState state,
+    SimulatorReason reason,
+    String title,
+    List<SimulatorItem> items,
+    bool busy,
+  ) {
+    final c = context.cbColors;
+    final keys = [for (final item in items) item.key];
+    final checked = keys.where(state.simulatorSelected.contains).length;
+    final bool? value = checked == 0
+        ? false
+        : checked == keys.length
+        ? true
+        : null;
+    final bytes = items.fold<int>(0, (sum, item) => sum + item.bytes);
+    final expanded = _expandedSimulators.contains(reason);
+    return Column(
+      key: ValueKey<String>('cleaner-app-storage-sim-group-${reason.name}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _HoverRow(
+          onTap: () => setState(() {
+            if (!_expandedSimulators.remove(reason)) {
+              _expandedSimulators.add(reason);
+            }
+          }),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 36,
+                child: Checkbox(
+                  key: ValueKey<String>(
+                    'cleaner-app-storage-sim-check-${reason.name}',
+                  ),
+                  value: value,
+                  tristate: true,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  onChanged: busy
+                      ? null
+                      : (_) =>
+                            _cubit.setSimulators(keys, selected: value != true),
+                ),
+              ),
+              const SizedBox(width: CbSpacing.xs),
+              Expanded(
+                child: Text(
+                  '$title (${items.length})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: CbTypography.label.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: CbSpacing.md),
+              Text(
+                _size(bytes),
+                style: CbTypography.label.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: value != false ? c.textPrimary : c.textSecondary,
+                ),
+              ),
+              const SizedBox(width: CbSpacing.xs),
+              Icon(
+                expanded
+                    ? PhosphorIconsLight.caretUp
+                    : PhosphorIconsLight.caretDown,
+                size: CbSizes.iconSm,
+                color: c.iconSubtle,
+              ),
+            ],
+          ),
+        ),
+        if (expanded)
+          Padding(
+            padding: const EdgeInsets.only(left: 36),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final item in items) _buildSimulatorRow(state, item, busy),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _cleanSimulators() async {
+    final l = AppLocalizations.of(context)!;
+    final confirmed = await CbDialog.show<bool>(
+      context: context,
+      dialog: CbDialog(
+        title: l.cleanerSimulatorsConfirmTitle,
+        icon: PhosphorIconsLight.deviceMobile,
+        destructive: true,
+        showCloseButton: false,
+        content: Text(l.cleanerSimulatorsConfirmBody),
+        actions: [
+          CbButton(
+            onPressed: () =>
+                Navigator.of(context, rootNavigator: true).pop(false),
+            label: l.cancel,
+          ),
+          CbButton(
+            key: const ValueKey<String>('cleaner-app-storage-sim-confirm'),
+            variant: CbButtonVariant.danger,
+            onPressed: () =>
+                Navigator.of(context, rootNavigator: true).pop(true),
+            label: l.cleanerSimulatorsClean(
+              _size(_cubit.state.simulatorSelectedBytes),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _cubit.cleanSimulators();
+  }
+
+  /// Runtimes and simulators that can never run again, on Xcode's row.
+  static int _simulatorSafeBytes(
+    CleanerAppStorageState state,
+    AppSpaceEntry entry,
+  ) {
+    final report = state.report;
+    if (report == null || report.xcodeApp?.key != entry.key) return 0;
+    return [
+      for (final item in report.simulators!.items)
+        if (item.reason.selectedByDefault) item.bytes,
+    ].fold<int>(0, (sum, bytes) => sum + bytes);
+  }
+
   static int _dockerSafeBytes(DockerReport? docker) =>
       docker == null || !docker.isReady
       ? 0
@@ -1089,6 +1330,15 @@ class _CleanerAppStorageViewState extends State<CleanerAppStorageView> {
           ),
           _buildDockerDetails(l, state, docker, embedded: true),
         ],
+        if (state.report?.xcodeApp?.key == entry.key)
+          if (state.report?.simulators case final simulators?
+              when simulators.items.isNotEmpty) ...[
+            _SectionTitle(
+              icon: PhosphorIconsLight.deviceMobile,
+              text: l.cleanerSimulatorsTitle,
+            ),
+            _buildSimulators(l, state, simulators),
+          ],
         if (groups.isNotEmpty) ...[
           _SectionTitle(
             icon: PhosphorIconsLight.broom,

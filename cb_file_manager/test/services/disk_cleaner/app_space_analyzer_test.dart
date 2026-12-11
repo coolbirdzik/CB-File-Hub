@@ -183,6 +183,8 @@ void main() {
 
     Future<(AppSpaceReport, List<AppSpaceReport>)> analyze({
       List<String> alsoRunning = const [],
+      Duration partialInterval = const Duration(minutes: 1),
+      Set<String> mountPoints = const {},
     }) async {
       final partials = <AppSpaceReport>[];
       final report =
@@ -202,10 +204,12 @@ void main() {
             sizer: dartEditorRootSizes,
             now: () => now,
             isProcessAlive: (_) => false,
+            mountPoints: mountPoints,
           ).analyze(
             onPartial: partials.add,
             // Several chunks, so progress and the partial report are real.
             chunkSize: 4,
+            partialInterval: partialInterval,
           );
       return (report, partials);
     }
@@ -367,6 +371,29 @@ void main() {
         for (final group in AppCleanGroup.of(xcode)) group.kind: group.bytes,
       };
 
+      test('never walks into a mounted device filesystem', () async {
+        // Xcode mounts the connected devices here; walking it can hang.
+        final coreDevice = p.join(developer, 'CoreDevice');
+        final deviceFs = p.join(coreDevice, 'DeviceFS');
+        write(p.join(deviceFs, 'iPhone', 'photo'), 999);
+        write(p.join(coreDevice, 'Devices', 'd'), 3);
+        final (report, _) = await analyze(mountPoints: {deviceFs});
+        final paths = entryOf(report, 'xcode').items.map((i) => i.path);
+        expect(paths, contains(p.join(coreDevice, 'Devices')));
+        expect(paths, isNot(contains(coreDevice)));
+        expect(
+          paths.where((path) => p.isWithin(deviceFs, path) || path == deviceFs),
+          isEmpty,
+        );
+        // Exactly the mounted bytes stay out.
+        final (unaware, _) = await analyze();
+        expect(
+          entryOf(unaware, 'xcode').totalBytes -
+              entryOf(report, 'xcode').totalBytes,
+          999,
+        );
+      });
+
       test('offers the rows of macOS Developer storage', () async {
         final (report, _) = await analyze();
         final xcode = entryOf(report, 'xcode');
@@ -472,13 +499,45 @@ void main() {
 
     test('data folders arrive before app bundles', () async {
       final (report, partials) = await analyze();
-      expect(partials, hasLength(1));
-      expect(partials.single.complete, isFalse);
+      // The first chunk, then the last data folder: the interval holds the
+      // rest back.
+      expect(partials, hasLength(2));
+      expect(partials.every((p) => !p.complete), isTrue);
       expect(
-        partials.single.entries.expand((e) => e.items).map((i) => i.kind),
+        partials.last.entries.expand((e) => e.items).map((i) => i.kind),
         isNot(contains(AppSpaceKind.install)),
       );
       expect(report.complete, isTrue);
+    });
+
+    test('partial reports fill in chunk by chunk', () async {
+      final (report, partials) = await analyze(partialInterval: Duration.zero);
+      expect(partials.length, greaterThan(2));
+      expect(partials.every((p) => !p.complete), isTrue);
+      int itemsOf(AppSpaceReport r) =>
+          r.entries.fold<int>(0, (sum, e) => sum + e.items.length);
+      // Each report holds at least what the one before it did.
+      for (var i = 1; i < partials.length; i++) {
+        expect(
+          itemsOf(partials[i]),
+          greaterThanOrEqualTo(itemsOf(partials[i - 1])),
+        );
+      }
+      expect(itemsOf(report), greaterThanOrEqualTo(itemsOf(partials.last)));
+      // Bundles only once every data folder is sized.
+      final firstWithBundle = partials.indexWhere(
+        (p) => p.entries
+            .expand((e) => e.items)
+            .any((i) => i.kind == AppSpaceKind.install),
+      );
+      if (firstWithBundle > 0) {
+        final before = partials[firstWithBundle - 1];
+        final dataItems = report.entries
+            .expand((e) => e.items)
+            .where((i) => i.kind != AppSpaceKind.install)
+            .length;
+        expect(before.entries.expand((e) => e.items).length, dataItems);
+      }
     });
 
     test('every macOS target reaches the Trash as a whole', () async {
@@ -639,5 +698,21 @@ void main() {
       ),
       isTrue,
     );
+  });
+  test('mount points from macOS and Linux mount output', () {
+    const output = '''
+/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+devfs on /dev (devfs, local, nobrowse)
+devices -- file:///Users/me/Library/Containers/x/Data/ on /Users/me/Library/Developer/CoreDevice/DeviceFS (devicefs, local, nodev, nosuid, fskit, mounted by me)
+/dev/disk7s1 on /Users/me/My Disk (apfs, local, nobrowse)
+/dev/sda1 on / type ext4 (rw,relatime)
+portal on /run/user/1000/doc type fuse.portal (rw,nosuid,nodev)
+''';
+    expect(AppSpaceAnalyzer.parseMountPoints(output), {
+      '/dev',
+      '/Users/me/Library/Developer/CoreDevice/DeviceFS',
+      '/Users/me/My Disk',
+      '/run/user/1000/doc',
+    });
   });
 }

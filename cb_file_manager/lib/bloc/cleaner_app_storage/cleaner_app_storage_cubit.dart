@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../services/disk_cleaner/app_storage/app_space_models.dart';
 import '../../services/disk_cleaner/docker/docker_storage.dart';
+import '../../services/disk_cleaner/xcode/simulator_storage.dart';
 import 'app_storage_scanner.dart';
 import 'cleaner_app_storage_state.dart';
 
@@ -15,15 +16,22 @@ class CleanerAppStorageCubit extends Cubit<CleanerAppStorageState> {
   /// Reads and prunes Docker after the scan read it once.
   final DockerTool _docker;
 
+  /// Deletes simulator runtimes and simulators, then reads them again.
+  final SimulatorTool _simulators;
+
   /// Bumped per scan and cancel so a stale result cannot publish.
   int _generation = 0;
 
   /// Progress arrives per chunk; a few updates a second are enough.
   DateTime _lastProgress = DateTime.fromMillisecondsSinceEpoch(0);
 
-  CleanerAppStorageCubit({required this._scanner, DockerTool? docker})
-    : _docker = docker ?? DockerTool(),
-      super(const CleanerAppStorageState());
+  CleanerAppStorageCubit({
+    required this._scanner,
+    DockerTool? docker,
+    SimulatorTool? simulators,
+  }) : _docker = docker ?? DockerTool(),
+       _simulators = simulators ?? SimulatorTool(),
+       super(const CleanerAppStorageState());
 
   Future<void> scan() async {
     if (state.status == CleanerAppStorageStatus.scanning) return;
@@ -66,6 +74,7 @@ class CleanerAppStorageCubit extends Cubit<CleanerAppStorageState> {
             knownGroups: state.knownGroups,
             pendingPaths: state.pendingPaths,
             focusedAppId: state.focusedAppId,
+            simulatorSelected: state.simulatorSelected,
           ),
         );
         return;
@@ -103,6 +112,13 @@ class CleanerAppStorageCubit extends Cubit<CleanerAppStorageState> {
           if (kind.selectedByDefault) kind,
       };
     }
+    // Simulators too: what can never run again starts checked.
+    final simulatorSelected = {...state.simulatorSelected};
+    for (final item in report.simulators?.items ?? const <SimulatorItem>[]) {
+      if (known.add('simulator/${item.key}') && item.reason.selectedByDefault) {
+        simulatorSelected.add(item.key);
+      }
+    }
     emit(
       state.copyWith(
         status: status,
@@ -110,6 +126,7 @@ class CleanerAppStorageCubit extends Cubit<CleanerAppStorageState> {
         selectedGroups: selected,
         knownGroups: known,
         dockerSelected: dockerSelected,
+        simulatorSelected: simulatorSelected,
       ),
     );
   }
@@ -130,6 +147,7 @@ class CleanerAppStorageCubit extends Cubit<CleanerAppStorageState> {
         knownGroups: state.knownGroups,
         pendingPaths: state.pendingPaths,
         focusedAppId: state.focusedAppId,
+        simulatorSelected: state.simulatorSelected,
       ),
     );
   }
@@ -149,6 +167,7 @@ class CleanerAppStorageCubit extends Cubit<CleanerAppStorageState> {
           generatedAt: report.generatedAt,
           complete: report.complete,
           docker: report.docker,
+          simulators: report.simulators,
         ),
         focusedAppId: state.focusedAppId == appId ? null : state.focusedAppId,
       ),
@@ -231,6 +250,60 @@ class CleanerAppStorageCubit extends Cubit<CleanerAppStorageState> {
           for (final kind in state.dockerSelected)
             if (reloaded.countOf(kind) > 0) kind,
         },
+      ),
+    );
+  }
+
+  /// Checks or unchecks all of [keys] (a collapsed group of simulators).
+  void setSimulators(Iterable<String> keys, {required bool selected}) {
+    final next = {...state.simulatorSelected};
+    selected ? next.addAll(keys) : next.removeAll(keys);
+    emit(state.copyWith(simulatorSelected: next));
+  }
+
+  void toggleSimulator(String key) {
+    final selected = {...state.simulatorSelected};
+    if (!selected.remove(key)) selected.add(key);
+    emit(state.copyWith(simulatorSelected: selected));
+  }
+
+  /// Deletes the checked runtimes and simulators through `simctl`, then
+  /// reads them again. Permanent: the view confirms first.
+  Future<void> cleanSimulators() async {
+    final keys = state.selectedSimulators;
+    if (state.isCleaningSimulators ||
+        state.status == CleanerAppStorageStatus.scanning ||
+        keys.isEmpty) {
+      return;
+    }
+    final before = state.report?.simulators;
+    emit(
+      state.copyWith(
+        isCleaningSimulators: true,
+        simulatorFreed: null,
+        simulatorError: null,
+      ),
+    );
+    SimulatorCleanResult result;
+    try {
+      result = await _simulators.delete(keys);
+    } catch (e) {
+      result = SimulatorCleanResult(deleted: const {}, errors: ['$e']);
+    }
+    // Read again either way: a failed delete may have removed some of it.
+    final reloaded = await _simulators.load();
+    if (isClosed) return;
+    // What is gone, whichever call removed it.
+    final remaining = {for (final item in reloaded.items) item.key};
+    final gone = reloaded.isReady ? keys.difference(remaining) : result.deleted;
+    final freed = before?.bytesOf(gone) ?? 0;
+    emit(
+      state.copyWith(
+        isCleaningSimulators: false,
+        simulatorFreed: gone.isEmpty ? null : freed,
+        simulatorError: result.errors.isEmpty ? null : result.errors.join('\n'),
+        report: state.report?.withSimulators(reloaded),
+        simulatorSelected: {...state.simulatorSelected}..removeAll(gone),
       ),
     );
   }

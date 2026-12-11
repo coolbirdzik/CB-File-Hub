@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import '../../services/disk_cleaner/app_storage/app_space_models.dart';
 import '../../services/disk_cleaner/docker/docker_storage.dart';
 import '../../services/disk_cleaner/editor_storage/editor_storage_models.dart';
+import '../../services/disk_cleaner/xcode/simulator_storage.dart';
 
 enum CleanerAppStorageStatus { idle, scanning, ready, failure }
 
@@ -46,6 +47,16 @@ class CleanerAppStorageState extends Equatable {
   final int? dockerFreed;
   final String? dockerError;
 
+  /// [SimulatorItem.key]s that are checked.
+  final Set<String> simulatorSelected;
+
+  /// `simctl` is deleting the checked runtimes and simulators.
+  final bool isCleaningSimulators;
+
+  /// Bytes the last simulator clean freed, by `simctl`'s sizes.
+  final int? simulatorFreed;
+  final String? simulatorError;
+
   const CleanerAppStorageState({
     this.status = CleanerAppStorageStatus.idle,
     this.report,
@@ -62,7 +73,23 @@ class CleanerAppStorageState extends Equatable {
     this.dockerStep,
     this.dockerFreed,
     this.dockerError,
+    this.simulatorSelected = const {},
+    this.isCleaningSimulators = false,
+    this.simulatorFreed,
+    this.simulatorError,
   });
+
+  /// Checked runtimes and simulators that the latest read still offers.
+  Set<String> get selectedSimulators {
+    final offered = {
+      for (final item in report?.simulators?.items ?? const <SimulatorItem>[])
+        item.key,
+    };
+    return simulatorSelected.intersection(offered);
+  }
+
+  int get simulatorSelectedBytes =>
+      report?.simulators?.bytesOf(selectedSimulators) ?? 0;
 
   bool get isCleaningDocker => dockerStep != null;
 
@@ -146,6 +173,10 @@ class CleanerAppStorageState extends Equatable {
     Object? dockerStep = _keep,
     Object? dockerFreed = _keep,
     Object? dockerError = _keep,
+    Set<String>? simulatorSelected,
+    bool? isCleaningSimulators,
+    Object? simulatorFreed = _keep,
+    Object? simulatorError = _keep,
   }) => CleanerAppStorageState(
     status: status ?? this.status,
     report: report ?? this.report,
@@ -170,6 +201,14 @@ class CleanerAppStorageState extends Equatable {
     dockerError: identical(dockerError, _keep)
         ? this.dockerError
         : dockerError as String?,
+    simulatorSelected: simulatorSelected ?? this.simulatorSelected,
+    isCleaningSimulators: isCleaningSimulators ?? this.isCleaningSimulators,
+    simulatorFreed: identical(simulatorFreed, _keep)
+        ? this.simulatorFreed
+        : simulatorFreed as int?,
+    simulatorError: identical(simulatorError, _keep)
+        ? this.simulatorError
+        : simulatorError as String?,
   );
 
   @override
@@ -189,6 +228,10 @@ class CleanerAppStorageState extends Equatable {
     dockerStep,
     dockerFreed,
     dockerError,
+    simulatorSelected,
+    isCleaningSimulators,
+    simulatorFreed,
+    simulatorError,
   ];
 }
 

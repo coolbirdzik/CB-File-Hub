@@ -386,6 +386,27 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   }
 
+  testWidgets('macOS ⇧⌫ permanently deletes like Windows Shift+Delete', (
+    tester,
+  ) async {
+    final cleaner = _Cleaner();
+    await _pumpCleaner(tester, cleaner);
+    await _select(tester);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _finishCleanup(tester);
+
+    expect(cleaner.requests, hasLength(1));
+    expect(cleaner.requests.single.permanent, isTrue);
+    expect(cleaner.requests.single.items.single.path, r'C:\remove.iso');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   for (final permanent in [false, true]) {
     testWidgets('Enter confirms selected deletion (permanent: $permanent)', (
       tester,

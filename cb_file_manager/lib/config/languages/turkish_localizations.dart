@@ -7659,6 +7659,36 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get cleanerDockerConfirmTitle => 'Docker\'dan kaldırılsın mı?';
   @override
+  String get cleanerSimulatorsTitle => 'Simülatörler';
+  @override
+  String get cleanerSimulatorsUnusableRuntimes =>
+      'Kullanılamayan çalışma zamanları';
+  @override
+  String get cleanerSimulatorsUnsupportedRuntimes =>
+      'Bu Xcode\'un kullanmadığı çalışma zamanları';
+  @override
+  String get cleanerSimulatorsInstalledRuntimes =>
+      'Kullanımdaki çalışma zamanları · gerektiğinde yeniden indirilir';
+  @override
+  String get cleanerSimulatorsOrphanDevices =>
+      'Çalışma zamanı kalmamış simülatörler';
+  @override
+  String get cleanerSimulatorsUnsupportedDevices =>
+      'Bu Xcode\'un çalıştıramadığı simülatörler';
+  @override
+  String cleanerSimulatorsClean(String size) => 'Sil ($size)';
+  @override
+  String get cleanerSimulatorsConfirmTitle => 'simctl ile silinsin mi?';
+  @override
+  String get cleanerSimulatorsConfirmBody =>
+      'Xcode\'un Bileşenler ayarlarındaki gibi kalıcı olarak silinir. Bu simülatörlerdeki uygulamalar ve veriler kaybolur.';
+  @override
+  String get cleanerSimulatorsRunning => 'simctl ile siliniyor…';
+  @override
+  String cleanerSimulatorsFreed(String size) => 'Yaklaşık $size boşaltıldı';
+  @override
+  String cleanerSimulatorsFailed(String error) => 'simctl silemedi: $error';
+  @override
   String get cleanerDockerConfirmBody =>
       'Docker bunları kalıcı olarak siler; Çöp Sepeti\'ne gitmezler. Görüntüler ve derleme önbelleği yeniden indirilebilir veya derlenebilir, ancak birim verileri geri gelmez.';
   @override

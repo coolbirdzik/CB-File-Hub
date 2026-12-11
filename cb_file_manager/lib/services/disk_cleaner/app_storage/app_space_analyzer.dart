@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../../app_insights/app_insights_models.dart';
@@ -143,6 +144,12 @@ class AppSpaceAnalyzer {
   final DateTime Function() now;
   final bool Function(int pid) isProcessAlive;
 
+  /// Other filesystems mounted below the home folder or an app bundle, such
+  /// as Xcode's `~/Library/Developer/CoreDevice/DeviceFS` (the connected
+  /// devices): walking one can block for minutes, and its bytes are not on
+  /// this disk. Never sized.
+  final Set<String> mountPoints;
+
   AppSpaceAnalyzer({
     required this.environment,
     required this.apps,
@@ -150,10 +157,63 @@ class AppSpaceAnalyzer {
     EditorRootSizer? sizer,
     DateTime Function()? now,
     bool Function(int pid)? isProcessAlive,
+    Set<String>? mountPoints,
   }) : sizer = sizer ?? editorRootSizes,
        now = now ?? DateTime.now,
        isProcessAlive =
-           isProcessAlive ?? EditorStorageAnalyzer.defaultProcessAlive;
+           isProcessAlive ?? EditorStorageAnalyzer.defaultProcessAlive,
+       mountPoints =
+           mountPoints ?? systemMountPoints(environment.operatingSystem);
+
+  /// Mount points from `mount`, except the root filesystem. Empty on
+  /// Windows or when `mount` cannot run.
+  static Set<String> systemMountPoints(String operatingSystem) {
+    if (operatingSystem != 'macos' && operatingSystem != 'linux') {
+      return const {};
+    }
+    try {
+      final result = Process.runSync('mount', const []);
+      if (result.exitCode != 0) return const {};
+      return parseMountPoints('${result.stdout}');
+    } on ProcessException {
+      return const {};
+    }
+  }
+
+  /// `device on /path (options)` on macOS, `device on /path type fs
+  /// (options)` on Linux.
+  @visibleForTesting
+  static Set<String> parseMountPoints(String mountOutput) {
+    final line = RegExp(r' on (/.*?)(?: type \S+)? \([^()]*\)$');
+    return {
+      for (final text in mountOutput.split('\n'))
+        if (line.firstMatch(text.trimRight())?.group(1) case final path?
+            when path != '/')
+          path,
+    };
+  }
+
+  late final Set<String> _mountKeys = {
+    for (final mount in mountPoints) _key(mount),
+  };
+
+  /// [path] itself, or, when another filesystem is mounted inside it, its
+  /// contents around that mount.
+  Iterable<String> _withoutMounts(String path) sync* {
+    if (_mountKeys.isEmpty) {
+      yield path;
+      return;
+    }
+    final key = _key(path);
+    if (_mountKeys.contains(key)) return;
+    if (!_mountKeys.any((mount) => _path.isWithin(key, mount))) {
+      yield path;
+      return;
+    }
+    for (final child in _list(path)) {
+      yield* _withoutMounts(child.path);
+    }
+  }
 
   p.Context get _path => environment.path;
 
@@ -168,13 +228,16 @@ class AppSpaceAnalyzer {
         ]
       : const [];
 
-  /// [onPartial] receives the report once the data folders are sized and
-  /// before the app bundles are (those hold the most files: Xcode alone has
-  /// hundreds of thousands), so the list can show while they are measured.
+  /// [onPartial] receives the report as it fills in: after the first chunk,
+  /// then at most once per [partialInterval], always once the data folders
+  /// are sized. Data folders are sized before the app bundles (those hold
+  /// the most files: Xcode alone has hundreds of thousands), so the list
+  /// shows early and the bundle sizes follow.
   Future<AppSpaceReport> analyze({
     void Function(int done, int total)? onProgress,
     void Function(AppSpaceReport partial)? onPartial,
-    int chunkSize = 400,
+    int chunkSize = 48,
+    Duration partialInterval = const Duration(milliseconds: 400),
   }) async {
     final editors = await EditorStorageAnalyzer(
       environment: environment.editor,
@@ -205,10 +268,19 @@ class AppSpaceAnalyzer {
       AppCleanKind? cleanGroup,
       String? label,
     }) {
-      roots.add(path);
-      plan.items.add(
-        _Item(path, kind, tier, roots.length - 1, cleanGroup, label),
-      );
+      for (final part in _withoutMounts(path)) {
+        roots.add(part);
+        plan.items.add(
+          _Item(
+            part,
+            kind,
+            tier,
+            roots.length - 1,
+            cleanGroup,
+            part == path ? label : null,
+          ),
+        );
+      }
     }
 
     final ownership = PosixAppOwnership(apps);
@@ -279,15 +351,6 @@ class AppSpaceAnalyzer {
     }
 
     final sizes = <EditorRootSize>[];
-    onProgress?.call(0, roots.length);
-    Future<void> sizeUpTo(int limit) async {
-      while (sizes.length < limit) {
-        final end = (sizes.length + chunkSize).clamp(0, limit);
-        sizes.addAll(await sizer(roots.sublist(sizes.length, end)));
-        onProgress?.call(sizes.length, roots.length);
-      }
-    }
-
     AppSpaceReport report({required bool complete}) => AppSpaceReport(
       entries: [
         for (final plan in plans.values)
@@ -298,8 +361,31 @@ class AppSpaceAnalyzer {
       complete: complete,
     );
 
+    // Null until the first partial, which goes out after the first chunk.
+    Stopwatch? sinceLastPartial;
+    void sendPartial() {
+      sinceLastPartial = Stopwatch()..start();
+      onPartial?.call(report(complete: false));
+    }
+
+    Future<void> sizeUpTo(int limit) async {
+      while (sizes.length < limit) {
+        final end = (sizes.length + chunkSize).clamp(0, limit);
+        sizes.addAll(await sizer(roots.sublist(sizes.length, end)));
+        onProgress?.call(sizes.length, roots.length);
+        // The data folders' last chunk always reports; the full report
+        // follows the bundles' last one.
+        if (sizes.length == limit) {
+          if (limit == dataRoots && limit < roots.length) sendPartial();
+        } else if (sinceLastPartial == null ||
+            sinceLastPartial!.elapsed >= partialInterval) {
+          sendPartial();
+        }
+      }
+    }
+
+    onProgress?.call(0, roots.length);
     await sizeUpTo(dataRoots);
-    if (dataRoots < roots.length) onPartial?.call(report(complete: false));
     await sizeUpTo(roots.length);
     return report(complete: true);
   }

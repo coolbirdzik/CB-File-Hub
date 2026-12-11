@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:cb_file_manager/bloc/cleaner_app_storage/cleaner_app_storage.dart';
@@ -9,6 +10,7 @@ import 'dart:io';
 
 import 'package:cb_file_manager/services/disk_cleaner/cleaner_models.dart';
 import 'package:cb_file_manager/services/disk_cleaner/docker/docker_storage.dart';
+import 'package:cb_file_manager/services/disk_cleaner/xcode/simulator_storage.dart';
 import 'package:cb_file_manager/ui/screens/cb_agent_cleaner/cleaner_app_storage_view.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -269,9 +271,18 @@ void main() {
   });
 
   Future<(_Scanner, CleanerAppStorageCubit, List<List<JunkItem>>, List<int>)>
-  pump(WidgetTester tester, {double width = 1000, DockerTool? docker}) async {
+  pump(
+    WidgetTester tester, {
+    double width = 1000,
+    DockerTool? docker,
+    SimulatorTool? simulators,
+  }) async {
     final scanner = _Scanner();
-    final cubit = CleanerAppStorageCubit(scanner: scanner, docker: docker);
+    final cubit = CleanerAppStorageCubit(
+      scanner: scanner,
+      docker: docker,
+      simulators: simulators,
+    );
     addTearDown(cubit.close);
     final cleaned = <List<JunkItem>>[];
     final leftovers = <int>[];
@@ -917,6 +928,153 @@ void main() {
         find.byKey(const ValueKey('cleaner-app-storage-docker-clean')),
         findsNothing,
       );
+    });
+  });
+
+  group('Xcode simulators', () {
+    const rt = 'com.apple.CoreSimulator.SimRuntime';
+    String list({bool withOrphan = true}) => jsonEncode({
+      'runtimes': [
+        {'isAvailable': true, 'identifier': '$rt.iOS-26-5', 'name': 'iOS 26.5'},
+      ],
+      'devices': {
+        if (withOrphan)
+          '$rt.iOS-18-3': [
+            {
+              'udid': 'OLD',
+              'name': 'iPhone 16',
+              'isAvailable': false,
+              'state': 'Shutdown',
+              'dataPathSize': 30 * _mb,
+            },
+          ],
+      },
+    });
+    String images({bool withUnusable = true}) => jsonEncode({
+      if (withUnusable)
+        'BAD': {
+          'identifier': 'BAD',
+          'runtimeIdentifier': '$rt.iOS-27-2',
+          'version': '27.2',
+          'build': '24B8117',
+          'state': 'Unusable',
+          'deletable': true,
+          'sizeBytes': 700 * _mb,
+        },
+      'OK': {
+        'identifier': 'OK',
+        'runtimeIdentifier': '$rt.iOS-26-5',
+        'version': '26.5',
+        'build': '23F77',
+        'state': 'Ready',
+        'deletable': true,
+        'sizeBytes': 800 * _mb,
+      },
+    });
+
+    (SimulatorTool, List<List<String>>) fakeSimctl() {
+      final calls = <List<String>>[];
+      var deleted = false;
+      return (
+        SimulatorTool(
+          run: (args, timeout) async {
+            calls.add(args);
+            final out = switch (args) {
+              ['list', ...] => list(withOrphan: !deleted),
+              ['runtime', 'list', ...] => images(withUnusable: !deleted),
+              _ => '',
+            };
+            if (args.first == 'runtime' && args[1] == 'delete') deleted = true;
+            return ProcessResult(1, 0, out, '');
+          },
+        ),
+        calls,
+      );
+    }
+
+    AppSpaceReport xcodeReport() => AppSpaceReport(
+      generatedAt: DateTime(2026, 12, 11),
+      entries: const [
+        AppSpaceEntry(
+          app: InstalledAppInfo(
+            id: 'xcode',
+            displayName: 'Xcode',
+            source: InstalledAppSource.macApp,
+            packageFamilyName: 'com.apple.dt.Xcode',
+          ),
+          isRunning: false,
+          items: [
+            AppSpaceItem(
+              path: '/Users/me/Library/Developer/CoreSimulator/Devices',
+              kind: AppSpaceKind.userData,
+              tier: AppSpaceTier.review,
+              bytes: 900 * _mb,
+            ),
+          ],
+        ),
+      ],
+    ).withSimulators(SimulatorReport.parse(list(), images()));
+
+    test('what can never run again starts checked', () async {
+      final scanner = _Scanner();
+      final cubit = CleanerAppStorageCubit(scanner: scanner);
+      addTearDown(cubit.close);
+      final run = cubit.scan();
+      scanner.done!.complete(xcodeReport());
+      await run;
+      expect(cubit.state.simulatorSelected, {'runtime:BAD', 'device:OLD'});
+      expect(cubit.state.simulatorSelectedBytes, (700 + 30) * _mb);
+      cubit.toggleSimulator('runtime:OK');
+      expect(cubit.state.simulatorSelectedBytes, (700 + 30 + 800) * _mb);
+    });
+
+    testWidgets('Xcode deletes through simctl after a confirmation', (
+      tester,
+    ) async {
+      final (simctl, calls) = fakeSimctl();
+      final (scanner, cubit, cleaned, _) = await pump(
+        tester,
+        simulators: simctl,
+      );
+      await tester.tap(find.byKey(const ValueKey('cleaner-app-storage-scan')));
+      await tester.pump();
+      scanner.done!.complete(xcodeReport());
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('cleaner-app-storage-toggle-xcode')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Unusable runtimes'), findsOneWidget);
+      expect(find.text('iOS 27.2 · 24B8117'), findsOneWidget);
+      // Simulators fold into one row per reason, opened on demand.
+      expect(find.text('Simulators whose runtime is gone (1)'), findsOneWidget);
+      expect(find.text('iPhone 16 · iOS 18.3'), findsNothing);
+      await tester.tap(find.text('Simulators whose runtime is gone (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('iPhone 16 · iOS 18.3'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey('cleaner-app-storage-sim-clean')),
+      );
+      await tester.pumpAndSettle();
+      // Nothing is deleted before the confirmation.
+      expect(calls.where((c) => c.contains('delete')), isEmpty);
+      await tester.tap(
+        find.byKey(const ValueKey('cleaner-app-storage-sim-confirm')),
+      );
+      await tester.pumpAndSettle();
+      expect(calls.where((c) => c.contains('delete')).toList(), [
+        ['delete', 'OLD'],
+        ['runtime', 'delete', 'BAD'],
+      ]);
+      // CoreSimulator's files never went through the Trash pipeline.
+      expect(cleaned, isEmpty);
+      expect(
+        find.byKey(const ValueKey('cleaner-app-storage-sim-freed')),
+        findsOneWidget,
+      );
+      expect(cubit.state.report!.simulators!.items.map((i) => i.id), ['OK']);
+      expect(cubit.state.selectedSimulators, isEmpty);
     });
   });
 }

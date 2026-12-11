@@ -1,6 +1,7 @@
 import '../../app_insights/app_insights_models.dart';
 import '../docker/docker_storage.dart';
 import '../editor_storage/editor_storage_models.dart';
+import '../xcode/simulator_storage.dart';
 
 /// What a file or folder holds for its app.
 enum AppSpaceKind {
@@ -138,11 +139,16 @@ class AppSpaceReport {
   /// CLI. Null until read (it arrives with the complete report).
   final DockerReport? docker;
 
+  /// Xcode's simulator runtimes and simulators, read through `simctl` on
+  /// macOS. Null until read (it arrives with the complete report).
+  final SimulatorReport? simulators;
+
   const AppSpaceReport({
     required this.entries,
     required this.generatedAt,
     this.complete = true,
     this.docker,
+    this.simulators,
   });
 
   AppSpaceReport withDocker(DockerReport? docker) => AppSpaceReport(
@@ -150,7 +156,27 @@ class AppSpaceReport {
     generatedAt: generatedAt,
     complete: complete,
     docker: docker,
+    simulators: simulators,
   );
+
+  AppSpaceReport withSimulators(SimulatorReport? simulators) => AppSpaceReport(
+    entries: entries,
+    generatedAt: generatedAt,
+    complete: complete,
+    docker: docker,
+    simulators: simulators,
+  );
+
+  /// Xcode, which the simulators are shown inside.
+  AppSpaceEntry? get xcodeApp => simulators?.isReady == true
+      ? entries
+            .where(
+              (entry) =>
+                  entry.app.packageFamilyName?.toLowerCase() ==
+                  'com.apple.dt.xcode',
+            )
+            .firstOrNull
+      : null;
 
   /// The installed app that Docker's images and containers belong to: they
   /// are shown inside its row. Docker without an app (Colima, a plain dockerd)
@@ -181,6 +207,7 @@ class AppSpaceReport {
           generatedAt: generatedAt,
           complete: complete,
           docker: docker,
+          simulators: simulators,
         );
 }
 

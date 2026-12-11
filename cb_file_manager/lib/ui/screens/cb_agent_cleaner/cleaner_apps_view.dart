@@ -173,13 +173,6 @@ class _CleanerAppsViewState extends State<CleanerAppsView> {
         if (report.isPartial || report.warnings.isNotEmpty)
           _PartialReportBanner(message: l10n.cleanerAppsPartialBanner),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Text(
-            widget.scanHint ?? l10n.cleanerAppsQuickScanHint,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: _SummaryCards(cubit: widget.cubit, state: state),
         ),
@@ -190,6 +183,7 @@ class _CleanerAppsViewState extends State<CleanerAppsView> {
             state: state,
             searchController: _searchController,
             onSearchChanged: _onSearchChanged,
+            hint: widget.scanHint ?? l10n.cleanerAppsQuickScanHint,
           ),
         ),
         const Divider(height: 1),
@@ -544,11 +538,15 @@ class _FiltersToolbar extends StatelessWidget {
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
 
+  /// How sizes are measured: behind an info icon, not on the page.
+  final String hint;
+
   const _FiltersToolbar({
     required this.cubit,
     required this.state,
     required this.searchController,
     required this.onSearchChanged,
+    required this.hint,
   });
 
   @override
@@ -581,6 +579,15 @@ class _FiltersToolbar extends StatelessWidget {
                 showCheckmark: false,
               ),
             _ViewOptionsMenu(cubit: cubit, state: state),
+            CbTooltip(
+              message: hint,
+              child: Icon(
+                Icons.info_outline_rounded,
+                key: const ValueKey<String>('cleaner-apps-scan-hint'),
+                size: 18,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         );
       },
@@ -929,8 +936,8 @@ class _AppRow extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final app = profile.app;
-    final usageLabel = _compactUsageLabel(l10n, profile.usage, evaluatedAt);
-    final sizeLabel = _profileSizeLabel(l10n, profile);
+    final usageLabel = _compactUsageLabel(profile.usage, evaluatedAt, l10n);
+    final sizeLabel = _profileSizeLabel(profile);
     final attentionColor = Colors.orange.shade800;
 
     return Container(
@@ -976,40 +983,36 @@ class _AppRow extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        if (isAttention) ...[
-                          _MetaBadge(
-                            label: l10n.cleanerAppsAttentionBadge,
-                            color: attentionColor,
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Flexible(
-                          child: Text(
-                            usageLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: isAttention
-                                  ? attentionColor
-                                  : theme.colorScheme.onSurfaceVariant,
-                              fontWeight: isAttention ? FontWeight.w600 : null,
+                    if (isAttention || usageLabel != null) ...[
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          if (isAttention) ...[
+                            _MetaBadge(
+                              label: l10n.cleanerAppsAttentionBadge,
+                              color: attentionColor,
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _installedDateLabel(context, app),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                            const SizedBox(width: 6),
+                          ],
+                          if (usageLabel != null)
+                            Flexible(
+                              child: Text(
+                                usageLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: isAttention
+                                      ? attentionColor
+                                      : theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: isAttention
+                                      ? FontWeight.w600
+                                      : null,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -1157,6 +1160,12 @@ class _DetailsHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final app = profile.app;
+    final byline = [
+      if (app.publisher?.trim() case final publisher? when publisher.isNotEmpty)
+        publisher,
+      if (app.version?.trim() case final version? when version.isNotEmpty)
+        l10n.cleanerAppsVersion(version),
+    ].join(' · ');
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1172,22 +1181,15 @@ class _DetailsHeader extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (app.publisher?.trim().isNotEmpty ?? false)
+              if (byline.isNotEmpty)
                 Text(
-                  app.publisher!,
+                  byline,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-              if (app.version?.trim().isNotEmpty ?? false) ...[
-                const SizedBox(height: 3),
-                Text(
-                  l10n.cleanerAppsVersion(app.version!),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
               const SizedBox(height: 3),
               Text(
                 _installedDateLabel(context, app),
@@ -1231,7 +1233,7 @@ class _DetailsMetrics extends StatelessWidget {
               label: l10n.cleanerAppsConfirmedFootprint,
               value: profile.confirmedSizeBytes > 0
                   ? FormatUtils.formatFileSize(profile.confirmedSizeBytes)
-                  : _profileSizeLabel(l10n, profile),
+                  : _profileSizeLabel(profile),
             ),
           ),
           Container(width: 1, height: 34, color: theme.dividerColor),
@@ -1239,7 +1241,9 @@ class _DetailsMetrics extends StatelessWidget {
           Expanded(
             child: _CompactMetric(
               label: l10n.cleanerAppsFilterStale,
-              value: _compactUsageLabel(l10n, profile.usage, evaluatedAt),
+              value:
+                  _compactUsageLabel(profile.usage, evaluatedAt, l10n) ??
+                  _unknownMark,
               valueColor: isAttention ? attentionColor : null,
             ),
           ),
@@ -1391,7 +1395,7 @@ class _StorageEntryTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final size = entry.sizeBytes > 0
         ? FormatUtils.formatFileSize(entry.sizeBytes)
-        : l10n.cleanerAppsUnknown;
+        : _unknownMark;
     final technicalDetails =
         '${_measurementLabel(l10n, entry.measurementQuality)} • ${_attributionLabel(l10n, entry.attributionConfidence)}';
     return Container(
@@ -1657,24 +1661,26 @@ IconData _storageKindIcon(AppStorageKind kind) {
   }
 }
 
-String _profileSizeLabel(AppLocalizations l10n, AppStorageProfile profile) {
+/// A size or date not known yet: a dash, not a word on every row.
+const String _unknownMark = '—';
+
+String _profileSizeLabel(AppStorageProfile profile) {
   final bytes = profile.bestKnownSizeBytes;
   if (bytes <= 0 &&
       (profile.measurementQuality == MeasurementQuality.partial ||
           profile.measurementQuality == MeasurementQuality.unknown)) {
-    return l10n.cleanerAppsUnknown;
+    return _unknownMark;
   }
   return FormatUtils.formatFileSize(bytes);
 }
 
-String _compactUsageLabel(
-  AppLocalizations l10n,
+/// Null when the app's last use is not known.
+String? _compactUsageLabel(
   AppUsageEvidence usage,
   DateTime evaluatedAt,
+  AppLocalizations l10n,
 ) {
   final date = usage.lastOpenedAt;
-  if (date == null || date.isAfter(evaluatedAt)) {
-    return l10n.cleanerAppsUsageUnknownCompact;
-  }
+  if (date == null || date.isAfter(evaluatedAt)) return null;
   return l10n.cleanerAppsNotOpenedForDays(evaluatedAt.difference(date).inDays);
 }

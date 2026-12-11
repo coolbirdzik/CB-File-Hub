@@ -7098,6 +7098,31 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get cleanerDockerConfirmTitle => '要从 Docker 中删除吗？';
   @override
+  String get cleanerSimulatorsTitle => '模拟器';
+  @override
+  String get cleanerSimulatorsUnusableRuntimes => '不可用的运行时';
+  @override
+  String get cleanerSimulatorsUnsupportedRuntimes => '当前 Xcode 不使用的运行时';
+  @override
+  String get cleanerSimulatorsInstalledRuntimes => '正在使用的运行时 · 需要时会重新下载';
+  @override
+  String get cleanerSimulatorsOrphanDevices => '运行时已不存在的模拟器';
+  @override
+  String get cleanerSimulatorsUnsupportedDevices => '当前 Xcode 无法运行的模拟器';
+  @override
+  String cleanerSimulatorsClean(String size) => '删除（$size）';
+  @override
+  String get cleanerSimulatorsConfirmTitle => '使用 simctl 删除？';
+  @override
+  String get cleanerSimulatorsConfirmBody =>
+      '将永久删除，与 Xcode 的“组件”设置相同。这些模拟器中的应用和数据会丢失。';
+  @override
+  String get cleanerSimulatorsRunning => '正在使用 simctl 删除…';
+  @override
+  String cleanerSimulatorsFreed(String size) => '已释放约 $size';
+  @override
+  String cleanerSimulatorsFailed(String error) => 'simctl 无法删除：$error';
+  @override
   String get cleanerDockerConfirmBody =>
       'Docker 会永久删除这些内容，不会移到废纸篓。镜像和构建缓存可以重新下载或构建，但卷中的数据无法恢复。';
   @override

@@ -331,8 +331,14 @@ void main() {
     final date = MaterialLocalizations.of(
       context,
     ).formatMediumDate(now.subtract(const Duration(days: 30)));
-    expect(find.text('Installed or updated: $date'), findsWidgets);
-    expect(find.text('Installed or updated: Unknown'), findsWidgets);
+    // The details show the date; the rows leave it out.
+    expect(cubit.state.selectedAppId, 'alpha');
+    expect(find.text('Installed or updated: $date'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('cleaner-app-row-beta')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Installed or updated: Unknown'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('cleaner-apps-view-options')));
     await tester.pumpAndSettle();
     await tester.tap(

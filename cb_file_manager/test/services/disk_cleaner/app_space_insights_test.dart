@@ -270,4 +270,42 @@ void main() {
       isFalse,
     );
   });
+  test('apps not measured yet are listed with an unknown size', () {
+    const notes = InstalledAppInfo(
+      id: 'notes',
+      displayName: 'Notes',
+      source: InstalledAppSource.macApp,
+      installLocation: '/Applications/Notes.app',
+    );
+    const command = InstalledAppInfo(
+      id: 'git',
+      displayName: 'git',
+      source: InstalledAppSource.executable,
+    );
+    final report = AppSpaceInsights.toAppStorageReport(
+      AppSpaceReport(
+        entries: [chatter],
+        generatedAt: DateTime(2026, 12, 11),
+        complete: false,
+      ),
+      isPartial: false,
+      pendingApps: [chatter.app, notes, command],
+      usageByAppId: {
+        'notes': AppUsageEvidence(
+          lastOpenedAt: DateTime(2026, 12, 1),
+          source: AppUsageSource.spotlight,
+        ),
+      },
+    );
+    // Chatter keeps its measured sizes; PATH commands stay off the page.
+    expect(report.apps.map((p) => p.app.id), ['chatter', 'notes']);
+    final listed = report.findApp('notes')!;
+    expect(listed.measurementQuality, MeasurementQuality.unknown);
+    expect(listed.confirmedSizeBytes, 0);
+    expect(listed.cleanableBytes, 0);
+    expect(listed.entries.single.path, '/Applications/Notes.app');
+    expect(listed.entries.single.kind, AppStorageKind.install);
+    expect(listed.usage.lastOpenedAt, DateTime(2026, 12, 1));
+    expect(report.findApp('chatter')!.confirmedSizeBytes, greaterThan(0));
+  });
 }

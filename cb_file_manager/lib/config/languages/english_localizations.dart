@@ -7599,6 +7599,36 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get cleanerDockerConfirmTitle => 'Remove from Docker?';
   @override
+  String get cleanerSimulatorsTitle => 'Simulators';
+  @override
+  String get cleanerSimulatorsUnusableRuntimes => 'Unusable runtimes';
+  @override
+  String get cleanerSimulatorsUnsupportedRuntimes =>
+      'Runtimes this Xcode does not use';
+  @override
+  String get cleanerSimulatorsInstalledRuntimes =>
+      'Runtimes in use · downloaded again when needed';
+  @override
+  String get cleanerSimulatorsOrphanDevices =>
+      'Simulators whose runtime is gone';
+  @override
+  String get cleanerSimulatorsUnsupportedDevices =>
+      'Simulators this Xcode cannot run';
+  @override
+  String cleanerSimulatorsClean(String size) => 'Delete ($size)';
+  @override
+  String get cleanerSimulatorsConfirmTitle => 'Delete with simctl?';
+  @override
+  String get cleanerSimulatorsConfirmBody =>
+      'Deleted for good, as in Xcode\'s Components settings. Apps and data in these simulators are lost.';
+  @override
+  String get cleanerSimulatorsRunning => 'Deleting with simctl…';
+  @override
+  String cleanerSimulatorsFreed(String size) => 'Freed about $size';
+  @override
+  String cleanerSimulatorsFailed(String error) =>
+      'simctl could not delete: $error';
+  @override
   String get cleanerDockerConfirmBody =>
       'Docker deletes these for good; they do not go to the Trash. Images and build cache can be downloaded or rebuilt, but volume data cannot.';
   @override

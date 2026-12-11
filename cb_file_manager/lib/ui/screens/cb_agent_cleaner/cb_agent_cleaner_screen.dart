@@ -521,6 +521,12 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
   /// macOS/Linux: the App storage scan feeds the Apps page.
   StreamSubscription<CleanerAppStorageState>? _appStorageSub;
   AppSpaceReport? _lastPosixAppReport;
+
+  /// Installed apps listed on the Apps page before the scan measures them.
+  List<InstalledAppInfo> _posixInventory = const [];
+
+  /// The Apps page shows [_posixInventory] alone: no size is measured yet.
+  bool _showsPosixAppListOnly = false;
   Map<String, AppUsageEvidence> _posixUsage = const {};
   bool _posixUsageRequested = false;
   final ValueNotifier<FullDiskScanProgress?> _appInsightsProgressListenable =
@@ -1497,8 +1503,17 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
   /// unless it has results already (or [refresh] asks for new ones).
   void _startPosixAppInsights({required bool refresh}) {
     final storage = _appStorageCubit.state;
-    if (storage.status == CleanerAppStorageStatus.scanning) return;
     final report = storage.report;
+    if (storage.status == CleanerAppStorageStatus.scanning) {
+      // Started from App storage: show what it has measured so far.
+      if (report != null) {
+        _publishPosixAppInsights(report);
+      } else if (_appStorageReport == null) {
+        _appInsightsCubit.setLoading();
+        unawaited(_listPosixApps());
+      }
+      return;
+    }
     if (!refresh && report != null) {
       _publishPosixAppInsights(report);
       return;
@@ -1506,6 +1521,50 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     if (_appStorageReport == null) _appInsightsCubit.setLoading();
     if (refresh) _posixUsageRequested = false;
     unawaited(_appStorageCubit.scan());
+    unawaited(_listPosixApps());
+  }
+
+  /// Lists the installed apps on the Apps page right away, sizes unknown;
+  /// the scan's partial reports fill the sizes in. Spotlight's last-used
+  /// dates are read meanwhile.
+  Future<void> _listPosixApps() async {
+    final List<InstalledAppInfo> apps;
+    try {
+      apps = await _smartCleanInstalledApps();
+    } catch (error) {
+      debugPrint('Cleaner installed apps: $error');
+      return;
+    }
+    if (!mounted || apps.isEmpty) return;
+    _posixInventory = apps;
+    if (!_posixUsageRequested &&
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      _posixUsageRequested = true;
+      unawaited(_loadMacAppUsage(apps));
+    }
+    final storage = _appStorageCubit.state;
+    final measured = storage.report;
+    if (measured != null) {
+      // A partial report beat the list here: add the apps it lacks.
+      if (!measured.complete) _publishPosixAppInsights(measured);
+      return;
+    }
+    // A failed or cancelled scan says so itself; a refresh keeps the
+    // previous sizes until new ones arrive.
+    if (!storage.isMeasuring || _appStorageReport != null) return;
+    _publishPosixAppList();
+  }
+
+  void _publishPosixAppList() {
+    _publishAppInsightsReport(
+      AppSpaceInsights.toAppStorageReport(
+        AppSpaceReport(entries: const [], generatedAt: DateTime.now()),
+        usageByAppId: _posixUsage,
+        isPartial: false,
+        pendingApps: _posixInventory,
+      ),
+    );
+    _showsPosixAppListOnly = true;
   }
 
   void _onAppStorageState(CleanerAppStorageState state) {
@@ -1533,30 +1592,40 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         !_posixUsageRequested &&
         defaultTargetPlatform == TargetPlatform.macOS) {
       _posixUsageRequested = true;
-      unawaited(_loadMacAppUsage(report));
+      unawaited(
+        _loadMacAppUsage([for (final entry in report.entries) entry.app]),
+      );
     }
   }
 
   void _publishPosixAppInsights(AppSpaceReport report) {
     _lastPosixAppReport = report;
+    _showsPosixAppListOnly = false;
     _publishAppInsightsReport(
       AppSpaceInsights.toAppStorageReport(
         report,
         usageByAppId: _posixUsage,
         isPartial: !report.complete && !_appStorageCubit.state.isMeasuring,
+        // Until the bundles are measured, some apps have no size yet.
+        pendingApps: report.complete ? const [] : _posixInventory,
       ),
     );
   }
 
   /// Spotlight's last-used dates for the Apps page's "not opened" filter.
-  Future<void> _loadMacAppUsage(AppSpaceReport report) async {
-    final usage = await MacAppUsage.load([
-      for (final entry in report.entries) entry.app,
-    ]).timeout(const Duration(seconds: 5), onTimeout: () => const {});
+  Future<void> _loadMacAppUsage(List<InstalledAppInfo> apps) async {
+    final usage = await MacAppUsage.load(
+      apps,
+    ).timeout(const Duration(seconds: 5), onTimeout: () => const {});
     if (!mounted) return;
     _posixUsage = usage;
     final latest = _appStorageCubit.state.report;
-    if (latest != null) _publishPosixAppInsights(latest);
+    if (latest != null) {
+      _publishPosixAppInsights(latest);
+    } else if (_showsPosixAppListOnly && _appStorageCubit.state.isMeasuring) {
+      // Only the app list is on screen: give it the dates.
+      _publishPosixAppList();
+    }
   }
 
   /// macOS: reveal the bundle in Finder. Linux: open the folder holding the
@@ -1652,6 +1721,12 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     }
     // Gone from both pages; its data shows on Leftovers after a scan.
     _appStorageCubit.dropApp(app.id);
+    _posixInventory = [
+      for (final listed in _posixInventory)
+        if (listed.id != app.id) listed,
+    ];
+    // The next scan reads the installed apps again.
+    _smartCleanAppsFuture = null;
     _appLeftoversGeneration++;
     _appLeftoversDiscoveryJob?.cancel();
     _appLeftoversDiscoveryJob = null;
@@ -3400,17 +3475,24 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         HardwareKeyboard.instance.isMetaPressed;
     final isShift = HardwareKeyboard.instance.isShiftPressed;
     // A Mac's ⌫ key is backspace; forward Delete needs fn. Use Finder's
-    // ⌘⌫ (Trash) and ⌥⌘⌫ (delete immediately). Checked before the
-    // Ctrl/⌘ shortcuts below because ⌘ also counts as Ctrl there.
+    // ⌘⌫ (Trash) and ⌥⌘⌫ (delete immediately), plus ⇧⌫ as the Mac
+    // spelling of Windows' Shift+Delete. Checked before the Ctrl/⌘
+    // shortcuts below because ⌘ also counts as Ctrl there.
     final macPermanentDelete =
         DesktopShortcuts.isMacOS &&
-        DesktopShortcuts.matches(
-          event,
-          LogicalKeyboardKey.backspace,
-          meta: true,
-          alt: true,
-          includeRepeats: true,
-        );
+        (DesktopShortcuts.matches(
+              event,
+              LogicalKeyboardKey.backspace,
+              meta: true,
+              alt: true,
+              includeRepeats: true,
+            ) ||
+            DesktopShortcuts.matches(
+              event,
+              LogicalKeyboardKey.backspace,
+              shift: true,
+              includeRepeats: true,
+            ));
     final macTrashDelete =
         DesktopShortcuts.isMacOS &&
         DesktopShortcuts.matches(
@@ -3668,16 +3750,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (_usesPosixAppInsights)
-                  Text(
-                    l.cleanerAppsUtilityDescription,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else
+                // macOS and Linux: the title says enough.
+                if (!_usesPosixAppInsights)
                   ValueListenableBuilder<FullDiskScanProgress?>(
                     valueListenable: _appInsightsProgressListenable,
                     builder: (context, progress, child) {

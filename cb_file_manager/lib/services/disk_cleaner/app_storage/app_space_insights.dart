@@ -10,12 +10,17 @@ abstract final class AppSpaceInsights {
   static bool isListed(InstalledAppInfo app) =>
       app.source != InstalledAppSource.executable;
 
+  /// [pendingApps] are installed apps the scan may not have measured yet:
+  /// those missing from [report] are listed with an unknown size, so the
+  /// page shows every app at once and fills the sizes in as they arrive.
   static AppStorageReport toAppStorageReport(
     AppSpaceReport report, {
     Map<String, AppUsageEvidence> usageByAppId = const {},
     List<String> warnings = const [],
     bool? isPartial,
+    List<InstalledAppInfo> pendingApps = const [],
   }) {
+    final listed = {for (final entry in report.entries) entry.app.id};
     return AppStorageReport(
       drivePath: '/',
       generatedAt: report.generatedAt,
@@ -30,6 +35,23 @@ abstract final class AppSpaceInsights {
               app: entry.app,
               usage: usageByAppId[entry.app.id] ?? const AppUsageEvidence(),
               entries: _entries(entry),
+            ),
+        for (final app in pendingApps)
+          if (isListed(app) && listed.add(app.id))
+            AppStorageProfile(
+              app: app,
+              usage: usageByAppId[app.id] ?? const AppUsageEvidence(),
+              entries: [
+                if (app.installLocation case final install?
+                    when install.isNotEmpty)
+                  AppStorageEntry(
+                    path: install,
+                    kind: AppStorageKind.install,
+                    sizeBytes: 0,
+                    measurementQuality: MeasurementQuality.unknown,
+                    attributionConfidence: AttributionConfidence.confirmed,
+                  ),
+              ],
             ),
       ],
     );

@@ -6,6 +6,7 @@ import '../../services/disk_cleaner/app_storage/app_space_analyzer.dart';
 import '../../services/disk_cleaner/app_storage/app_space_models.dart';
 import '../../services/disk_cleaner/app_storage/running_processes.dart';
 import '../../services/disk_cleaner/docker/docker_storage.dart';
+import '../../services/disk_cleaner/xcode/simulator_storage.dart';
 
 /// Runs one App storage analysis. [cancel] stops a running one; its future
 /// then completes with null.
@@ -90,7 +91,16 @@ class IsolateAppStorageScanner implements AppStorageScanner {
     (SendPort, AppSpaceEnvironment, List<InstalledAppInfo>) args,
   ) async {
     final (send, environment, apps) = args;
-    // Docker answers on its own; read it while the folders are walked.
+    // Docker and simctl answer on their own; read them while the folders
+    // are walked.
+    final simulators = environment.operatingSystem == 'macos'
+        ? SimulatorTool().load().catchError(
+            (Object error) => SimulatorReport(
+              status: SimulatorStatus.failed,
+              message: '$error',
+            ),
+          )
+        : Future<SimulatorReport?>.value();
     final docker = DockerTool().load().timeout(
       const Duration(minutes: 1),
       onTimeout: () => const DockerReport(
@@ -108,7 +118,12 @@ class IsolateAppStorageScanner implements AppStorageScanner {
               send.send(('progress', current, total)),
           onPartial: (partial) => send.send(('partial', partial)),
         );
-    send.send(('done', report.withDocker(await docker)));
+    // Docker may take up to a minute more: show every app's size meanwhile.
+    send.send(('partial', report));
+    send.send((
+      'done',
+      report.withDocker(await docker).withSimulators(await simulators),
+    ));
   }
 
   @override

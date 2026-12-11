@@ -7582,6 +7582,35 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get cleanerDockerConfirmTitle => 'Xoá khỏi Docker?';
   @override
+  String get cleanerSimulatorsTitle => 'Simulator';
+  @override
+  String get cleanerSimulatorsUnusableRuntimes => 'Runtime hỏng';
+  @override
+  String get cleanerSimulatorsUnsupportedRuntimes =>
+      'Runtime Xcode hiện tại không dùng';
+  @override
+  String get cleanerSimulatorsInstalledRuntimes =>
+      'Runtime đang dùng · tải lại khi cần';
+  @override
+  String get cleanerSimulatorsOrphanDevices => 'Simulator đã mất runtime';
+  @override
+  String get cleanerSimulatorsUnsupportedDevices =>
+      'Simulator Xcode hiện tại không chạy được';
+  @override
+  String cleanerSimulatorsClean(String size) => 'Xoá ($size)';
+  @override
+  String get cleanerSimulatorsConfirmTitle => 'Xoá bằng simctl?';
+  @override
+  String get cleanerSimulatorsConfirmBody =>
+      'Xoá vĩnh viễn, như trong mục Components của Xcode. App và dữ liệu trong các simulator này sẽ mất.';
+  @override
+  String get cleanerSimulatorsRunning => 'Đang xoá bằng simctl…';
+  @override
+  String cleanerSimulatorsFreed(String size) => 'Đã giải phóng khoảng $size';
+  @override
+  String cleanerSimulatorsFailed(String error) =>
+      'simctl không xoá được: $error';
+  @override
   String get cleanerDockerConfirmBody =>
       'Docker xoá vĩnh viễn các mục này, không chuyển vào Thùng rác. Image và build cache có thể tải hoặc build lại, còn dữ liệu trong volume thì không.';
   @override
