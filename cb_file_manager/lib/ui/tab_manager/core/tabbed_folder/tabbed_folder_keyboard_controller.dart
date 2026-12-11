@@ -255,6 +255,10 @@ class TabbedFolderKeyboardController {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  /// The Explorer-style range anchor: the last plain or Ctrl pick. Shift
+  /// picks extend from it without moving it.
+  String? get rangeAnchorPath => _keyboardRangeAnchorPath;
+
   void clearFocus() {
     focusedPath = null;
     _keyboardRangeAnchorPath = null;

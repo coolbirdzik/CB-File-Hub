@@ -2426,6 +2426,53 @@ void main() {
     },
   );
 
+  testWidgets('Shift+click spans from the anchor like Explorer', (
+    tester,
+  ) async {
+    await mount(tester);
+    SelectionState selection() => tester
+        .widget<BrowserLikeFileSurface>(find.byType(BrowserLikeFileSurface))
+        .selectionState;
+    Future<void> click(String name, {bool shift = false}) async {
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.text(name), warnIfMissed: false);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    // Shrinking: the range stays anchored at 179.
+    await click('Torrent 179.mp4');
+    await click('Torrent 176.mp4', shift: true);
+    expect(selection().selectedFilePaths, {
+      '/179.torrent',
+      '/178.torrent',
+      '/177.torrent',
+      '/176.torrent',
+    });
+    await click('Torrent 178.mp4', shift: true);
+    expect(selection().selectedFilePaths, {'/179.torrent', '/178.torrent'});
+
+    // Crossing the anchor drops the items on the other side.
+    await click('Torrent 177.mp4');
+    await click('Torrent 175.mp4', shift: true);
+    expect(selection().selectedFilePaths, {
+      '/177.torrent',
+      '/176.torrent',
+      '/175.torrent',
+    });
+    await click('Torrent 179.mp4', shift: true);
+    expect(selection().selectedFilePaths, {
+      '/179.torrent',
+      '/178.torrent',
+      '/177.torrent',
+    });
+
+    // A plain click replaces the range.
+    await click('Torrent 172.mp4');
+    expect(selection().selectedFilePaths, {'/172.torrent'});
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'browser selection, range selection, keyboard and pagination stay consistent',
     (tester) async {

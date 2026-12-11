@@ -1194,11 +1194,14 @@ class _TorrentScreenState extends State<TorrentScreen> {
       previousSelectedPath: previous,
     );
     final paths = _data.entries.map(_filePath).toList();
-    if (shiftSelect &&
-        previous != null &&
-        paths.contains(previous) &&
-        paths.contains(path)) {
-      final a = paths.indexOf(previous), b = paths.indexOf(path);
+    // Like Explorer, Shift+click spans from the anchor (the last plain or
+    // Ctrl pick), not from the previous Shift+click.
+    final anchor = [
+      _keyboard?.rangeAnchorPath,
+      previous,
+    ].firstWhere((p) => p != null && paths.contains(p), orElse: () => null);
+    if (shiftSelect && anchor != null && paths.contains(path)) {
+      final a = paths.indexOf(anchor), b = paths.indexOf(path);
       _selectRange(
         folderPaths: {},
         filePaths: paths.sublist(a < b ? a : b, (a > b ? a : b) + 1).toSet(),
@@ -1206,6 +1209,9 @@ class _TorrentScreenState extends State<TorrentScreen> {
         ctrlSelect: ctrlSelect,
       );
     } else {
+      // No usable anchor: this pick becomes one, so a stale anchor can't
+      // keep turning later Shift+clicks into plain picks.
+      if (shiftSelect) _keyboard?.focusPickedPath(path, shiftSelect: false);
       _selection.add(ToggleFileSelection(path, ctrlSelect: ctrlSelect));
     }
   }
