@@ -396,6 +396,33 @@ void main() {
     expect(find.text('db1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  test('date sorts open newest first and keep undated hosts last', () async {
+    SshProfile host(String id, {DateTime? used, DateTime? created}) =>
+        SshProfile(
+          id: id,
+          name: id,
+          host: 'h',
+          username: 'u',
+          lastUsedAt: used,
+          createdAt: created,
+        );
+    final hosts = [
+      host('never'),
+      host('old', used: DateTime(2026, 1), created: DateTime(2026, 3)),
+      host('new', used: DateTime(2026, 6), created: DateTime(2026, 2)),
+    ];
+    List<String> sorted(SshHostSortController sort) =>
+        (List.of(hosts)..sort(sort.compare)).map((p) => p.id).toList();
+    final saved = <String>[];
+    final sort = SshHostSortController(save: (v) async => saved.add(v));
+    await sort.select(SshHostSortField.lastUsed);
+    expect(sorted(sort), ['new', 'old', 'never']);
+    await sort.select(SshHostSortField.lastUsed);
+    expect(sorted(sort), ['old', 'new', 'never']);
+    await sort.select(SshHostSortField.created);
+    expect(sorted(sort), ['old', 'new', 'never']);
+    expect(saved, ['lastUsed:desc', 'lastUsed:asc', 'created:desc']);
+  });
   test('host sort restores a saved order and ignores unknown values', () async {
     final restored = SshHostSortController(load: () async => 'host:desc');
     await restored.initialize();

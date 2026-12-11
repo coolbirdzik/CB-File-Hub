@@ -749,6 +749,8 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get sshGroup => '分组';
   @override
+  String get sshLastUsed => '最近使用';
+  @override
   String get sshAuthMethod => '身份验证';
   @override
   String get sshPasswordAuth => '密码';

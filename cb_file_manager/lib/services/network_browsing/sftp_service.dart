@@ -63,7 +63,8 @@ class SFTPService extends NetworkServiceBase implements SftpFileAccess {
     try {
       await disconnect();
       final profile = SshProfile(
-        id: '',
+        // A saved host's id, so the connection counts as a use of it.
+        id: additionalOptions?['profileId'] as String? ?? '',
         name: host,
         host: host,
         username: username,

@@ -6,6 +6,7 @@ import 'package:cb_file_manager/ui/components/common/grid_list_collection.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
 import 'package:cb_file_manager/ui/screens/ssh/ssh_host_list_item.dart';
 import 'package:cb_file_manager/ui/screens/ssh/ssh_host_sort.dart';
+import 'package:cb_file_manager/ui/screens/ssh/ssh_section.dart';
 import 'package:cb_file_manager/ui/screens/ssh/ssh_workspace_screen.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
 import 'package:flutter/gestures.dart';
@@ -143,6 +144,63 @@ void main() {
   });
 
   for (final mode in [ViewMode.list, ViewMode.details, ViewMode.grid]) {
+    testWidgets('SSH ${mode.name} empty space has its own context menu', (
+      tester,
+    ) async {
+      await pumpWorkspace(tester, mode);
+      final area = tester.getRect(
+        find.byWidgetPredicate((w) => w is GridListCollection),
+      );
+      await tester.tapAt(
+        area.bottomRight - const Offset(24, 24),
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      for (final label in ['View mode', 'Sort by', 'Add host', 'Refresh']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      // Host commands belong to the host card's menu only.
+      expect(find.text('Copy SSH link'), findsNothing);
+      await tester.tap(find.text('Select All'));
+      await tester.pumpAndSettle();
+      expect(selected(tester), {'Alpha', 'Beta', 'Gamma'});
+      // The keyboard still acts on what the menu selected.
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(CbButton, 'Delete'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      // With hosts selected, empty space also acts on the selection.
+      await tester.tapAt(
+        area.bottomRight - const Offset(24, 24),
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(CbButton, 'Delete'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      // A host card still opens its own menu, not the empty-space one.
+      await tester.tap(find.text('Alpha'), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Copy SSH link'), findsOneWidget);
+      expect(find.text('Add host'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      // So does a section folder: it opens, it is not empty space.
+      final keys = find.byKey(const ValueKey('ssh-section-keys'));
+      await tester.tap(keys, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Add host'), findsNothing);
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final tabs = tester
+          .element(find.byType(SshWorkspaceScreen))
+          .read<TabManagerBloc>();
+      expect(tabs.state.activeTab?.path, SshSection.keys.path);
+      expect(tester.takeException(), isNull);
+    });
     testWidgets('SSH ${mode.name} copies a complete command for a saved key', (
       tester,
     ) async {

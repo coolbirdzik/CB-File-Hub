@@ -29,6 +29,10 @@ class SshProfile {
   final String id, name, host, username, password, group;
   final int port;
   final String? keyId, proxyId;
+
+  /// When the host was saved, and when a connection to it last succeeded.
+  /// Null for hosts saved before these were recorded, and for never-used hosts.
+  final DateTime? createdAt, lastUsedAt;
   const SshProfile({
     required this.id,
     required this.name,
@@ -39,7 +43,25 @@ class SshProfile {
     this.keyId,
     this.proxyId,
     this.group = '',
+    this.createdAt,
+    this.lastUsedAt,
   });
+
+  SshProfile withDates({DateTime? createdAt, DateTime? lastUsedAt}) =>
+      SshProfile(
+        id: id,
+        name: name,
+        host: host,
+        username: username,
+        port: port,
+        password: password,
+        keyId: keyId,
+        proxyId: proxyId,
+        group: group,
+        createdAt: createdAt ?? this.createdAt,
+        lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+      );
+
   String get authority =>
       Uri(userInfo: username, host: host, port: port).authority;
 
@@ -68,6 +90,9 @@ class SshProfile {
     'keyId': keyId,
     'proxyId': proxyId,
     'group': group,
+    if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
+    if (lastUsedAt != null)
+      'lastUsedAt': lastUsedAt!.toUtc().toIso8601String(),
   };
   factory SshProfile.fromJson(Map<String, dynamic> j) => SshProfile(
     id: j['id'],
@@ -79,7 +104,12 @@ class SshProfile {
     keyId: j['keyId'],
     proxyId: j['proxyId'],
     group: j['group'] ?? '',
+    createdAt: _date(j['createdAt']),
+    lastUsedAt: _date(j['lastUsedAt']),
   );
+
+  static DateTime? _date(Object? value) =>
+      value is String ? DateTime.tryParse(value)?.toLocal() : null;
 }
 
 class SshStoredKey {
@@ -248,10 +278,36 @@ class SshProfileStore extends ChangeNotifier {
     return operation;
   }
 
+  /// An edit keeps the stored creation and last-use dates: the dialogs that
+  /// rebuild a profile from their fields do not carry them.
   Future<void> saveProfile(SshProfile p) => _change(() {
+    final old = _profiles.where((e) => e.id == p.id).firstOrNull;
     _profiles.removeWhere((e) => e.id == p.id);
-    _profiles.add(p);
+    _profiles.add(
+      old == null
+          ? p.withDates(createdAt: p.createdAt ?? DateTime.now())
+          : p.withDates(
+              createdAt: p.createdAt ?? old.createdAt,
+              lastUsedAt: _latest(p.lastUsedAt, old.lastUsedAt),
+            ),
+    );
   });
+
+  static DateTime? _latest(DateTime? a, DateTime? b) =>
+      a == null || (b != null && b.isAfter(a)) ? b : a;
+
+  /// Records a successful connection to a saved host. An unsaved profile
+  /// (empty or unknown id) is not written.
+  Future<void> markUsed(String id, [DateTime? at]) async {
+    if (id.isEmpty || !_profiles.any((p) => p.id == id)) return;
+    final when = at ?? DateTime.now();
+    await _change(() {
+      final index = _profiles.indexWhere((p) => p.id == id);
+      if (index >= 0) {
+        _profiles[index] = _profiles[index].withDates(lastUsedAt: when);
+      }
+    });
+  }
 
   /// Forwarding rules through the host go with it.
   Future<void> deleteProfile(String id) => _change(() {
@@ -390,6 +446,7 @@ class SshProfileStore extends ChangeNotifier {
             group: profile.group,
             keyId: keyId,
             proxyId: proxyId,
+            createdAt: DateTime.now(),
           ),
         );
         hostsAdded++;
@@ -509,10 +566,12 @@ class SshConnector {
     try {
       await client.authenticated;
       onPhase?.call(SshConnectPhase.connected);
-      return client;
     } catch (_) {
       client.close();
       rethrow;
     }
+    // A failed vault write must not fail a connection that succeeded.
+    unawaited(store.markUsed(profile.id).catchError((Object _) {}));
+    return client;
   }
 }

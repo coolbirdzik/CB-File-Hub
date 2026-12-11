@@ -271,6 +271,7 @@ abstract class AppLocalizations {
   String get sshOpenTerminal;
   String get sshBrowseFiles;
   String get sshGroup;
+  String get sshLastUsed;
   String get sshAuthMethod;
   String get sshPasswordAuth;
   String get sshKeyAuth;

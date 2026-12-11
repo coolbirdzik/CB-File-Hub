@@ -144,6 +144,43 @@ void main() {
     },
   );
 
+  test('edits keep creation and last-use dates; markUsed records use', () async {
+    final store = SshProfileStore();
+    await store.saveProfile(
+      const SshProfile(id: '1', name: 'box', host: 'h', username: 'u'),
+    );
+    final created = store.profiles.single.createdAt;
+    expect(created, isNotNull);
+    expect(store.profiles.single.lastUsedAt, isNull);
+    final used = DateTime(2026, 1, 2, 3, 4, 5);
+    await store.markUsed('1', used);
+    // An unsaved profile is not written.
+    await store.markUsed('');
+    await store.markUsed('missing');
+    // The host dialog rebuilds the profile without its dates.
+    await store.saveProfile(
+      const SshProfile(id: '1', name: 'renamed', host: 'h', username: 'u'),
+    );
+    final reloaded = SshProfileStore();
+    await reloaded.load();
+    final profile = reloaded.profiles.single;
+    expect(profile.name, 'renamed');
+    expect(profile.createdAt, created);
+    expect(profile.lastUsedAt, used);
+  });
+
+  test('profiles saved before dates were kept load without them', () {
+    final profile = SshProfile.fromJson({
+      'id': '1',
+      'name': 'old',
+      'host': 'h',
+      'username': 'u',
+    });
+    expect(profile.createdAt, isNull);
+    expect(profile.lastUsedAt, isNull);
+    expect(profile.toJson().containsKey('createdAt'), isFalse);
+  });
+
   test('a failed vault read aborts the change without writing', () async {
     final storage = _UnreadableVault();
     final store = SshProfileStore(storage: storage);

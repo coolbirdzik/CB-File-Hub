@@ -823,6 +823,8 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get sshGroup => 'Grup';
   @override
+  String get sshLastUsed => 'Son kullanım';
+  @override
   String get sshAuthMethod => 'Kimlik doğrulama';
   @override
   String get sshPasswordAuth => 'Parola';

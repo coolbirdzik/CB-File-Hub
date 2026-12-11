@@ -816,6 +816,8 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get sshGroup => 'Nhóm';
   @override
+  String get sshLastUsed => 'Dùng gần nhất';
+  @override
   String get sshAuthMethod => 'Xác thực';
   @override
   String get sshPasswordAuth => 'Mật khẩu';

@@ -1,15 +1,18 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../design_system/cb_design_system.dart';
 import '../../components/common/optimized_interaction_handler.dart';
+import '../../components/common/shared_file_context_menu.dart';
 import '../../utils/item_interaction_style.dart';
 import '../../widgets/compact_list_content.dart';
 
 /// A workspace section shown among the hosts the way the file browser shows
 /// a folder among files: click selects on desktop, double click or Enter
-/// opens it, a tap opens it on mobile.
+/// opens it, a tap opens it on mobile, a right-click shows its own menu.
 class SshFolderItem extends StatefulWidget {
   const SshFolderItem({
     super.key,
@@ -21,12 +24,14 @@ class SshFolderItem extends StatefulWidget {
     required this.isSelected,
     required this.onSelect,
     required this.onOpen,
+    required this.openLabel,
   });
 
   final IconData icon;
   final String name, detail;
   final bool isGrid, isDesktop, isSelected;
   final VoidCallback onSelect, onOpen;
+  final String openLabel;
 
   @override
   State<SshFolderItem> createState() => _SshFolderItemState();
@@ -73,6 +78,11 @@ class _SshFolderItemState extends State<SshFolderItem> {
       child: OptimizedInteractionLayer(
         onTap: widget.isDesktop ? _select : widget.onOpen,
         onDoubleTap: widget.isDesktop ? widget.onOpen : null,
+        onSecondaryTapUp: (details) {
+          _focus.requestFocus();
+          if (!widget.isSelected) widget.onSelect();
+          unawaited(_showMenu(details.globalPosition));
+        },
         child: widget.isGrid
             ? LayoutBuilder(
                 builder: (context, constraints) => constraints.maxWidth < 200
@@ -103,6 +113,26 @@ class _SshFolderItemState extends State<SshFolderItem> {
       ),
     ),
   );
+
+  Future<void> _showMenu(Offset position) async {
+    await showContextMenuPopup(
+      context: context,
+      globalPosition: position,
+      sections: [
+        ContextMenuSection(
+          actions: [
+            ContextMenuAction(
+              id: 'open',
+              label: widget.openLabel,
+              icon: PhosphorIconsLight.folderOpen,
+              onSelected: (_) => widget.onOpen(),
+            ),
+          ],
+        ),
+      ],
+    );
+    if (mounted) _focus.requestFocus();
+  }
 
   Widget _tile(double size) {
     final colors = context.cbColors;

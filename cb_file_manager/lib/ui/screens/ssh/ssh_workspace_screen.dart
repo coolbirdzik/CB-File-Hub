@@ -392,6 +392,7 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
         password: p.password,
         port: p.port,
         additionalOptions: {
+          'profileId': p.id,
           'keyId': p.keyId,
           'proxyId': p.proxyId,
           'trustPrompt':
@@ -492,6 +493,15 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
     );
   });
 
+  Future<void> _copyPublicKey(SshStoredKey key) async {
+    await Clipboard.setData(ClipboardData(text: key.publicKey));
+    if (mounted) AppToast.success(context, '${context.tr.copied}${key.name}');
+  }
+
+  Future<void> _forgetHost(String address) => _run(() async {
+    if (await _confirm(address)) await store.forgetHost(address);
+  });
+
   Future<void> _deleteKey(SshStoredKey key) => _run(() async {
     if (store.profiles.any((p) => p.keyId == key.id)) {
       setState(() => _error = context.tr.sshKeyInUse);
@@ -590,7 +600,8 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
                   if (!_loaded && _error == null)
                     const LinearProgressIndicator(minHeight: 2),
                   Expanded(
-                    child: switch (_section) {
+                    child: _withSectionMenu(context, switch (_section) {
+                      // The host collection has its own empty-space menu.
                       SshSection.hosts => _hostsSection(context),
                       SshSection.keys => _keysSection(
                         context,
@@ -602,7 +613,7 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
                         context,
                         compact: compact,
                       ),
-                    },
+                    }),
                   ),
                 ],
               ),
@@ -977,6 +988,14 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
     return _cachedHostCollection = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: _clearHostSelection,
+      // A host card answers its own right-click; this one is empty space.
+      onSecondaryTapUp: (details) => unawaited(
+        showContextMenuPopup(
+          context: context,
+          globalPosition: details.globalPosition,
+          sections: _backgroundMenuSections(context),
+        ),
+      ),
       child: entries.isEmpty
           ? _empty(
               context,
@@ -1056,6 +1075,7 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
       isSelected: _selected(id),
       onSelect: () => _selectHostEntry(id),
       onOpen: () => navigateNetworkTab(context, widget.tabId, section.path),
+      openLabel: tr.open,
     );
   }
 
@@ -1065,6 +1085,8 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
         SshHostSortField.host => tr.host,
         SshHostSortField.username => tr.username,
         SshHostSortField.group => tr.sshGroup,
+        SshHostSortField.lastUsed => tr.sshLastUsed,
+        SshHostSortField.created => tr.columnDateCreated,
       };
 
   IconData _sortIcon(SshHostSortField field) => switch (field) {
@@ -1072,6 +1094,8 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
     SshHostSortField.host => PhosphorIconsLight.globe,
     SshHostSortField.username => PhosphorIconsLight.user,
     SshHostSortField.group => PhosphorIconsLight.folders,
+    SshHostSortField.lastUsed => PhosphorIconsLight.clockCounterClockwise,
+    SshHostSortField.created => PhosphorIconsLight.calendarPlus,
   };
 
   /// The file browser's sort icon, with the host fields.
@@ -1187,6 +1211,228 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
         menuTooltip: tr.moreOptions,
         menuBuilder: (menuContext) => _hostMenuSections(menuContext, p),
       ),
+    );
+  }
+
+  /// The file browser's empty-space menu: view and sort, then the host
+  /// collection's commands.
+  List<ContextMenuSection> _backgroundMenuSections(BuildContext context) {
+    final tr = context.tr;
+    ContextMenuAction action(
+      String id,
+      IconData icon,
+      String label,
+      FutureOr<void> Function() run, {
+      bool checked = false,
+    }) => ContextMenuAction(
+      id: id,
+      label: label,
+      icon: icon,
+      isChecked: checked,
+      onSelected: (_) => run(),
+    );
+
+    return [
+      ContextMenuSection(
+        actions: [
+          ContextMenuAction(
+            id: 'view_submenu',
+            label: tr.viewModeTooltip,
+            icon: PhosphorIconsLight.eye,
+            childSections: [
+              ContextMenuSection(
+                actions: [
+                  for (final mode in SshWorkspaceScreen.viewModes)
+                    action(
+                      'view_${mode.name}',
+                      switch (mode) {
+                        ViewMode.grid => PhosphorIconsLight.squaresFour,
+                        ViewMode.details => PhosphorIconsLight.rows,
+                        _ => PhosphorIconsLight.listBullets,
+                      },
+                      switch (mode) {
+                        ViewMode.grid => tr.viewModeGrid,
+                        ViewMode.details => tr.viewModeDetails,
+                        _ => tr.viewModeList,
+                      },
+                      () => _run(() => _view.select(mode)),
+                      checked: _view.mode == mode,
+                    ),
+                ],
+              ),
+            ],
+          ),
+          ContextMenuAction(
+            id: 'sort_submenu',
+            label: tr.sortByTooltip,
+            icon: _sort.ascending
+                ? PhosphorIconsLight.sortAscending
+                : PhosphorIconsLight.sortDescending,
+            childSections: [
+              ContextMenuSection(
+                actions: [
+                  // The active field shows its direction; choosing it again
+                  // flips it, as in the toolbar menu.
+                  for (final field in SshHostSortField.values)
+                    action(
+                      'ssh_sort_${field.name}',
+                      field != _sort.field
+                          ? _sortIcon(field)
+                          : _sort.ascending
+                          ? PhosphorIconsLight.arrowUp
+                          : PhosphorIconsLight.arrowDown,
+                      _sortLabel(tr, field),
+                      () => _run(() => _sort.select(field)),
+                      checked: field == _sort.field,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      ContextMenuSection(
+        actions: [
+          action('ssh_add_host', PhosphorIconsLight.plus, tr.sshAddHost, _edit),
+          // The selection, as in the toolbar's more menu.
+          if (_selectedProfiles.isNotEmpty) ...[
+            action(
+              'copy',
+              PhosphorIconsLight.copy,
+              tr.copy,
+              () => _holdProfiles(false),
+            ),
+            action(
+              'cut',
+              PhosphorIconsLight.scissors,
+              tr.cut,
+              () => _holdProfiles(true),
+            ),
+            ContextMenuAction(
+              id: 'delete',
+              label: tr.delete,
+              icon: PhosphorIconsLight.trash,
+              isDestructive: true,
+              onSelected: (_) => _deleteProfiles(),
+            ),
+          ],
+          if (_clipboard.value != null)
+            action(
+              'paste',
+              PhosphorIconsLight.clipboardText,
+              tr.pasteHere,
+              _pasteProfiles,
+            ),
+          if (store.profiles.isNotEmpty)
+            action(
+              'select_all',
+              PhosphorIconsLight.checks,
+              tr.selectAll,
+              _selectAllHosts,
+            ),
+        ],
+      ),
+      ContextMenuSection(
+        actions: [
+          action(
+            'ssh_transfer',
+            PhosphorIconsLight.arrowsLeftRight,
+            tr.sshFileTransfer,
+            _openTransfer,
+          ),
+          action(
+            'ssh_import_app',
+            PhosphorIconsLight.downloadSimple,
+            tr.sshImportFromApp,
+            _importFromApp,
+          ),
+          action(
+            'ssh_import_key',
+            PhosphorIconsLight.key,
+            tr.sshImportKey,
+            () => _keyDialog(generate: false),
+          ),
+        ],
+      ),
+      ContextMenuSection(
+        actions: [
+          action(
+            'refresh',
+            PhosphorIconsLight.arrowsClockwise,
+            tr.refresh,
+            _load,
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// Right-click on a section's empty space, as on the host collection's:
+  /// what the section adds, then refresh. Rows answer with their own menu.
+  Widget _withSectionMenu(BuildContext context, Widget child) {
+    if (_section == SshSection.hosts) return child;
+    final tr = context.tr;
+    final actions = switch (_section) {
+      SshSection.keys => [
+        _menuAction(
+          'ssh_generate_key',
+          PhosphorIconsLight.plus,
+          tr.sshGenerateKey,
+          () => _keyDialog(generate: true),
+        ),
+        _menuAction(
+          'ssh_import_key',
+          PhosphorIconsLight.key,
+          tr.sshImportKey,
+          () => _keyDialog(generate: false),
+        ),
+      ],
+      SshSection.proxies => [
+        _menuAction(
+          'ssh_add_proxy',
+          PhosphorIconsLight.plus,
+          tr.sshAddProxy,
+          () => showSshProxyDialog(context, store),
+        ),
+        _menuAction(
+          'ssh_import_app',
+          PhosphorIconsLight.downloadSimple,
+          tr.sshImportFromApp,
+          _importFromApp,
+        ),
+      ],
+      SshSection.forwards => [
+        _menuAction(
+          'ssh_add_forward',
+          PhosphorIconsLight.plus,
+          tr.sshAddForward,
+          () => showSshForwardDialog(context, store),
+        ),
+      ],
+      SshSection.knownHosts || SshSection.hosts => <ContextMenuAction>[],
+    };
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTapUp: (details) => unawaited(
+        showContextMenuPopup(
+          context: context,
+          globalPosition: details.globalPosition,
+          sections: [
+            if (actions.isNotEmpty) ContextMenuSection(actions: actions),
+            ContextMenuSection(
+              actions: [
+                _menuAction(
+                  'refresh',
+                  PhosphorIconsLight.arrowsClockwise,
+                  tr.refresh,
+                  _load,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      child: child,
     );
   }
 
@@ -1357,17 +1603,27 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
             badge: key.publicKey.split(' ').first,
             subtitle: key.fingerprint,
             selectableSubtitle: true,
+            menu: [
+              _menuAction(
+                'ssh_copy_public_key',
+                PhosphorIconsLight.copy,
+                tr.sshCopyPublicKey,
+                () => _copyPublicKey(key),
+              ),
+              _menuAction(
+                'delete',
+                PhosphorIconsLight.trash,
+                tr.delete,
+                () => _deleteKey(key),
+                danger: true,
+              ),
+            ],
             trailing: [
               CbButton.icon(
                 icon: PhosphorIconsLight.copy,
                 tooltip: tr.sshCopyPublicKey,
                 size: CbButtonSize.sm,
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: key.publicKey));
-                  if (context.mounted) {
-                    AppToast.success(context, '${tr.copied}${key.name}');
-                  }
-                },
+                onPressed: () => _copyPublicKey(key),
               ),
               CbButton.icon(
                 icon: PhosphorIconsLight.trash,
@@ -1390,6 +1646,14 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
               title: key.name,
               subtitle: key.path,
               onPressed: () => _keyDialog(generate: false, localKey: key),
+              menu: [
+                _menuAction(
+                  'ssh_import_key',
+                  PhosphorIconsLight.downloadSimple,
+                  tr.sshImportKey,
+                  () => _keyDialog(generate: false, localKey: key),
+                ),
+              ],
               trailing: [
                 if (compact)
                   CbButton.icon(
@@ -1434,16 +1698,21 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
             title: entry.key,
             subtitle: entry.value,
             selectableSubtitle: true,
+            menu: [
+              _menuAction(
+                'ssh_forget_host',
+                PhosphorIconsLight.shieldSlash,
+                tr.sshForgetHost,
+                () => _forgetHost(entry.key),
+                danger: true,
+              ),
+            ],
             trailing: [
               CbButton.icon(
                 icon: PhosphorIconsLight.shieldSlash,
                 tooltip: tr.sshForgetHost,
                 size: CbButtonSize.sm,
-                onPressed: () => _run(() async {
-                  if (await _confirm(entry.key)) {
-                    await store.forgetHost(entry.key);
-                  }
-                }),
+                onPressed: () => _forgetHost(entry.key),
               ),
             ],
           ),
@@ -1475,6 +1744,21 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
             badge: proxy.protocol,
             subtitle: '${proxy.host}:${proxy.port}',
             onPressed: () => showSshProxyDialog(context, store, proxy: proxy),
+            menu: [
+              _menuAction(
+                'edit',
+                PhosphorIconsLight.pencilSimple,
+                tr.edit,
+                () => showSshProxyDialog(context, store, proxy: proxy),
+              ),
+              _menuAction(
+                'delete',
+                PhosphorIconsLight.trash,
+                tr.delete,
+                () => _deleteProxy(proxy),
+                danger: true,
+              ),
+            ],
             trailing: [
               CbButton.icon(
                 icon: PhosphorIconsLight.pencilSimple,
@@ -1565,6 +1849,18 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
       ),
     };
     final local = SshForward.address(f.bindHost, state.boundPort ?? f.bindPort);
+    final canCopy =
+        state.status == SshTunnelStatus.running &&
+        f.type != SshForwardType.remote;
+    Future<void> copyLocal() async {
+      await Clipboard.setData(ClipboardData(text: local));
+      if (context.mounted) AppToast.success(context, '${tr.copied}$local');
+    }
+
+    void edit() => showSshForwardDialog(context, store, forward: f);
+    void delete() => _run(() async {
+      if (await _confirm(title)) await store.deleteForward(f.id);
+    });
     void toggle() => active
         ? _tunnels.stop(f.id)
         : _run(
@@ -1610,22 +1906,41 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
           ),
         ],
       ),
-      onPressed: active
-          ? null
-          : () => showSshForwardDialog(context, store, forward: f),
+      onPressed: active ? null : edit,
+      menu: [
+        _menuAction(
+          'ssh_forward_toggle',
+          active ? PhosphorIconsLight.stop : PhosphorIconsLight.play,
+          active ? tr.sshForwardStop : tr.sshForwardStart,
+          toggle,
+          enabled: profile != null,
+        ),
+        if (canCopy)
+          _menuAction('copy', PhosphorIconsLight.copy, tr.copy, copyLocal),
+        // A running tunnel is stopped before it is changed.
+        _menuAction(
+          'edit',
+          PhosphorIconsLight.pencilSimple,
+          tr.edit,
+          edit,
+          enabled: !active,
+        ),
+        _menuAction(
+          'delete',
+          PhosphorIconsLight.trash,
+          tr.delete,
+          delete,
+          enabled: !active,
+          danger: true,
+        ),
+      ],
       trailing: [
-        if (state.status == SshTunnelStatus.running &&
-            f.type != SshForwardType.remote)
+        if (canCopy)
           CbButton.icon(
             icon: PhosphorIconsLight.copy,
             tooltip: tr.copy,
             size: CbButtonSize.sm,
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: local));
-              if (context.mounted) {
-                AppToast.success(context, '${tr.copied}$local');
-              }
-            },
+            onPressed: copyLocal,
           ),
         if (compact)
           CbButton.icon(
@@ -1651,19 +1966,13 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
           icon: PhosphorIconsLight.pencilSimple,
           tooltip: tr.edit,
           size: CbButtonSize.sm,
-          onPressed: active
-              ? null
-              : () => showSshForwardDialog(context, store, forward: f),
+          onPressed: active ? null : edit,
         ),
         CbButton.icon(
           icon: PhosphorIconsLight.trash,
           tooltip: tr.delete,
           size: CbButtonSize.sm,
-          onPressed: active
-              ? null
-              : () => _run(() async {
-                  if (await _confirm(title)) await store.deleteForward(f.id);
-                }),
+          onPressed: active ? null : delete,
         ),
       ],
     );
@@ -1781,6 +2090,22 @@ class _GroupHeader extends StatelessWidget {
 
 /// A settings-card style row: icon tile, title with an optional badge, a
 /// monospace detail line and trailing actions.
+ContextMenuAction _menuAction(
+  String id,
+  IconData icon,
+  String label,
+  FutureOr<void> Function() run, {
+  bool enabled = true,
+  bool danger = false,
+}) => ContextMenuAction(
+  id: id,
+  label: label,
+  icon: icon,
+  isEnabled: enabled,
+  isDestructive: danger,
+  onSelected: (_) => run(),
+);
+
 class _SshItemRow extends StatelessWidget {
   const _SshItemRow({
     super.key,
@@ -1793,6 +2118,7 @@ class _SshItemRow extends StatelessWidget {
     this.onPressed,
     this.selectableSubtitle = false,
     this.muted = false,
+    this.menu = const [],
   });
 
   final IconData icon;
@@ -1805,8 +2131,27 @@ class _SshItemRow extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool selectableSubtitle, muted;
 
+  /// The row's right-click menu: its trailing buttons' commands. Without it
+  /// a right-click falls through to the section's empty-space menu.
+  final List<ContextMenuAction> menu;
+
   @override
   Widget build(BuildContext context) {
+    final row = _row(context);
+    if (menu.isEmpty) return row;
+    return GestureDetector(
+      onSecondaryTapUp: (details) => unawaited(
+        showContextMenuPopup(
+          context: context,
+          globalPosition: details.globalPosition,
+          sections: [ContextMenuSection(actions: menu)],
+        ),
+      ),
+      child: row,
+    );
+  }
+
+  Widget _row(BuildContext context) {
     final c = context.cbColors;
     final detailStyle = CbTypography.monoSm.copyWith(color: c.textSecondary);
     return CbSurface(

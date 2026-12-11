@@ -818,6 +818,8 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get sshGroup => 'Group';
   @override
+  String get sshLastUsed => 'Last used';
+  @override
   String get sshAuthMethod => 'Authentication';
   @override
   String get sshPasswordAuth => 'Password';

@@ -1300,7 +1300,11 @@ class DiskCleanerService {
       required void Function(String path, Object error) onError,
     }) async {
       final paths = [item.path];
-      final ok = permanent
+      // A Recycle Bin entry is deleted from the bin whatever [permanent]
+      // says; moving it to the bin again would leave it there.
+      final ok = item.isRecycleBinItem || item.categoryId == 'recycle_bin'
+          ? await trash.deleteRecycleBinEntries(paths, onError: onError)
+          : permanent
           ? await trash.deleteMultiplePermanently(
               paths,
               chunkSize: 1,
@@ -1675,42 +1679,64 @@ class DiskCleanerService {
       }
     }
 
-    // 2) Items already inside the Recycle Bin still go through the
-    // per-item COM/PowerShell path. These are usually a small set.
-    for (int i = 0; i < binItems.length; i++) {
-      final item = binItems[i];
-      AppLogger.info(
-        '[DiskCleaner] Processing delete from Recycle Bin: ${item.path}',
+    // 2) Items already inside the Recycle Bin: one batch, deleted from the
+    // bin. Only the entries that fail are asked about, one at a time.
+    if (binItems.isNotEmpty) {
+      await Future<void>.delayed(Duration.zero);
+      const binLabel = 'delete from Recycle Bin';
+      final paths = binItems.map((item) => item.path).toList(growable: false);
+      final batchBytes = binItems.fold<int>(
+        0,
+        (sum, item) => sum + item.sizeBytes,
       );
-      report(done, total, item.path);
+      bytesInFlight = 0;
+      report(done, total, paths.first);
+      final deleteErrors = <String, Object>{};
+      Set<String> ok;
+      Object? batchError;
       try {
-        final ok = await trash.deleteFromWindowsRecycleBin(item.path);
-        if (ok) {
-          recordSuccess(item, actionLabel: 'Deleted from Recycle Bin');
-        } else {
-          await resolveFailedItem(
-            item,
-            fallbackReason: 'Failed to delete from Recycle Bin',
-            actionLabel: 'delete from Recycle Bin',
-          );
-        }
-      } on FileSystemException catch (e) {
-        await resolveFailedItem(
-          item,
-          fallbackReason: e.message,
-          error: e,
-          actionLabel: 'delete from Recycle Bin',
+        ok = await trash.deleteRecycleBinEntries(
+          paths,
+          onChunkStart: (path, completed, _) =>
+              report(done + completed, total, path),
+          onBytes: (bytes) => bytesInFlight = math.max(
+            bytesInFlight,
+            math.min(batchBytes, bytes),
+          ),
+          onError: (path, error) => deleteErrors[path] = error,
         );
       } catch (e) {
-        await resolveFailedItem(
-          item,
-          fallbackReason: '$e',
-          actionLabel: 'delete from Recycle Bin',
+        ok = const <String>{};
+        batchError = e;
+      }
+      bytesInFlight = 0;
+      bytesSettled += batchBytes;
+      var binSuccessCount = 0;
+      var binSuccessBytes = 0;
+      for (final item in binItems) {
+        if (ok.contains(item.path)) {
+          recordSuccess(item, log: false);
+          binSuccessCount++;
+          binSuccessBytes += item.sizeBytes;
+        } else {
+          final error = deleteErrors[item.path] ?? batchError;
+          await resolveFailedItem(
+            item,
+            fallbackReason: error is FileSystemException
+                ? error.message
+                : error?.toString() ?? 'Failed to delete from Recycle Bin',
+            error: error,
+            actionLabel: binLabel,
+          );
+        }
+        done++;
+        report(done, total, item.path);
+      }
+      if (binSuccessCount > 0) {
+        AppLogger.info(
+          '[DiskCleaner] Deleted from Recycle Bin | success=$binSuccessCount | bytes=$binSuccessBytes | first=${binItems.first.path}',
         );
       }
-      settleBytes([item]);
-      done++;
-      report(done, total, item.path);
     }
 
     return CleanReport(

@@ -330,6 +330,7 @@ class _SshHostDialogState extends State<SshHostDialog> {
           password: p.password,
           port: p.port,
           additionalOptions: {
+            'profileId': p.id,
             'keyId': p.keyId,
             'proxyId': p.proxyId,
             'trustPrompt':
@@ -340,7 +341,9 @@ class _SshHostDialogState extends State<SshHostDialog> {
         if (!result.success) {
           throw StateError(result.errorMessage ?? 'SFTP connection failed');
         }
-        if (_save) await _store.saveProfile(p);
+        if (_save) {
+          await _store.saveProfile(p.withDates(lastUsedAt: DateTime.now()));
+        }
         if (!mounted) return;
         widget.onConnected?.call(result.connectedPath!);
       } else {

@@ -1,3 +1,4 @@
+import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/services/ssh/local_ssh_discovery.dart';
 import 'package:cb_file_manager/services/ssh/ssh_profile_store.dart';
 import 'package:cb_file_manager/services/ssh/ssh_tunnel_manager.dart';
@@ -164,7 +165,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.widgetWithText(GestureDetector, 'Add forward').last);
+    await tester.tap(find.widgetWithText(CbButton, 'Add forward'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('ssh-forward-host')));

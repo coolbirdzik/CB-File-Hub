@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:cb_native/cb_native.dart';
@@ -395,21 +396,186 @@ class TrashManager {
     }
   }
 
+  static final RegExp _recycleBinPayload = RegExp(
+    r'^[A-Z]:\\\$RECYCLE\.BIN\\[^\\]+\\\$R[^\\]+$',
+    caseSensitive: false,
+  );
+
+  /// Whether [path] is the `$R` payload of a Recycle Bin entry,
+  /// `X:\$Recycle.Bin\<SID>\$R…`: the path the bin scan reports for it.
+  ///
+  /// With [ownerSid], only an entry in that user's folder of the bin.
+  static bool isRecycleBinPayloadPath(String path, {String? ownerSid}) {
+    if (!_recycleBinPayload.hasMatch(path)) return false;
+    final parts = path.split(r'\');
+    if (parts.any((part) => part == '.' || part == '..')) return false;
+    return ownerSid == null ||
+        parts[parts.length - 2].toUpperCase() == ownerSid.toUpperCase();
+  }
+
+  static String? _currentUserSid;
+  static bool _currentUserSidRead = false;
+
+  /// The SID of the user this process runs as, such as `S-1-5-21-…`; null
+  /// when it cannot be read.
+  ///
+  /// The Shell lists only this user's bin. An elevated process could also
+  /// reach other users' folders, so direct deletes stay inside this one.
+  static String? currentUserSid() {
+    if (_currentUserSidRead) return _currentUserSid;
+    _currentUserSidRead = true;
+    if (!Platform.isWindows) return null;
+    try {
+      final advapi = DynamicLibrary.open('advapi32.dll');
+      final convert = advapi
+          .lookupFunction<
+            Int32 Function(Pointer<Void>, Pointer<Pointer<Utf16>>),
+            int Function(Pointer<Void>, Pointer<Pointer<Utf16>>)
+          >('ConvertSidToStringSidW');
+      final localFree = DynamicLibrary.open('kernel32.dll')
+          .lookupFunction<
+            Pointer<Void> Function(Pointer<Void>),
+            Pointer<Void> Function(Pointer<Void>)
+          >('LocalFree');
+      _currentUserSid = using((arena) {
+        // TOKEN_USER: a SID pointer and its attributes, then the SID.
+        const size = 256;
+        final buffer = arena<Uint8>(size);
+        final returnLength = arena<Uint32>();
+        final ok = win32.GetTokenInformation(
+          win32.HANDLE(Pointer.fromAddress(win32.GetCurrentProcessToken())),
+          win32.TokenUser,
+          buffer.cast(),
+          size,
+          returnLength,
+        );
+        if (!ok.value) return null;
+        final sid = buffer.cast<Pointer<Void>>().value;
+        final text = arena<Pointer<Utf16>>();
+        if (convert(sid, text) == 0) return null;
+        try {
+          return text.value.toDartString();
+        } finally {
+          localFree(text.value.cast());
+        }
+      });
+    } catch (e) {
+      AppLogger.warning('[TrashManager] Could not read the user SID: $e');
+    }
+    return _currentUserSid;
+  }
+
+  /// The `$I` metadata file of the entry whose payload is [payloadPath].
+  static String recycleBinMetadataPath(String payloadPath) {
+    final name = payloadPath.lastIndexOf(r'\') + 1;
+    return '${payloadPath.substring(0, name)}\$I'
+        '${payloadPath.substring(name + 2)}';
+  }
+
   /// Permanently delete a file from the Windows Recycle Bin
   Future<bool> deleteFromWindowsRecycleBin(String recycleBinPath) async {
     if (!Platform.isWindows) {
       return false;
     }
+    final sid = currentUserSid();
+    if (sid != null && isRecycleBinPayloadPath(recycleBinPath, ownerSid: sid)) {
+      return (await deleteRecycleBinEntries([
+        recycleBinPath,
+      ])).contains(recycleBinPath);
+    }
+    return _deleteFromRecycleBinViaShell(recycleBinPath);
+  }
 
+  /// Permanently deletes Recycle Bin entries, given as the paths the bin
+  /// scan reports for them. Returns the paths that were deleted.
+  ///
+  /// `$R` payload paths are deleted directly in one batch, and then the `$I`
+  /// metadata file of each one that went. The Shell route started one
+  /// PowerShell per entry, and each one listed the whole bin only to find
+  /// the path it had been given, so emptying a large bin took minutes. Other
+  /// paths still go through the Shell, one at a time.
+  ///
+  /// [onChunkStart] and [onBytes] report the direct batch as
+  /// [deleteMultiplePermanently] does; done counts across all [paths].
+  Future<Set<String>> deleteRecycleBinEntries(
+    List<String> paths, {
+    void Function(String currentPath, int done, int total)? onChunkStart,
+    void Function(String path, Object error)? onError,
+    void Function(int removedBytes)? onBytes,
+  }) async {
+    if (!Platform.isWindows || paths.isEmpty) return <String>{};
+    final direct = <String>[];
+    final viaShell = <String>[];
+    // Without the SID, every entry takes the Shell route: slow, but it can
+    // only reach this user's bin.
+    final sid = currentUserSid();
+    for (final path in paths) {
+      (sid != null && isRecycleBinPayloadPath(path, ownerSid: sid)
+              ? direct
+              : viaShell)
+          .add(path);
+    }
+    final succeeded = <String>{};
+    if (direct.isNotEmpty) {
+      // A `$R` file keeps its original extension; a `$R….mp4` in the bin
+      // owns no AI subtitles, so skip that lookup for every one.
+      final removed = await runZoned(
+        () => deleteMultiplePermanently(
+          direct,
+          chunkSize: direct.length,
+          onChunkStart: (path, done, _) =>
+              onChunkStart?.call(path, done, paths.length),
+          onError: onError,
+          onBytes: onBytes,
+        ),
+        zoneValues: {_subtitleCascade: true},
+      );
+      succeeded.addAll(removed);
+      // Only after the payload is gone: the bin ignores a `$I` without its
+      // `$R`, but a `$R` without its `$I` would keep its space, unlisted.
+      final metadata = [
+        for (final path in direct)
+          if (removed.contains(path) &&
+              File(recycleBinMetadataPath(path)).existsSync())
+            recycleBinMetadataPath(path),
+      ];
+      if (metadata.isNotEmpty) {
+        await runZoned(
+          () => deleteMultiplePermanently(metadata, chunkSize: metadata.length),
+          zoneValues: {_subtitleCascade: true},
+        );
+      }
+    }
+    var done = direct.length;
+    for (final path in viaShell) {
+      onChunkStart?.call(path, done, paths.length);
+      if (await _deleteFromRecycleBinViaShell(path)) {
+        succeeded.add(path);
+      } else {
+        onError?.call(
+          path,
+          FileSystemException('Failed to delete from Recycle Bin', path),
+        );
+      }
+      done++;
+    }
+    return succeeded;
+  }
+
+  Future<bool> _deleteFromRecycleBinViaShell(String recycleBinPath) async {
+    final escapedPath = recycleBinPath.replaceAll("'", "''");
     try {
       final result = await Process.run('powershell.exe', [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
         '-Command',
         '''
         \$shell = New-Object -ComObject Shell.Application
         \$recycleBin = \$shell.NameSpace(0xa)
-        
+
         foreach (\$item in \$recycleBin.Items()) {
-            if (\$item.Path -eq '$recycleBinPath') {
+            if (\$item.Path -eq '$escapedPath') {
                 Remove-Item -Path "\$(\$item.Path)" -Recurse -Force
                 Write-Output "Deleted"
                 exit 0
