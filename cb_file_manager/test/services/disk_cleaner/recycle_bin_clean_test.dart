@@ -105,6 +105,9 @@ void main() {
       expect(result.succeeded, hasLength(50));
       expect(result.freedBytes, 500);
     },
+    // Recycle Bin cleanup is Windows-only: elsewhere CleanerPathSafety
+    // rejects bin items, so they never reach the trash manager.
+    skip: !Platform.isWindows,
   );
 
   test('a failed Recycle Bin entry is retried from the bin', () async {
@@ -133,5 +136,5 @@ void main() {
     ]);
     expect(result.succeeded, [ok.path]);
     expect(result.skippedByUser, [locked.path]);
-  });
+  }, skip: !Platform.isWindows);
 }
