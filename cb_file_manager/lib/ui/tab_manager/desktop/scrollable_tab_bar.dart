@@ -100,6 +100,11 @@ class ScrollableTabBar extends StatefulWidget {
     this.showWindowControls = true,
   });
 
+  /// How far the strip moves per unit of vertical wheel delta. Above 1 so a
+  /// notch moves about a tab, not a fraction of one; the user's lines per
+  /// notch setting still scales it.
+  static const double wheelSpeed = 2.5;
+
   @override
   State<ScrollableTabBar> createState() => _ScrollableTabBarState();
 }
@@ -108,6 +113,33 @@ class _ScrollableTabBarState extends State<ScrollableTabBar> {
   // Create a scroll controller for the horizontal scroll view
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _stripAreaKey = GlobalKey();
+
+  /// Where the wheel animation is heading. The next notch adds to it, not to
+  /// the offset part-way through the animation, so quick notches add up.
+  double? _wheelTarget;
+
+  void _scrollByWheel(double delta) {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    // Clamped every time: closing tabs shrinks the extent.
+    final target = ((_wheelTarget ?? position.pixels) + delta)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if (target == position.pixels && _wheelTarget == null) return;
+    _wheelTarget = target;
+    _scrollController
+        .animateTo(
+          target,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() {
+          // A newer notch keeps its own target; anything else that ended the
+          // animation (a jump, a resize) makes the live offset the base again.
+          if (_wheelTarget == target) _wheelTarget = null;
+        });
+  }
+
   bool _stripBoundsReportScheduled = false;
 
   @override
@@ -179,31 +211,19 @@ class _ScrollableTabBarState extends State<ScrollableTabBar> {
                 return Listener(
                   key: _stripAreaKey,
                   onPointerSignal: (PointerSignalEvent event) {
-                    if (event is PointerScrollEvent) {
-                      // Support both horizontal trackpad gestures and the
-                      // vertical mouse wheel while the pointer is over the tab
-                      // strip.
-                      final delta = event.scrollDelta.dx.abs() > 0
-                          ? event.scrollDelta.dx
-                          : event.scrollDelta.dy;
-
+                    // The vertical mouse wheel scrolls the strip sideways.
+                    // Horizontal scrolls (trackpad, Shift+wheel) are left to
+                    // the strip's own Scrollable, which follows them exactly.
+                    if (event is PointerScrollEvent &&
+                        event.scrollDelta.dx == 0 &&
+                        event.scrollDelta.dy != 0) {
+                      // Only the handler that wins the event scrolls.
                       GestureBinding.instance.pointerSignalResolver.register(
                         event,
-                        (_) {},
-                      );
-
-                      if (delta == 0.0) return;
-                      if (!_scrollController.hasClients) return;
-
-                      final double newPosition =
-                          _scrollController.offset + delta;
-                      _scrollController.animateTo(
-                        newPosition.clamp(
-                          _scrollController.position.minScrollExtent,
-                          _scrollController.position.maxScrollExtent,
+                        (event) => _scrollByWheel(
+                          (event as PointerScrollEvent).scrollDelta.dy *
+                              ScrollableTabBar.wheelSpeed,
                         ),
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
                       );
                     }
                   },

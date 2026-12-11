@@ -17,7 +17,9 @@ class _TabBarHarness extends StatefulWidget {
     super.key,
     this.titleRow = false,
     this.showWindowControls = true,
+    this.tabCount = 2,
   });
+  final int tabCount;
 
   @override
   State<_TabBarHarness> createState() => _TabBarHarnessState();
@@ -25,8 +27,15 @@ class _TabBarHarness extends StatefulWidget {
 
 class _TabBarHarnessState extends State<_TabBarHarness>
     with TickerProviderStateMixin {
-  late TabController controller = TabController(length: 2, vsync: this);
-  final tabIds = <String>['first', 'second'];
+  late final tabIds = <String>[
+    'first',
+    'second',
+    for (var i = 2; i < widget.tabCount; i++) 'tab$i',
+  ];
+  late TabController controller = TabController(
+    length: tabIds.length,
+    vsync: this,
+  );
   final events = <String>[];
 
   @override
@@ -92,6 +101,62 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(windowChannel, null);
+  });
+
+  group('wheel over the tab strip', () {
+    Future<ScrollPosition> pumpStrip(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(900, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(windowChannel, (_) async => null);
+      await tester.pumpWidget(const _TabBarHarness(tabCount: 14));
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(ScrollableTabBar),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      expect(position.maxScrollExtent, greaterThan(1000));
+      return position;
+    }
+
+    Future<TestPointer> hover(WidgetTester tester) async {
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(
+        pointer.hover(tester.getCenter(find.text('second'))),
+      );
+      return pointer;
+    }
+
+    testWidgets('quick notches add up instead of cutting each other short', (
+      tester,
+    ) async {
+      final position = await pumpStrip(tester);
+      final pointer = await hover(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 60)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+      expect(position.pixels, 3 * 60 * ScrollableTabBar.wheelSpeed);
+    });
+
+    testWidgets('a horizontal scroll moves the strip once, not twice', (
+      tester,
+    ) async {
+      final position = await pumpStrip(tester);
+      final pointer = await hover(tester);
+      await tester.sendEventToBinding(pointer.scroll(const Offset(50, 0)));
+      await tester.pumpAndSettle();
+      expect(position.pixels, 50);
+    });
   });
 
   testWidgets('Linux title bar exposes working window controls', (

@@ -91,8 +91,7 @@ class SshProfile {
     'proxyId': proxyId,
     'group': group,
     if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
-    if (lastUsedAt != null)
-      'lastUsedAt': lastUsedAt!.toUtc().toIso8601String(),
+    if (lastUsedAt != null) 'lastUsedAt': lastUsedAt!.toUtc().toIso8601String(),
   };
   factory SshProfile.fromJson(Map<String, dynamic> j) => SshProfile(
     id: j['id'],
