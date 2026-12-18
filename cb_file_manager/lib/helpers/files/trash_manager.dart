@@ -886,6 +886,11 @@ class TrashManager {
   /// The work is split into chunks of [chunkSize] so the caller can show
   /// progress via [onChunkDone] (called after each chunk with the number of
   /// items processed and the total).
+  ///
+  /// On Windows, [onProgress] follows the running batch from the inside, and
+  /// [timeoutOverride] then limits how long the Shell may report nothing
+  /// instead of how long the batch may take. Other platforms report through
+  /// [onChunkDone] only.
   Future<Set<String>> moveMultipleToTrashBatched(
     List<String> filePaths, {
     int chunkSize = 200,
@@ -893,6 +898,7 @@ class TrashManager {
     void Function(int done, int total)? onChunkDone,
     Duration? timeoutOverride,
     void Function(String path, Object error)? onError,
+    void Function(ShellDeleteProgress progress)? onProgress,
   }) async {
     if (filePaths.isEmpty) return <String>{};
     if (_includeGeneratedSubtitles(filePaths)) {
@@ -905,6 +911,7 @@ class TrashManager {
           onChunkDone: paths == filePaths ? onChunkDone : null,
           timeoutOverride: timeoutOverride,
           onError: onError,
+          onProgress: paths == filePaths ? onProgress : null,
         ),
         onError: onError,
       );
@@ -919,6 +926,7 @@ class TrashManager {
         onChunkDone: onChunkDone,
         timeoutOverride: timeoutOverride,
         onError: onError,
+        onProgress: onProgress,
       );
     }
 
@@ -1157,13 +1165,19 @@ class TrashManager {
     void Function(int done, int total)? onChunkDone,
     Duration? timeoutOverride,
     void Function(String path, Object error)? onError,
+    void Function(ShellDeleteProgress progress)? onProgress,
   }) async {
     final succeeded = <String>{};
     final total = filePaths.length;
     final size = chunkSize <= 0 ? total : chunkSize;
     final batchTimeout =
         timeoutOverride ??
-        (permanent ? const Duration(seconds: 20) : const Duration(seconds: 2));
+        // Followed batches are only given up on once they go silent.
+        (onProgress != null
+            ? const Duration(seconds: 30)
+            : permanent
+            ? const Duration(seconds: 20)
+            : const Duration(seconds: 2));
     final singleTimeout =
         timeoutOverride ??
         (permanent ? const Duration(seconds: 10) : const Duration(seconds: 1));
@@ -1185,6 +1199,7 @@ class TrashManager {
         silent: true,
         timeout: batchTimeout,
         onError: onError,
+        onProgress: onProgress,
       );
       stopwatch.stop();
       AppLogger.info(

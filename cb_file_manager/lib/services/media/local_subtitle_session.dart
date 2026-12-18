@@ -37,6 +37,10 @@ class LocalSubtitleSession extends ChangeNotifier {
   final bool continuous;
   static const previewRunwayMs = 30000;
 
+  /// Finished subtitles this far ahead of the playhead need no model yet. What
+  /// is left covers loading the weights and recognizing the next chunk.
+  static const savedRunwayMs = 60000;
+
   /// Whisper always encodes a 30 s window, so an eight-second chunk pays for
   /// the whole window. Long chunks plus the overlap fill it exactly; the
   /// worker clamps a request to 30 s, so they must never exceed it.
@@ -270,6 +274,8 @@ class LocalSubtitleSession extends ChangeNotifier {
         continuous &&
         !_disposed &&
         preferences.enabled &&
+        // Reading saved subtitles needs no GPU the queue would have to yield.
+        _stage != SubtitleWorkStage.readingCache &&
         (phase == SubtitlePhase.loading || phase == SubtitlePhase.processing);
     if (active) SubtitleActivity.beat();
     if (active == _reportedActive) return;
@@ -425,17 +431,27 @@ class LocalSubtitleSession extends ChangeNotifier {
 
   /// Generation continues from the playhead to the end of the media, also
   /// while paused; only disposing the session (leaving or closing the player)
-  /// or disabling subtitles stops it.
+  /// or disabling subtitles stops it. Models are not loaded for it while saved
+  /// subtitles still cover [savedRunwayMs].
   bool get _needsWork =>
       !_disposed &&
       preferences.enabled &&
       _seekDebounce?.isActive != true &&
       phase != SubtitlePhase.failed &&
       phase != SubtitlePhase.missingModels &&
-      (_schedulable(_nextWorkStart()) ||
+      ((_schedulable(_nextWorkStart()) && !_savedSubtitlesSuffice) ||
           (_cacheKey != null &&
               player.state.position.inMilliseconds - _cacheReadPosition >=
                   10000));
+
+  /// Only a watched cold start waits: loaded models keep generating ahead, and jobs
+  /// that must cover the whole media (batch, SRT file modes) need them now.
+  bool get _savedSubtitlesSuffice {
+    if (!interactive || _worker != null || _fillsWholeMedia) return false;
+    final position = player.state.position.inMilliseconds;
+    return _unprocessedAt(position) - position >
+        savedRunwayMs * math.max(1, player.state.rate);
+  }
 
   bool _schedulable(int position) =>
       position < player.state.duration.inMilliseconds &&
@@ -552,12 +568,18 @@ class LocalSubtitleSession extends ChangeNotifier {
         ? SubtitleCacheState.failed
         : SubtitleCacheState.checking;
     _pending = null;
+    // Saved subtitles may make loading unnecessary, so don't announce it
+    // before the cache was read.
     _stage = !preferences.enabled
         ? SubtitleWorkStage.idle
         : _modelShutdown != null
         ? SubtitleWorkStage.unloadingModels
+        : _cacheState == SubtitleCacheState.checking
+        ? SubtitleWorkStage.readingCache
         : SubtitleWorkStage.loadingSpeech;
-    _modelName = models.catalogEntryFor(preferences.speechModel)?.displayName;
+    _modelName = _stage == SubtitleWorkStage.readingCache
+        ? ''
+        : models.catalogEntryFor(preferences.speechModel)?.displayName;
     _detectedLanguage = null;
     _lastProgressSecond = -1;
     _text = '';
@@ -1238,7 +1260,7 @@ class LocalSubtitleSession extends ChangeNotifier {
       if (stale()) return;
       final duration = player.state.duration.inMilliseconds;
       _nextMs = _nextWorkStart();
-      if (!_schedulable(_nextMs)) {
+      if (!_schedulable(_nextMs) || _savedSubtitlesSuffice) {
         phase = SubtitlePhase.ready;
         _stage = SubtitleWorkStage.idle;
         _modelName = null;

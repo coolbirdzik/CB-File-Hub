@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:cb_file_manager/models/local_ai/local_ai_advisor_model.dart';
 import 'package:cb_file_manager/services/local_ai/local_ai_advisor_service.dart';
+import 'package:cb_file_manager/services/local_ai/local_model_notes.dart';
 import 'package:cb_file_manager/services/local_ai/subtitle_model_catalog.dart';
 import 'package:cb_file_manager/services/media/subtitle_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,7 +68,7 @@ void main() {
     )) {
       expect(
         entry.id.split('/').last.toLowerCase(),
-        startsWith('hy-mt'),
+        anyOf(startsWith('hy-mt'), startsWith('index-translate')),
         reason: entry.id,
       );
     }
@@ -93,6 +94,44 @@ void main() {
       }
     },
   );
+
+  test('every installable model lists its pros and cons', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final service = LocalAiAdvisorService(prefs: prefs);
+    addTearDown(service.dispose);
+    final catalog = await service.fetchModelCatalog(
+      includeSubtitleModels: true,
+    );
+    for (final entry in [...catalog, ...entries]) {
+      final notes = localModelNotes[entry.id];
+      expect(notes, isNotNull, reason: entry.id);
+      expect(notes!.pros, isNotEmpty, reason: entry.id);
+      expect(notes.cons, isNotEmpty, reason: entry.id);
+    }
+  });
+
+  test('every subtitle model rates its speed, quality and memory', () {
+    for (final entry in entries) {
+      final profile = SubtitleModelCatalog.profiles[entry.id];
+      expect(profile, isNotNull, reason: entry.id);
+      expect(profile!.speed, inInclusiveRange(1, 5), reason: entry.id);
+      expect(profile.quality, inInclusiveRange(1, 5), reason: entry.id);
+      expect(profile.ramGb, greaterThan(0), reason: entry.id);
+    }
+    // Ratings are relative within a purpose, so the extremes must be used.
+    for (final purpose in [
+      LocalModelPurpose.speech,
+      LocalModelPurpose.translation,
+    ]) {
+      final profiles = [
+        for (final e in entries.where((e) => e.purpose == purpose))
+          SubtitleModelCatalog.profiles[e.id]!,
+      ];
+      expect(profiles.map((p) => p.quality), contains(5), reason: '$purpose');
+      expect(profiles.map((p) => p.speed), contains(5), reason: '$purpose');
+    }
+  });
 
   test('source languages follow each speech model', () {
     expect(subtitleSourceLanguagesFor('whisper/tiny'), hasLength(99));

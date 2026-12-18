@@ -178,6 +178,9 @@ class SubtitleSrtWriter {
       }
     }
     if (hidden) await setHidden(target, true);
+    // Another window may have recorded its own output during the write above;
+    // merge into the list on disk rather than the one read before it.
+    await prefs.reload();
     final remembered = [
       ...?prefs.getStringList(writtenKey)?.where((p) => p != _key(target)),
       _key(target),

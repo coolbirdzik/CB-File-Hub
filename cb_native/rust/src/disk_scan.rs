@@ -459,7 +459,7 @@ impl DiskScan {
                 glob_category(&name, &glob_rules)
             };
             if (size as i64) < config.min_display_entry_bytes || config.max_children <= 0 {
-                record.fold_entry(size, 1, category >= 0);
+                record.fold_entry(size, 1, category >= 0, info.last_write);
             } else {
                 record.retain(
                     FileEntry {
@@ -609,6 +609,8 @@ struct DirectoryRecord {
     folded_files: u64,
     folded_junk_bytes: u64,
     folded_entries: u64,
+    /// Newest last-write FILETIME among the folded files.
+    folded_newest_write: u64,
     own_bytes: u64,
     own_files: u64,
     /// Newest FILETIME among the direct entries: files' write or access, and
@@ -624,24 +626,30 @@ impl DirectoryRecord {
         self.newest_activity = self.newest_activity.max(filetime);
     }
 
-    fn fold_entry(&mut self, size: u64, files: u64, junk: bool) {
+    fn fold_entry(&mut self, size: u64, files: u64, junk: bool, last_write: u64) {
         self.folded_bytes += size;
         self.folded_files += files;
         if junk {
             self.folded_junk_bytes += size;
         }
         self.folded_entries += 1;
+        self.folded_newest_write = self.folded_newest_write.max(last_write);
     }
 
     /// `retainFile`: keep the `max` largest rows, folding the smallest.
     fn retain(&mut self, file: FileEntry, max: usize) {
         if self.retained.len() >= max && file.size <= self.retained[0].size {
-            self.fold_entry(file.size, 1, file.category >= 0);
+            self.fold_entry(file.size, 1, file.category >= 0, file.last_write);
             return;
         }
         if self.retained.len() >= max {
             let smallest = self.retained.remove(0);
-            self.fold_entry(smallest.size, 1, smallest.category >= 0);
+            self.fold_entry(
+                smallest.size,
+                1,
+                smallest.category >= 0,
+                smallest.last_write,
+            );
         }
         let index = self.retained.partition_point(|kept| kept.size <= file.size);
         self.retained.insert(index, file);
@@ -671,6 +679,7 @@ impl DirectoryRecord {
         out.u64(self.folded_files);
         out.u64(self.folded_junk_bytes);
         out.u64(self.folded_entries);
+        out.u64(self.folded_newest_write);
         out.u64(self.own_bytes);
         out.u64(self.own_files);
         out.u64(self.newest_activity);
@@ -741,7 +750,7 @@ mod tests {
             record.retain(
                 FileEntry {
                     size,
-                    last_write: 0,
+                    last_write: size * 10,
                     last_access: 0,
                     category: if size == 1 { 0 } else { -1 },
                     name: size.to_string(),
@@ -754,5 +763,6 @@ mod tests {
         assert_eq!(record.folded_bytes, 4);
         assert_eq!(record.folded_entries, 2);
         assert_eq!(record.folded_junk_bytes, 1);
+        assert_eq!(record.folded_newest_write, 30);
     }
 }

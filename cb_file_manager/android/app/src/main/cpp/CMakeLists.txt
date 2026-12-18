@@ -52,3 +52,15 @@ string(TOLOWER "${CMAKE_BUILD_TYPE}" CB_LLAMA_VARIANT)
 set_target_properties(llama-server PROPERTIES
     OUTPUT_NAME libcb_llama_server SUFFIX .so
     RUNTIME_OUTPUT_DIRECTORY "${CB_LLAMA_PACKAGE_ROOT}/${CB_LLAMA_VARIANT}/${ANDROID_ABI}")
+
+# Meta Quest immersive video player (docs/features/13-meta-quest.md). Gradle
+# passes CB_QUEST=ON only for builds with dart-define CB_QUEST=true, which also
+# add the OpenXR loader AAR whose prefab package find_package resolves.
+option(CB_QUEST "Build the Meta Quest immersive video player" OFF)
+if(CB_QUEST)
+    find_package(OpenXR REQUIRED CONFIG)
+    add_library(cb_vr_player SHARED vr/vr_player.cpp)
+    target_compile_features(cb_vr_player PRIVATE cxx_std_17)
+    target_compile_options(cb_vr_player PRIVATE -Wall -Wextra)
+    target_link_libraries(cb_vr_player PRIVATE OpenXR::openxr_loader EGL android log)
+endif()

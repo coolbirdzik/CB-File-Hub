@@ -2,9 +2,9 @@
 //! Recycle Bin operations deliberately remain with the Windows Shell.
 //!
 //! Progress counters: 0 targets finished, 1 targets requested, 2 targets
-//! failed, 3 file bytes removed so far. On Unix a directory is removed file by
-//! file, so counter 3 and the current path move while a large folder is still
-//! being deleted instead of jumping when it ends.
+//! failed, 3 file bytes removed so far. A directory is removed file by file,
+//! so counter 3 and the current path move while a large folder is still being
+//! deleted instead of jumping when it ends.
 use crate::{
     job::Job,
     wire::{Reader, Writer},
@@ -63,9 +63,15 @@ fn delete_target(path: &Path, job: Option<&Job>) -> io::Result<()> {
     }
 }
 
-/// Windows: std's handle-relative implementation never follows a directory
-/// replaced by a link during traversal. It reports nothing until it ends.
-#[cfg(not(unix))]
+/// Windows: removes the tree file by file through directory handles, like
+/// std's `remove_dir_all`, so a directory replaced by a link mid-walk is
+/// never followed. Progress is reported as on Unix.
+#[cfg(windows)]
+fn remove_dir_tree(path: &Path, job: Option<&Job>) -> io::Result<()> {
+    crate::win_tree::remove(path, job)
+}
+
+#[cfg(not(any(unix, windows)))]
 fn remove_dir_tree(path: &Path, _job: Option<&Job>) -> io::Result<()> {
     fs::remove_dir_all(path)
 }
@@ -385,5 +391,112 @@ mod tests {
         drop(held);
         assert_eq!(fs::read_to_string(root.join("locked")).unwrap(), "keep");
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_directory_progress_counts_bytes_and_spares_junction_targets() {
+        let root = std::env::temp_dir().join(format!(
+            "cb_delete_win_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let selected = root.join("selected");
+        // Deeper than MAX_PATH, as node_modules folders get.
+        let deep = (0..12).fold(selected.join("a"), |dir, _| dir.join("n".repeat(30)));
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(selected.join("one"), [0u8; 100]).unwrap();
+        fs::write(selected.join("a/t\u{1ec7}p hai"), [0u8; 20]).unwrap();
+        fs::write(deep.join("three"), [0u8; 3]).unwrap();
+        let read_only = selected.join("a/read-only");
+        fs::write(&read_only, [0u8; 7]).unwrap();
+        let mut permissions = fs::metadata(&read_only).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&read_only, permissions).unwrap();
+        fs::create_dir_all(root.join("outside")).unwrap();
+        fs::write(root.join("outside/keep"), "keep").unwrap();
+        // Junctions need no privilege, unlike symlinks.
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(selected.join("a").join("link"))
+            .arg(root.join("outside"))
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+
+        let mut config = Writer::default();
+        config.u32(1);
+        config.str(selected.to_str().unwrap());
+        config.u32(1);
+        let job = start(0, &config.into_bytes()).unwrap();
+        let (state, output) = wait(&job);
+        assert_eq!(state, JOB_DONE);
+        let mut r = Reader::new(&output);
+        assert_eq!((r.u32().unwrap(), r.i64().unwrap()), (0, 0));
+        assert!(!selected.exists());
+        assert_eq!(
+            fs::read_to_string(root.join("outside/keep")).unwrap(),
+            "keep"
+        );
+        assert_eq!(job.progress().0[3], 130);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_directory_bytes_advance_before_the_folder_is_gone() {
+        let root = std::env::temp_dir().join(format!(
+            "cb_delete_live_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        for dir in 0..20 {
+            fs::create_dir_all(root.join(dir.to_string())).unwrap();
+            for file in 0..100 {
+                fs::write(root.join(format!("{dir}/{file}")), [0u8; 10]).unwrap();
+            }
+        }
+        let mut config = Writer::default();
+        config.u32(1);
+        config.str(root.to_str().unwrap());
+        config.u32(1);
+        let job = start(0, &config.into_bytes()).unwrap();
+        let mut partial = 0;
+        while job.poll().0 == crate::job::JOB_RUNNING {
+            let bytes = job.progress().0[3];
+            if bytes > 0 && bytes < 20_000 {
+                partial += 1;
+            }
+            std::thread::yield_now();
+        }
+        assert!(partial > 0, "no progress seen inside the folder");
+        assert_eq!(job.progress().0[3], 20_000);
+        assert!(!root.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_locked_child_fails_the_folder_with_its_own_error() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root =
+            std::env::temp_dir().join(format!("cb_delete_child_lock_{}", std::process::id()));
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/locked"), "keep").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(root.join("sub/locked"))
+            .unwrap();
+        let error = delete_target(&root, None).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(32));
+        drop(held);
+        delete_target(&root, None).unwrap();
+        assert!(!root.exists());
     }
 }

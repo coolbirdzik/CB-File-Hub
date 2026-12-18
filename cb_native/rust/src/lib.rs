@@ -40,6 +40,8 @@ mod volume;
 mod walk;
 #[cfg(windows)]
 mod win_dir;
+#[cfg(windows)]
+mod win_tree;
 mod wire;
 
 use std::ffi::c_void;

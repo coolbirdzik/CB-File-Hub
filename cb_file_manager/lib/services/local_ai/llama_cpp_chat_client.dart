@@ -152,12 +152,17 @@ class LlamaCppChatClient {
     final name = catalogId.split('/').last.toLowerCase();
     final instructOnly = name.startsWith('qwen3-4b-instruct-2507');
     final qwen35 = name.startsWith('qwen3.5-');
+    // Index-Translate is Qwen3.5-based: its card requires thinking off.
+    final indexTranslate = name.startsWith('index-translate');
     final translation =
-        name.startsWith('hy-mt') || name.startsWith('translategemma');
+        name.startsWith('hy-mt') ||
+        name.startsWith('translategemma') ||
+        indexTranslate;
     // The 2B release defaults to non-thinking; reserve explicit reasoning for 4B.
     final direct =
         enableThinking == false ||
         instructOnly ||
+        indexTranslate ||
         name.startsWith('qwen3.5-2b-');
     return {
       'chat_template_kwargs': {'enable_thinking': enableThinking ?? !direct},

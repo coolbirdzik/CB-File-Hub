@@ -17,6 +17,7 @@ import '../../services/ai/ai_approval.dart';
 import '../../services/ai/assistant_response_text.dart';
 import '../../services/ai/agent_file_tools.dart';
 import '../../services/ai/agent_tool_catalog.dart';
+import '../../services/ai/agent_web_search.dart';
 import '../../services/ai/agent_workspace.dart';
 import '../../services/ai/ai_chat_history_service.dart';
 import '../../services/ai/ai_provider_service.dart';
@@ -310,6 +311,7 @@ class AiAgentBloc extends Bloc<AiAgentEvent, AiAgentState> {
       int toolRound = 0;
       var repairAttempts = 0;
       var continuationAttempts = 0;
+      var folderLookupRequested = false;
       final seenToolSignatures = <String>{};
       final executedMutations = <String>{};
       // Messages shown in the UI (grows with explanation + results)
@@ -367,6 +369,14 @@ class AiAgentBloc extends Bloc<AiAgentEvent, AiAgentState> {
               );
             }
             _requestInspectionContinuation(apiMessages, responseText);
+            continue;
+          }
+          if (!folderLookupRequested &&
+              responseText.trim().isNotEmpty &&
+              _needsFolderLookup(event.message, allToolCalls)) {
+            folderLookupRequested = true;
+            activity.add('> Looking the folders up on the web first');
+            _requestFolderLookup(apiMessages, responseText);
             continue;
           }
           final content = _stripJsonBlocks(_stripToolCallTags(responseText));
@@ -1074,6 +1084,7 @@ class AiAgentBloc extends Bloc<AiAgentEvent, AiAgentState> {
       var toolRound = 0;
       var repairAttempts = 0;
       var continuationAttempts = 0;
+      var folderLookupRequested = false;
       var uiMessages = List<AiMessage>.of(displayMessages);
       // Signatures of tool-call rounds already executed, to detect stuck loops
       // where a small local model keeps calling the same tool with the same
@@ -1228,6 +1239,23 @@ class AiAgentBloc extends Bloc<AiAgentEvent, AiAgentState> {
             emit(
               state.copyWith(
                 messages: uiMessages,
+                thinkingText: state.thinkingPhrases.isNotEmpty
+                    ? state.thinkingPhrases.first
+                    : 'Thinking...',
+              ),
+            );
+            continue;
+          }
+          if (!folderLookupRequested &&
+              responseText.trim().isNotEmpty &&
+              _needsFolderLookup(event.message, allToolCalls)) {
+            folderLookupRequested = true;
+            activity.add('> Looking the folders up on the web first');
+            _requestFolderLookup(apiMessages, responseText);
+            emit(
+              state.copyWith(
+                messages: uiMessages,
+                toolActivity: List.of(activity),
                 thinkingText: state.thinkingPhrases.isNotEmpty
                     ? state.thinkingPhrases.first
                     : 'Thinking...',
@@ -3017,6 +3045,64 @@ class AiAgentBloc extends Bloc<AiAgentEvent, AiAgentState> {
             'read it yet. Do not repeat a promise or invent results. If a tool '
             'cannot help or user input is required, explain the specific '
             'blocker. This continuation grants no additional authorization.',
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  /// Tools whose results lead to a verdict on folders of this computer.
+  static const _folderEvidenceTools = {
+    'get_current_cleaner_scan',
+    'explore_cleaner_scan',
+    'search_cleaner_scan',
+    'inspect_cleaner_scan_item',
+    'get_pending_cleanup_review',
+    'get_current_app_storage',
+    'analyze_temp_folder',
+    'scan_disk_junk',
+  };
+
+  /// On the Cleaner screen an answer about folders needs a web lookup first.
+  /// Small models skip that step even when the prompt asks for it, so the
+  /// app checks. True when this turn read folder evidence, or the user named
+  /// a path, and nothing was looked up yet.
+  bool _needsFolderLookup(String userMessage, List<AiToolCall> calls) {
+    if (AgentToolCatalog.isMobile ||
+        !_toolExecutor.isWebSearchAvailable ||
+        !state.currentPath.startsWith('#cb-agent-cleaner') ||
+        calls.any(
+          (call) =>
+              call.toolName == AgentWebSearch.toolName ||
+              ToolExecutor.dangerousTools.contains(call.toolName),
+        )) {
+      return false;
+    }
+    return calls.any((call) => _folderEvidenceTools.contains(call.toolName)) ||
+        RegExp(r'(^|\s)([A-Za-z]:\\|/)[^\s]').hasMatch(userMessage);
+  }
+
+  void _requestFolderLookup(List<AiMessage> messages, String response) {
+    messages.add(
+      AiMessage(
+        id: _uuid.v4(),
+        role: AiMessageRole.assistant,
+        content: stripAssistantReasoning(response),
+        timestamp: DateTime.now(),
+      ),
+    );
+    messages.add(
+      AiMessage(
+        id: _uuid.v4(),
+        role: AiMessageRole.user,
+        content:
+            'The user has not seen that draft. First look up the app, system '
+            'or tool folders it judges: output only '
+            '<tool_call>{"name":"web_search","arguments":{"queries":["folder '
+            'name plus app"]}}</tool_call> with up to 5 of them, largest or '
+            'least clear first. Then write the complete answer again, '
+            'corrected by what you found. If it only covers personal folders, '
+            'repeat the draft as the answer. This continuation grants no '
+            'additional authorization.',
         timestamp: DateTime.now(),
       ),
     );

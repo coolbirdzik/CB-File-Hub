@@ -45,7 +45,10 @@ import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalMaterialLocalizations, GlobalCupertinoLocalizations;
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide testWidgets;
+import 'package:flutter_test/flutter_test.dart'
+    as flutter_test
+    show testWidgets;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -438,6 +441,15 @@ class _Service extends TorrentService {
   }
 }
 
+/// Opening a torrent whose row is not on the current page shows the app's
+/// standard toast, which expires on a timer. Let it expire after every test
+/// so no timer outlives the widget tree.
+void testWidgets(String description, WidgetTesterCallback callback) =>
+    flutter_test.testWidgets(description, (tester) async {
+      await callback(tester);
+      await tester.pump(const Duration(seconds: 7));
+    });
+
 void main() {
   late _Repository repo;
   late TorrentService service;
@@ -704,8 +716,10 @@ void main() {
           expect(fake.downloads, [('0' * 40, directory, start)]);
           expect(fake.paused, isEmpty);
           expect(fake.resumed, isEmpty);
+          // The fake library lists this torrent on a later page, so the
+          // standard toast offers to show it.
           expect(
-            find.byKey(const ValueKey('torrent-import-notice')),
+            find.textContaining(RegExp(r'^(Saved|Đã lưu): ')),
             findsOneWidget,
           );
           expect(fake.importRefreshes, 0);
@@ -807,7 +821,7 @@ void main() {
   }
 
   testWidgets(
-    'hidden download options ask for a missing folder once and then reuse it',
+    'hidden download options fall back to Downloads without a saved folder',
     (tester) async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('torrent.showDownloadDialog', false);
@@ -815,25 +829,40 @@ void main() {
       final fake = service as _Service;
       fake.openStatus = 'library';
       await mount(tester, initialSource: '/first.torrent');
-      expect(find.byType(TorrentDownloadDialog), findsOneWidget);
-      expect(fake.downloads, isEmpty);
-      final directory = p.join(Directory.systemTemp.path, 'chosen-once');
-      await tester.enterText(
-        find.byKey(const ValueKey('torrent-download-destination')),
-        directory,
-      );
-      await tester.tap(find.byKey(const ValueKey('torrent-download-confirm')));
-      await tester.pumpAndSettle();
-      expect(fake.downloads, [('0' * 40, directory, false)]);
-      expect(prefs.getBool('torrent.showDownloadDialog'), isFalse);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-      await mount(tester, initialSource: '/second.torrent');
+      // Turning the dialog off is honoured even before a folder is saved.
       expect(find.byType(TorrentDownloadDialog), findsNothing);
-      expect(fake.downloads, [
-        ('0' * 40, directory, false),
-        ('0' * 40, directory, false),
-      ]);
+      final home =
+          Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+      expect(fake.downloads, [('0' * 40, p.join(home!, 'Downloads'), false)]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'opening follows dialog settings another window saved after this one loaded',
+    (tester) async {
+      final fake = service as _Service;
+      fake.openStatus = 'library';
+      await mount(tester);
+      // Another app window turns the download dialog off; this window's
+      // cache still says on.
+      expect(service.showDownloadDialog, isTrue);
+      final directory = p.join(Directory.systemTemp.path, 'other-window');
+      SharedPreferences.setMockInitialValues({
+        'flutter.torrent.showDownloadDialog': false,
+        'flutter.torrent.startImmediately': false,
+        'flutter.torrent.lastDownloadDirectory': directory,
+      });
+      await tester.tap(find.byKey(const ValueKey('torrent-add-link-action')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('torrent-link-input')),
+        'magnet:?xt=urn:btih:${'1' * 40}',
+      );
+      await tester.tap(find.byKey(const ValueKey('torrent-link-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TorrentDownloadDialog), findsNothing);
+      expect(fake.downloads, [('0' * 40, directory, false)]);
       expect(tester.takeException(), isNull);
     },
   );
@@ -848,9 +877,7 @@ void main() {
       await prefs.setBool('torrent.startImmediately', false);
       // Without a remembered folder it is typed by hand; with one, Enter has
       // to work straight after the dialog opens.
-      if (inField) {
-        await prefs.setBool('torrent.showDownloadDialog', false);
-      } else {
+      if (!inField) {
         await prefs.setString('torrent.lastDownloadDirectory', directory);
       }
       final fake = service as _Service;
@@ -901,7 +928,7 @@ void main() {
   );
 
   testWidgets(
-    'opening options settings persist switches and chosen folder on a narrow screen',
+    'opening options settings apply on Save, discard on Cancel, on a narrow screen',
     (tester) async {
       await mount(tester, width: 390, locale: 'vi');
       Future<void> openSettings() async {
@@ -913,47 +940,54 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await openSettings();
-      final background = find.byKey(
-        const ValueKey('torrent-receive-in-background'),
-      );
-      if (Platform.isWindows) {
-        await tester.ensureVisible(background);
-        await tester.tap(background);
+      Future<void> tapKey(String key) async {
+        final target = find.byKey(ValueKey(key));
+        await tester.ensureVisible(target);
+        await tester.tap(target);
         await tester.pumpAndSettle();
-        expect(service.receiveInBackground, isTrue);
-        final disabledShow = tester.widget<CheckboxListTile>(
-          find.byKey(const ValueKey('torrent-show-download-dialog')),
-        );
-        expect(disabledShow.value, isFalse);
-        expect(disabledShow.onChanged, isNull);
-        await tester.tap(background);
-        await tester.pumpAndSettle();
-        expect(service.receiveInBackground, isFalse);
       }
+
       final show = find.byKey(const ValueKey('torrent-show-download-dialog'));
-      await tester.ensureVisible(show);
-      await tester.tap(show);
-      await tester.pumpAndSettle();
-      expect(service.showDownloadDialog, isFalse);
       final start = find.byKey(
         const ValueKey('torrent-default-start-immediately'),
       );
-      await tester.ensureVisible(start);
-      await tester.tap(start);
-      await tester.pumpAndSettle();
-      expect(service.startDownloadsImmediately, isFalse);
       final field = find.byKey(
         const ValueKey('torrent-default-download-directory'),
       );
+
+      // Cancel discards every draft change.
+      await openSettings();
+      await tapKey('torrent-show-download-dialog');
+      await tapKey('torrent-default-start-immediately');
+      expect(tester.widget<CheckboxListTile>(show).value, isFalse);
+      await tapKey('torrent-settings-cancel');
+      expect(service.showDownloadDialog, isTrue);
+      expect(service.startDownloadsImmediately, isTrue);
+
+      await openSettings();
+      if (Platform.isWindows) {
+        await tapKey('torrent-receive-in-background');
+        final disabledShow = tester.widget<CheckboxListTile>(show);
+        expect(disabledShow.value, isFalse);
+        expect(disabledShow.onChanged, isNull);
+        expect(service.receiveInBackground, isFalse);
+        await tapKey('torrent-receive-in-background');
+      }
+      await tapKey('torrent-show-download-dialog');
+      await tapKey('torrent-default-start-immediately');
       await tester.ensureVisible(field);
       final directory = p.join(Directory.systemTemp.path, 'settings-downloads');
       await tester.enterText(field, directory);
-      final save = find.byKey(const ValueKey('torrent-default-download-save'));
-      await tester.ensureVisible(save);
-      await tester.tap(save);
-      await tester.pumpAndSettle();
+      expect(service.showDownloadDialog, isTrue);
+      expect(service.defaultDownloadDirectory, isNot(directory));
+      await tapKey('torrent-settings-save');
+      expect(find.byKey(const ValueKey('torrent-settings-save')), findsNothing);
+      expect(service.receiveInBackground, isFalse);
+      expect(service.showDownloadDialog, isFalse);
+      expect(service.startDownloadsImmediately, isFalse);
       expect(service.defaultDownloadDirectory, directory);
+
+      await openSettings();
       final previous = FilePickerPlatform.instance;
       final picker = _DirectoryPicker()..selection = Directory.systemTemp.path;
       FilePickerPlatform.instance = picker;
@@ -972,6 +1006,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(picker.calls, 1);
       expect(picker.parentLocked, isTrue);
+      expect(
+        tester.widget<CbTextField>(field).controller!.text,
+        Directory.systemTemp.path,
+      );
+      expect(service.defaultDownloadDirectory, directory);
+      await tapKey('torrent-settings-save');
       expect(service.defaultDownloadDirectory, Directory.systemTemp.path);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -1941,15 +1981,18 @@ void main() {
           );
         });
         await mount(tester, width: confirm ? 390 : 1100, locale: 'vi');
-        final settings = find.byWidgetPredicate(
-          (w) => w is CbButton && w.tooltip == 'Cài đặt',
-        );
-        await tester.ensureVisible(settings);
-        await tester.tap(settings);
+        // The storage folder is visible on the page itself.
+        expect(find.text(r'C:\archive'), findsOneWidget);
+        final organize = find.byKey(const ValueKey('torrent-organize-action'));
+        await tester.ensureVisible(organize);
+        await tester.tap(organize);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Sao chép về thư mục đã chọn'));
+        await tester.tap(find.byKey(const ValueKey('torrent-storage-mode')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Di chuyển về thư mục đã chọn'));
+        await tester.tap(find.text('Chuyển vào thư mục').last);
+        await tester.pumpAndSettle();
+        expect(fake.shownMove, isNull, reason: 'Nothing runs before confirm');
+        await tester.tap(find.byKey(const ValueKey('torrent-organize-apply')));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('torrent-move-confirmation')),
@@ -1990,14 +2033,23 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.text('Để nguyên tại nơi tìm thấy'), findsOneWidget);
+    final organize = find.byKey(const ValueKey('torrent-organize-action'));
+    await tester.ensureVisible(organize);
+    await tester.tap(organize);
+    await tester.pumpAndSettle();
+    expect(find.text('Giữ tại chỗ'), findsOneWidget);
+    expect(find.text('Sắp xếp file torrent'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('torrent-organize-cancel')));
+    await tester.pumpAndSettle();
     final settings = find.byWidgetPredicate(
       (w) => w is CbButton && w.tooltip == 'Cài đặt',
     );
     await tester.ensureVisible(settings);
     await tester.tap(settings);
     await tester.pumpAndSettle();
-    expect(find.text('Chỉ index, giữ file gốc'), findsOneWidget);
-    expect(find.text('Sắp xếp file torrent'), findsOneWidget);
+    expect(find.byKey(const ValueKey('torrent-settings-save')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -2348,7 +2400,7 @@ void main() {
           expect(find.byType(TorrentDownloadDialog), findsOneWidget);
           await tester.tap(find.text('Hủy bỏ'));
           await tester.pumpAndSettle();
-          await tester.tap(find.byKey(const ValueKey('torrent-reveal-recent')));
+          await tester.tap(find.text('Hiện trong danh sách'));
           await tester.pumpAndSettle();
           expect(repo.lastOffset, 160);
           expect(find.text('161–180 / 180 torrent'), findsOneWidget);

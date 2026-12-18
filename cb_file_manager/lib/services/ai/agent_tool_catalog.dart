@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'agent_web_search.dart';
 import 'disk_cleaner_skill.dart';
 
 /// One contract for tool discovery, argument validation and approval policy.
@@ -146,8 +147,13 @@ class AgentToolCatalog {
     ),
   };
 
-  /// Desktop only: Android and iOS give the app no shell to run.
+  /// Desktop only: Android and iOS give the app no shell to run, and their
+  /// folders are not the app and system folders a web lookup explains.
   static const desktop = <String, AgentToolSpec>{
+    AgentWebSearch.toolName: AgentToolSpec(
+      'Look up on the web what app, system or tool folders/files are for and whether deleting them is safe. Use it before saying so. 1-5 queries, each one folder plus its app, e.g. "NVIDIA DXCache". Never personal names.',
+      {'queries': 'strings'},
+    ),
     'run_command': AgentToolSpec(
       'Fallback shell command after approval. Use common tools first. Windows shell is cmd; working_directory is explicit.',
       {'command': 'string', 'working_directory': 'string?'},
@@ -298,6 +304,7 @@ class AgentToolCatalog {
         (args['remove'] as List? ?? []).isEmpty) {
       return 'Supply add and/or remove tags.';
     }
+    if (name == AgentWebSearch.toolName) return AgentWebSearch.validate(args);
     if (name == 'search_content' &&
         args['match'] != null &&
         args['match'] != 'all' &&
@@ -372,6 +379,7 @@ ${cleanerScreenContext(browsingPath)}''';
   }
 
   static const _desktopWorkflows =
+      '- What a folder is, or whether it can be deleted: inspect it, then web_search its name before answering; name the source site. Skip personal folders.\n'
       '- For detailed workflows and existing album/video/cleaner tools, call get_tool_guide with topic files, tags, media, cleaner, temp or app. Questions about the temp folder (%TEMP%, what in it can be deleted, which apps still use it) → topic temp.';
 
   static const _mobileWorkflows =

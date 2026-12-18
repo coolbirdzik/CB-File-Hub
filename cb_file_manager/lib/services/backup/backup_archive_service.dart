@@ -57,11 +57,10 @@ class BackupArchiveService {
 
       if (includeSettings) {
         final settingsPath = path.join(workDir.path, 'settings.json');
-        await File(settingsPath).writeAsString(
-          const JsonEncoder.withIndent(
-            '  ',
-          ).convert(_preferences.getAllSettings()),
-        );
+        final settings = await _preferences.getAllSettings();
+        await File(
+          settingsPath,
+        ).writeAsString(const JsonEncoder.withIndent('  ').convert(settings));
         files.add(settingsPath);
       }
 

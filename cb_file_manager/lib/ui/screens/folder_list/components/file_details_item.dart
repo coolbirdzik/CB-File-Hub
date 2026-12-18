@@ -20,7 +20,7 @@ import 'package:path/path.dart' as path;
 import '../../../components/common/optimized_interaction_handler.dart';
 import 'package:cb_file_manager/helpers/network/streaming_helper.dart';
 import 'package:cb_file_manager/services/network_browsing/webdav_service.dart';
-import 'package:cb_file_manager/services/network_browsing/ftp_service.dart';
+import 'package:cb_file_manager/services/network_browsing/ui_path_meta.dart';
 import '../../../utils/item_interaction_style.dart';
 import 'package:cb_file_manager/services/file_metadata_service.dart';
 import 'package:cb_file_manager/core/service_locator.dart';
@@ -395,9 +395,8 @@ class _FileDetailsItemState extends State<FileDetailsItem> {
         final meta = svc.getMeta(remotePath);
         if (meta != null && meta.size >= 0) return _formatFileSize(meta.size);
       }
-    } else if (svc is FTPService) {
-      final meta = svc.getMeta(widget.file.path);
-      if (meta != null && meta.size >= 0) return _formatFileSize(meta.size);
+    } else if (uiPathMeta(svc, widget.file.path) case final meta?) {
+      if (meta.size >= 0) return _formatFileSize(meta.size);
     }
     final stat = _fileStat;
     return stat != null ? _formatFileSize(stat.size) : 'Loading...';
@@ -412,11 +411,8 @@ class _FileDetailsItemState extends State<FileDetailsItem> {
         final meta = svc.getMeta(remotePath);
         if (meta != null) return formatDetailsDate(meta.modified);
       }
-    } else if (svc is FTPService) {
-      final meta = svc.getMeta(widget.file.path);
-      if (meta != null) {
-        return formatDetailsDate(meta.modified ?? DateTime.now());
-      }
+    } else if (uiPathMeta(svc, widget.file.path) case final meta?) {
+      return formatDetailsDate(meta.modified ?? DateTime.now());
     }
     final stat = _fileStat;
     return stat != null ? formatDetailsDate(stat.modified) : 'Loading...';

@@ -19,6 +19,7 @@ import 'native_smb_playback_helper.dart';
 import '../../config/languages/app_localizations.dart';
 import '../../ui/utils/route.dart';
 import '../../services/network_browsing/webdav_service.dart';
+import '../../services/network_browsing/pc_link_service.dart';
 import 'package:open_filex/open_filex.dart';
 
 /// Class để lưu trữ kết quả mở file
@@ -181,6 +182,19 @@ class StreamingHelper {
         return FileOpenResult(
           success: true,
           viewerLaunched: true,
+          fileType: fileType,
+        );
+      }
+
+      // PC Link serves files over HTTP with Range support: players and the
+      // image viewer read them in place, seeking without a full download.
+      if (service is PcLinkService &&
+          (fileType == FileCategory.video ||
+              fileType == FileCategory.audio ||
+              fileType == FileCategory.image)) {
+        return FileOpenResult(
+          success: true,
+          streamingUrl: service.streamUrl(remotePath).toString(),
           fileType: fileType,
         );
       }

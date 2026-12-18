@@ -176,6 +176,69 @@ void main() {
     },
     skip: skip,
   );
+
+  for (final native in [false, true]) {
+    test('each folder knows its newest file (native: $native)', () async {
+      final tree = await Directory.systemTemp.createTemp('cb_newest_file_');
+      addTearDown(() => tree.delete(recursive: true));
+      Future<File> file(String relative, int size, DateTime modified) async {
+        final target = File(p.join(tree.path, relative));
+        await target.parent.create(recursive: true);
+        await target.writeAsBytes(List.filled(size, 0));
+        await target.setLastModified(modified);
+        // Reading a file is not modifying it.
+        await target.setLastAccessed(DateTime(2025));
+        return target;
+      }
+
+      await file('app/big.bin', 2000, DateTime(2019));
+      // Too small for a row of its own: only the roll-up row knows its date.
+      final deep = await file('app/deep/er/tiny.log', 10, DateTime(2023, 5, 6));
+      await file('old/big.bin', 2000, DateTime(2018));
+      await Directory(p.join(tree.path, 'empty')).create();
+
+      Future<FullDiskScanResult> scanTree({
+        DiskTreeNode? base,
+        List<String> dirty = const [],
+      }) async {
+        final handle = await spawnFullDiskScan(
+          drivePath: tree.path,
+          minDisplayEntryBytes: 600,
+          useNativeScanner: native,
+          baseRoot: base,
+          trackedDirtyDirectories: dirty,
+          hasTrackedChanges: base != null,
+        );
+        handle.progress.listen((_) {});
+        handle.treeSnapshots.listen((_) {});
+        return handle.future;
+      }
+
+      DateTime? newest(DiskTreeNode root, String name) => name.isEmpty
+          ? root.newestFileModified
+          : root.children
+                .singleWhere((child) => child.name == name)
+                .newestFileModified;
+
+      final full = await scanTree();
+      expect(newest(full.root, 'app'), DateTime(2023, 5, 6));
+      expect(newest(full.root, 'old'), DateTime(2018));
+      expect(newest(full.root, 'empty'), isNull);
+      expect(newest(full.root, ''), DateTime(2023, 5, 6));
+
+      // A refresh of one deep folder reaches its ancestors, in both
+      // directions.
+      await deep.setLastModified(DateTime(2024, 7, 8));
+      var next = await scanTree(base: full.root, dirty: [deep.parent.path]);
+      expect(next.scanMode, FullDiskScanMode.incremental);
+      expect(newest(next.root, 'app'), DateTime(2024, 7, 8));
+      expect(newest(next.root, ''), DateTime(2024, 7, 8));
+      await deep.delete();
+      next = await scanTree(base: next.root, dirty: [deep.parent.path]);
+      expect(newest(next.root, 'app'), DateTime(2019));
+      expect(newest(next.root, ''), DateTime(2019));
+    }, skip: skip);
+  }
 }
 
 void _expectSameResult(FullDiskScanResult actual, FullDiskScanResult expected) {
@@ -195,7 +258,8 @@ Set<String> _rows(DiskTreeNode node, [String parent = '']) {
   final rows = <String>{
     '$key|file=${node.isFile}|size=${node.sizeBytes}|files=${node.fileCount}'
         '|junk=${node.junkCategoryId}|junkBytes=${node.junkBytes}'
-        '|hasJunk=${node.hasJunkChildren}|folded=${node.aggregatedItemCount}',
+        '|hasJunk=${node.hasJunkChildren}|folded=${node.aggregatedItemCount}'
+        '|newest=${node.newestFileModifiedMs}',
   };
   for (final child in node.children) {
     rows.addAll(_rows(child, node.fullPath));

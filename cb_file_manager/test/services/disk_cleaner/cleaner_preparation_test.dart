@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cb_file_manager/helpers/files/trash_manager.dart';
+import 'package:cb_file_manager/helpers/files/windows_file_operations.dart';
 import 'package:cb_file_manager/services/disk_cleaner/cleaner_models.dart';
 import 'package:cb_file_manager/services/disk_cleaner/cleaner_safety.dart';
 import 'package:cb_file_manager/services/disk_cleaner/disk_cleaner_service.dart';
@@ -89,6 +90,48 @@ class _StreamingTrash implements TrashManager {
     for (var i = 0; i < filePaths.length; i++) {
       onChunkStart?.call(filePaths[i], i + 1, filePaths.length);
     }
+    return filePaths.toSet();
+  }
+}
+
+/// Reports one Recycle Bin batch the way the Windows Shell does: it counts
+/// the targets' files, then moves each target in one step.
+class _ShellTrash implements TrashManager {
+  Duration? timeout;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+
+  @override
+  Future<Set<String>> moveMultipleToTrashBatched(
+    List<String> filePaths, {
+    int chunkSize = 200,
+    void Function(String, int, int)? onChunkStart,
+    void Function(int, int)? onChunkDone,
+    Duration? timeoutOverride,
+    void Function(String, Object)? onError,
+    void Function(ShellDeleteProgress)? onProgress,
+  }) async {
+    timeout = timeoutOverride;
+    for (final counted in [250, 500, 1000]) {
+      onProgress?.call(ShellDeleteProgress(ticks: counted));
+    }
+    onProgress?.call(
+      ShellDeleteProgress(
+        ticks: 1001,
+        total: 1001,
+        currentPath: filePaths.first,
+      ),
+    );
+    onProgress?.call(
+      ShellDeleteProgress(
+        ticks: 1003,
+        total: 1001,
+        done: 1000,
+        completed: 1,
+        currentPath: filePaths.last,
+      ),
+    );
     return filePaths.toSet();
   }
 }
@@ -245,6 +288,59 @@ void main() {
       }
       expect(events.last.$2, 120);
       expect(events.last.$1, 2);
+    },
+  );
+
+  test(
+    'recycling a large folder advances while the Shell is still counting it',
+    () async {
+      final trash = _ShellTrash();
+      final service = DiskCleanerService.forTesting(
+        fullDiskScanSpawner: spawnFullDiskScan,
+        trashManager: trash,
+      );
+      var shell = (null as double?, 0);
+      var bytes = 0;
+      final events = <(int done, double fraction, int counted, int bytes)>[];
+      final report = await service.cleanJunk(
+        items: [
+          JunkItem(
+            path: p.join(root.path, 'folder0'),
+            sizeBytes: 900,
+            fileCount: 1000,
+            categoryId: 'selected_item',
+            isUserSelected: true,
+          ),
+          JunkItem(
+            path: p.join(root.path, 'folder1', 'file0.tmp'),
+            sizeBytes: 100,
+            fileCount: 1,
+            categoryId: 'selected_item',
+            isUserSelected: true,
+          ),
+        ],
+        permanent: false,
+        onShellProgress: (fraction, counted) => shell = (fraction, counted),
+        onBytesProgress: (done, _) => bytes = done,
+        onProgress: (done, total, _) {
+          if (total > 0) events.add((done, shell.$1!, shell.$2, bytes));
+        },
+      );
+
+      expect(report.succeeded, hasLength(2));
+      final counting = events.where((event) => event.$3 > 0).toList();
+      expect(counting.map((event) => event.$3), [250, 500, 1000]);
+      // The bar moves, but no byte is claimed before a folder has moved.
+      expect(counting.first.$2, greaterThan(0));
+      expect(counting.last.$2, greaterThan(counting.first.$2));
+      expect(counting.every((event) => event.$4 == 0), isTrue);
+      expect(events.any((event) => event.$1 == 1 && event.$4 == 900), isTrue);
+      for (var i = 1; i < events.length; i++) {
+        expect(events[i].$2, greaterThanOrEqualTo(events[i - 1].$2));
+      }
+      expect(events.last.$2, 1);
+      expect(events.last.$3, 0);
+      expect(trash.timeout, isNull);
     },
   );
 

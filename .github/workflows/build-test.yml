@@ -270,6 +270,17 @@ jobs:
           bash scripts/fetch_llama_runtime.sh
           bash scripts/fetch_aria2_runtime.sh
 
+      - name: Cache VR textures
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.PROJECT_DIR }}/windows/vr_textures
+          key: vr-textures-${{ hashFiles('scripts/fetch_vr_textures.sh', 'scripts/vr_sky_from_panorama.ps1') }}
+
+      # PC VR mode's surroundings textures (CC0), bundled by CMake's install step.
+      - name: Fetch VR textures
+        shell: bash
+        run: bash scripts/fetch_vr_textures.sh
+
       - name: Build Windows
         shell: bash
         run: |

@@ -71,7 +71,10 @@ class _FileBrowserSettingsSectionState
     bool value,
     Future<bool> Function(bool) persist,
   ) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    minLeadingWidth: 20,
+    horizontalTitleGap: 16,
+    visualDensity: const VisualDensity(vertical: -1),
     leading: Icon(icon, size: 20),
     title: Text(
       title,

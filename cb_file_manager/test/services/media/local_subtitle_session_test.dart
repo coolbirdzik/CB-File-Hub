@@ -8,6 +8,7 @@ import 'package:cb_file_manager/services/local_ai/local_ai_advisor_service.dart'
 import 'package:cb_file_manager/services/local_ai/gguf_llama_cpp_runtime.dart';
 import 'package:cb_file_manager/services/media/local_subtitle_session.dart';
 import 'package:cb_file_manager/services/media/media_kit_playback.dart';
+import 'package:cb_file_manager/services/media/subtitle_activity.dart';
 import 'package:cb_file_manager/services/media/subtitle_preferences.dart';
 import 'package:cb_file_manager/services/media/subtitle_worker.dart';
 import 'package:cb_file_manager/services/media/subtitle_cache.dart';
@@ -182,6 +183,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'ai_subtitles_enabled': true,
       'ai_subtitles_speech': 'whisper/small',
+      'ai_subtitles_translation': 'tencent/Hy-MT2-1.8B-GGUF',
       'ai_subtitles_target': 'en',
       'local_ai_installed_models': jsonEncode([
         InstalledLocalModel(
@@ -579,6 +581,44 @@ void main() {
       expect(next.progress.completed.single.end, const Duration(seconds: 16));
     },
   );
+
+  test('saved cues far ahead postpone loading the models', () async {
+    final cache = await createCache();
+    native.state = native.state.copyWith(duration: const Duration(minutes: 4));
+    final preview = session(() => _Worker(), cache: cache, continuous: false);
+    await until(() => preview.progress.processedUntil != null);
+    await until(() => preview.progress.phase == SubtitlePhase.ready);
+    final key = preview.generatedCacheKey!;
+    final savedUntil = preview.progress.processedUntil!.inMilliseconds;
+    sessions.remove(preview);
+    preview.dispose();
+    expect(
+      await cache.save(key, await cache.revision(), savedUntil, 120000, []),
+      isTrue,
+    );
+
+    final worker = _Worker();
+    var starts = 0, reported = 0;
+    void report() => reported += SubtitleActivity.local.value;
+    SubtitleActivity.local.addListener(report);
+    addTearDown(() => SubtitleActivity.local.removeListener(report));
+    final s = session(() {
+      starts++;
+      return worker;
+    }, cache: cache);
+    expect(s.progress.stage, SubtitleWorkStage.readingCache);
+    await until(() => s.progress.phase == SubtitlePhase.ready);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(starts, 0);
+    expect(reported, 0, reason: 'the batch queue must not yield');
+    expect(s.cues, isNotEmpty);
+
+    // 50 s of saved subtitles are left: load and continue after them.
+    native.state = native.state.copyWith(position: const Duration(seconds: 70));
+    await until(() => worker.requests.isNotEmpty);
+    expect(starts, 1);
+    expect(worker.requests.first['start_ms'], 120000 - 800);
+  });
 
   test(
     'language change misses old cache and clear regenerates current version',

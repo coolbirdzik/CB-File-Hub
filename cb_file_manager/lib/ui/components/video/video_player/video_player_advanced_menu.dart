@@ -270,17 +270,18 @@ class VideoPlayerAdvancedMenu extends StatelessWidget {
         title: context.tr.vpPlaybackSpeedValue(playbackSpeed.toString()),
       ),
     ),
-    PopupMenuItem<String>(
-      value: 'pip',
-      child: _VideoPlayerMenuTile(
-        icon: isPictureInPicture
-            ? PhosphorIconsLight.pictureInpicture
-            : PhosphorIconsLight.pictureInpicture,
-        title: isPictureInPicture
-            ? context.tr.vpExitPip
-            : context.tr.vpPictureInPicture,
+    if (onPip != null)
+      PopupMenuItem<String>(
+        value: 'pip',
+        child: _VideoPlayerMenuTile(
+          icon: isPictureInPicture
+              ? PhosphorIconsLight.pictureInpicture
+              : PhosphorIconsLight.pictureInpicture,
+          title: isPictureInPicture
+              ? context.tr.vpExitPip
+              : context.tr.vpPictureInPicture,
+        ),
       ),
-    ),
     PopupMenuItem<String>(
       value: 'filters',
       child: _VideoPlayerMenuTile(

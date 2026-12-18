@@ -38,6 +38,7 @@ lib/generated_plugin_registrant.dart
 # scripts/fetch_llama_runtime.sh, not committed to git.
 /windows/llama/
 /windows/aria2/
+/windows/vr_textures/
 /windows/subtitle-vulkan/
 /windows/nemo-speech/
 /windows/ffmpeg-slim/

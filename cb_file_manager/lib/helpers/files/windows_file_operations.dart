@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
@@ -84,6 +85,11 @@ class WindowsFileOperations {
   /// unless the current process already has an elevated token.
   ///
   /// This is dramatically faster than spawning powershell.exe per file.
+  ///
+  /// With [onProgress], the running operation is read every
+  /// [progressInterval]. [timeout] is then not a limit on the whole call,
+  /// which a large folder exceeds while working normally, but on how long the
+  /// Shell may go without reporting anything.
   static Future<bool> deleteItems({
     required List<String> sources,
     bool permanent = false,
@@ -91,6 +97,7 @@ class WindowsFileOperations {
     bool requireElevation = false,
     Duration? timeout,
     void Function(String path, Object error)? onError,
+    void Function(ShellDeleteProgress progress)? onProgress,
   }) async {
     if (sources.isEmpty) {
       return false;
@@ -101,6 +108,10 @@ class WindowsFileOperations {
       // UAC may wait for the user, and the helper can still delete after a
       // client-side timeout. Wait for its actual result instead.
       final effectiveTimeout = requireElevation ? null : timeout;
+      // The elevated helper is another process and reports nothing.
+      final progressId = onProgress == null || requireElevation
+          ? null
+          : _newProgressId();
       final stopwatch = Stopwatch()..start();
       AppLogger.info(
         '[WindowsFileOperations] Starting $action | count=${sources.length} | silent=$silent | requireElevation=$requireElevation | first=${sources.first}'
@@ -112,13 +123,21 @@ class WindowsFileOperations {
         'silent': silent,
         'requireElevation': requireElevation,
         if (onError != null) 'returnResults': true,
-        if (effectiveTimeout != null)
+        if (effectiveTimeout != null && progressId == null)
           'timeoutMs': effectiveTimeout.inMilliseconds,
+        'progressId': ?progressId,
       });
       // Dart-side guard: if the native side hangs (COM deadlock, OneDrive
       // log file blocked indefinitely, etc.), fail fast instead of
       // freezing the UI on the await.
-      final result = await (effectiveTimeout == null
+      final result = await (progressId != null
+          ? _followDelete(
+              nativeCall,
+              progressId: progressId,
+              onProgress: onProgress!,
+              stallTimeout: effectiveTimeout,
+            )
+          : effectiveTimeout == null
           ? nativeCall
           : nativeCall.timeout(
               effectiveTimeout + const Duration(milliseconds: 750),
@@ -156,6 +175,71 @@ class WindowsFileOperations {
         stackTrace: st,
       );
       return false;
+    }
+  }
+
+  static const Duration progressInterval = Duration(milliseconds: 100);
+
+  static int _progressSequence = 0;
+
+  /// Unique across isolates: the Disk Cleaner deletes from its own.
+  static String _newProgressId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-'
+      '${math.Random().nextInt(1 << 32)}-${_progressSequence++}';
+
+  /// Waits for [call] while reading its progress. Polled because background
+  /// isolates cannot receive platform messages, only replies.
+  static Future<dynamic> _followDelete(
+    Future<dynamic> call, {
+    required String progressId,
+    required void Function(ShellDeleteProgress progress) onProgress,
+    required Duration? stallTimeout,
+  }) async {
+    const pending = Object();
+    final clock = Stopwatch()..start();
+    var ticks = -1;
+    var lastTick = Duration.zero;
+    Duration? countingTook;
+    while (true) {
+      final result = await call.timeout(
+        progressInterval,
+        onTimeout: () => pending,
+      );
+      if (!identical(result, pending)) return result;
+
+      ShellDeleteProgress? progress;
+      try {
+        final raw = await _channel.invokeMapMethod<String, dynamic>(
+          'deleteProgress',
+          progressId,
+        );
+        if (raw != null) progress = ShellDeleteProgress._fromMap(raw);
+      } on PlatformException catch (_) {
+        // Progress is informative; the delete itself decides the outcome.
+      } on MissingPluginException catch (_) {
+        // As above.
+      }
+      final now = clock.elapsed;
+      if (progress != null) {
+        if (progress.ticks != ticks) {
+          ticks = progress.ticks;
+          lastTick = now;
+        }
+        if (!progress.isCounting) countingTook ??= now;
+        onProgress(progress);
+      }
+      if (stallTimeout == null) continue;
+      // Moving a counted folder is one silent step that takes a few times as
+      // long as counting it did.
+      final allowed = countingTook == null || countingTook * 10 < stallTimeout
+          ? stallTimeout
+          : countingTook * 10;
+      if (now - lastTick > allowed) {
+        AppLogger.warning(
+          '[WindowsFileOperations] Native deleteItems stopped reporting | silentMs=${(now - lastTick).inMilliseconds} | allowedMs=${allowed.inMilliseconds}',
+        );
+        return false;
+      }
     }
   }
 
@@ -218,6 +302,44 @@ class WindowsFileOperations {
       return null;
     }
   }
+}
+
+/// What the Shell has reported about a running delete.
+class ShellDeleteProgress {
+  /// Callbacks received so far. While counting, about one per entry.
+  final int ticks;
+
+  /// Shell work units, zero or still growing while it counts; [done] of them
+  /// are finished.
+  final int total;
+  final int done;
+
+  /// Targets finished, in the order they were requested.
+  final int completed;
+
+  /// The path being deleted; empty while the Shell is still counting.
+  final String currentPath;
+
+  const ShellDeleteProgress({
+    this.ticks = 0,
+    this.total = 0,
+    this.done = 0,
+    this.completed = 0,
+    this.currentPath = '',
+  });
+
+  ShellDeleteProgress._fromMap(Map<String, dynamic> map)
+    : ticks = map['ticks'] as int,
+      total = map['total'] as int,
+      done = map['done'] as int,
+      completed = map['completed'] as int,
+      currentPath = map['current'] as String;
+
+  /// The Shell reads every target before it deletes the first one.
+  bool get isCounting => completed == 0 && done == 0 && currentPath.isEmpty;
+
+  /// Entries found inside the targets so far.
+  int get counted => math.max(ticks, total);
 }
 
 /// Native enumerate-recycle-bin result. Records would be cleaner here but

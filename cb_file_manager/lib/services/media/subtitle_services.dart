@@ -28,7 +28,7 @@ class SubtitleServices {
         ? GetIt.I<LocalModelDownloads>()
         : LocalModelDownloads(models);
     final preferences = SubtitlePreferences.shared(prefs);
-    await preferences.keepLegacySpeechDefault(
+    await preferences.keepLegacyDefaults(
       models.getManagedModels().map((m) => m.catalogId),
     );
     return SubtitleServices(models, downloads, preferences);

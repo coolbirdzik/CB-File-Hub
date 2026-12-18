@@ -201,6 +201,10 @@ class JunkItem {
   /// stricter junk-prefix allowlist.
   final bool isUserSelected;
 
+  /// Files inside [path] according to the scan, for cleanup progress; null
+  /// when the scan did not count them. Not part of [toJson].
+  final int? fileCount;
+
   const JunkItem({
     required this.path,
     required this.sizeBytes,
@@ -210,6 +214,7 @@ class JunkItem {
     this.isRecycleBinItem = false,
     this.originalPath,
     this.isUserSelected = false,
+    this.fileCount,
   });
 
   Map<String, dynamic> toJson() => {

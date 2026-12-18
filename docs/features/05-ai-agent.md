@@ -158,6 +158,7 @@ Supported tools:
 - `delete_file`: move one or more files to the recycle bin.
 - `get_file_info`: return metadata for a file or directory.
 - `run_command`: execute a shell command with timeout and blocking rules.
+- `web_search` (desktop): look up what up to five app, system or tool folders, files or apps are for and whether deleting them is safe. See [Web Lookup](#web-lookup).
 - `search_by_tag`: find files with a tag globally or within a path.
 - `get_file_tags`: list tags attached to one file.
 - `list_all_tags`: list all known tags.
@@ -391,6 +392,14 @@ Cleaner does not change macOS permissions.
 To explain *why* a drive is full, `get_current_cleaner_scan` reports drive used vs. scanned space (unaccounted space usually means restore points or folders the scan could not read), top-level shares, space hotspots (the most specific locations of at least 0.5% of the scan), known Windows space causes, file-type totals, measurement gaps and old large items. Known causes come from `CleanerSpaceInsights` (`lib/services/disk_cleaner/cleaner_space_insights.dart`): hibernation/page files, restore points, Windows.old, WinSxS, Installer cache, WSL/Docker/VM disks, developer caches, node_modules, AI models, games, cloud-synced folders, phone backups, Outlook data, Downloads and personal folders. Each cause has an explanation, a safe way to reclaim the space and a starting CLEAN/REVIEW/KEEP verdict. These are explanations only and never selection or deletion rules. Two read-only tools let the agent investigate further in the in-memory tree without disk access: `explore_cleaner_scan` (drill down by path, depth 1-3) and `search_cleaner_scan` (by name, extension, type group, size or kind). When CB Agent is opened from the Cleaner screen (`#cb-agent-cleaner`), the cleaner guide is included in its system prompt.
 
 Tool execution is iterative. The agent can call tools, receive tool results, and continue for up to `ToolExecutor.maxToolCalls` rounds before it must produce a final answer.
+
+## Web Lookup
+
+`AgentWebSearch` (`lib/services/ai/agent_web_search.dart`) asks Exa's hosted search (`mcp.exa.ai`, no account, limited free rate) and falls back to Super User's public API when Exa is limited or unreachable. Requests are spaced, results are cached in memory, and a failed lookup is reported as `web_unavailable` so the agent answers from local evidence and says so.
+
+Only names are sent, with no approval prompt. `AgentWebSearch.sanitize` removes the user folder, drive letters, e-mail addresses, and the account and computer names, and refuses paths inside personal folders such as Documents, Pictures or OneDrive. It cannot recognise every personal name, so the prompt also forbids searching personal folders. This applies to local models too: the model runs offline, the lookup does not.
+
+On the Cleaner screen `AiAgentBloc` enforces the lookup: when a turn read scan evidence or the user named a path, and the model answers without `web_search`, the draft is withheld once and the model is asked to look the folders up first. **Ask CB Agent** stays in the Disk usage toolbar after a scan, for saved results as well. Quick review and Full AI review do not use the web; they classify groups from scan metadata.
 
 ## Approval And Safety
 

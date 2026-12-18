@@ -6,6 +6,7 @@ import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/models/local_ai/local_ai_advisor_model.dart';
 import 'package:cb_file_manager/services/local_ai/local_ai_advisor_service.dart';
 import 'package:cb_file_manager/services/local_ai/local_model_downloads.dart';
+import 'package:cb_file_manager/services/local_ai/subtitle_model_catalog.dart';
 import 'package:cb_file_manager/ui/screens/settings/local_ai_advisor_settings_section.dart';
 import 'package:cb_file_manager/ui/screens/settings/settings_navigation.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -220,6 +221,123 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(service.getMaxContextTokens(), tokens);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CB Agent and AI subtitles never share an installer', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    GetIt.instance
+      ..registerSingleton<LocalAiAdvisorService>(service)
+      ..registerSingleton<LocalModelDownloads>(downloads);
+    // CB Agent's setup guide asks for a chat model.
+    pendingLocalModelInstaller.value = true;
+    addTearDown(() => pendingLocalModelInstaller.value = false);
+
+    Widget section(Set<LocalModelPurpose> purposes) =>
+        LocalAiAdvisorSettingsSection(
+          purposes: purposes,
+          buildSectionCard:
+              ({required title, required icon, required children}) =>
+                  Column(children: [Text(title), ...children]),
+          buildCompactSettingTile:
+              ({
+                required title,
+                required subtitle,
+                required icon,
+                trailing,
+                onTap,
+              }) => ListTile(title: Text(title), trailing: trailing),
+        );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          AppLocalizationsDelegate(),
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                // Built first, so it would win the guide's flag if it took it.
+                section(const {
+                  LocalModelPurpose.speech,
+                  LocalModelPurpose.translation,
+                }),
+                section(const {LocalModelPurpose.chat}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> waitFor(Finder finder) async {
+      for (var i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(finder, findsWidgets);
+    }
+
+    final pinned = find.byKey(
+      ValueKey('local-ai-install-${service.pinnedModel.id}'),
+    );
+    const whisper = ValueKey('local-ai-install-whisper/tiny');
+    await waitFor(pinned);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Install a model for CB Agent'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Step 1 · Speech recognition'), findsNothing);
+    expect(find.byKey(whisper), findsNothing);
+    expect(pendingLocalModelInstaller.value, isFalse);
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    // The subtitle card is built first.
+    final manage = find.byKey(const ValueKey('local-ai-install-model')).first;
+    await waitFor(manage);
+    await tester.ensureVisible(manage);
+    await tester.pumpAndSettle();
+    await tester.tap(manage);
+    await waitFor(find.byKey(whisper));
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Install models for AI subtitles'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Step 1 · Speech recognition'), findsOneWidget);
+    expect(find.text('Step 2 · Translation'), findsOneWidget);
+    expect(pinned, findsNothing);
+
+    // A model that is not selected keeps its progress in the subtitle card
+    // after the installer closes, and only there.
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    final translation = SubtitleModelCatalog.entries.firstWhere(
+      (e) => e.id == 'tencent/Hy-MT3-7B-GGUF',
+    );
+    downloads.start(translation);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Downloading ${translation.displayName}'), findsOneWidget);
+    downloads.cancel(translation.id);
+    unawaited(server.body.close());
     expect(tester.takeException(), isNull);
   });
 

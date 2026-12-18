@@ -154,7 +154,7 @@ class VietnameseLocalizations implements AppLocalizations {
       'Đang xử lý $start – $end';
 
   @override
-  String get aiModels => 'Model AI · CB Agent và phụ đề';
+  String get aiModels => 'Model AI local · CB Agent';
   @override
   String get aiModelChat => 'CB Agent';
   @override
@@ -246,6 +246,40 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get aiModelAll => 'Tất cả model';
   @override
+  String get installAgentModels => 'Cài model cho CB Agent';
+  @override
+  String get installSubtitleModels => 'Cài model cho phụ đề AI';
+  @override
+  String get agentModelsScopeHint =>
+      'Model chat chạy ngay trên máy để CB Agent trò chuyện và thao tác với file. Chỉ cần một model. Phụ đề video dùng model riêng, không cài ở đây.';
+  @override
+  String get subtitleModelsScopeHint =>
+      'Chỉ dùng khi tạo phụ đề cho video, CB Agent không dùng các model này. Cần một model nhận dạng giọng nói; model dịch chỉ cần khi muốn phụ đề khác ngôn ngữ audio.';
+  @override
+  String get subtitleSpeechStep => 'Bước 1 · Nhận dạng giọng nói';
+  @override
+  String get subtitleSpeechStepHint =>
+      'Bắt buộc. Chuyển lời nói trong video thành chữ.';
+  @override
+  String get subtitleTranslateStep => 'Bước 2 · Dịch';
+  @override
+  String get subtitleTranslateStepHint =>
+      'Tùy chọn. Chỉ cần khi ngôn ngữ phụ đề khác ngôn ngữ audio.';
+  @override
+  String get localAiAgentSummary => 'Model chat chạy trên máy cho CB Agent';
+  @override
+  String get sharedModelSettingsHint =>
+      'dùng chung cho model CB Agent và phụ đề';
+  @override
+  String get enableAiSubtitles => 'Bật phụ đề AI';
+  @override
+  String get aiModelSpeed => 'Tốc độ';
+  @override
+  String get aiModelQuality => 'Chất lượng';
+  @override
+  String get aiModelPerformanceHint =>
+      'Tốc độ và chất lượng là so sánh giữa các model cùng bước. Tốc độ thực tế tùy CPU/GPU của máy; RAM là ước tính.';
+  @override
   String get aiModelRemoveFailed =>
       'Không xóa được model. Đóng ứng dụng đang dùng model rồi thử lại.';
 
@@ -323,7 +357,7 @@ class VietnameseLocalizations implements AppLocalizations {
   String get torrentReceiveInBackground => 'Thêm torrent ngầm khi mở';
   @override
   String get torrentReceiveInBackgroundHint =>
-      'Không bật hộp thoại hay đưa app lên trước. Nháy taskbar và gửi thông báo. Dùng thư mục tải đã lưu (Downloads nếu chưa chọn) và lựa chọn tải ngay; giữ nguyên trạng thái tác vụ đã có.';
+      'Không hiện hộp thoại; nháy taskbar và gửi thông báo. Dùng thư mục tải mặc định.';
   @override
   String get torrentBackgroundAdded => 'Đã nhận torrent';
   @override
@@ -340,7 +374,7 @@ class VietnameseLocalizations implements AppLocalizations {
       'Hiện hộp thoại tùy chọn tải khi mở torrent';
   @override
   String get torrentShowDownloadDialogHint =>
-      'Khi tắt, dùng thư mục tải và lựa chọn tải ngay đã lưu. Nếu chưa có thư mục tải, ứng dụng vẫn hỏi để chọn.';
+      'Khi tắt, dùng thư mục tải mặc định bên dưới.';
   @override
   String get torrentImportMenu => 'Nhập';
   @override
@@ -471,15 +505,23 @@ class VietnameseLocalizations implements AppLocalizations {
   String get torrentDefaultApps => 'Chọn mặc định trên Windows';
   @override
   String get torrentDefaultAppsHint =>
-      'Chọn CB File Hub cho file .torrent và liên kết MAGNET trong Default apps của Windows.';
+      'Mở file .torrent và liên kết magnet bằng CB File Hub.';
   @override
   String get torrentOrganize => 'Sắp xếp file torrent';
   @override
+  String get torrentOrganizeRun => 'Sắp xếp';
+  @override
+  String get torrentStorageLocation => 'File .torrent';
+  @override
+  String get torrentStorageInPlace => 'Để nguyên tại nơi tìm thấy';
+  @override
+  String get torrentChangeFolder => 'Đổi thư mục';
+  @override
   String torrentStorageMode(String mode) =>
       const {
-        'index': 'Chỉ index, giữ file gốc',
-        'copy': 'Sao chép về thư mục đã chọn',
-        'move': 'Di chuyển về thư mục đã chọn',
+        'index': 'Giữ tại chỗ',
+        'copy': 'Sao chép vào thư mục',
+        'move': 'Chuyển vào thư mục',
       }[mode] ??
       mode;
   @override
@@ -488,7 +530,7 @@ class VietnameseLocalizations implements AppLocalizations {
   String get torrentStorage => 'Thư mục lưu file torrent';
   @override
   String get torrentStorageHint =>
-      'Sao chép xếp file torrent trong index theo hash. Di chuyển sẽ hỏi xác nhận trước khi dọn bản gốc đã có bản sao hợp lệ. Các lần nhập sau dùng chế độ đã chọn. Nơi tải nội dung được chọn riêng.';
+      'Sao chép/Di chuyển gom file .torrent vào một thư mục. Di chuyển xóa bản gốc sau khi bạn xác nhận.';
   @override
   String get torrentMoveConfirmTitle => 'Di chuyển torrent và dọn nguồn?';
   @override
@@ -578,8 +620,7 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get torrentScanLog => 'Mở nhật ký lỗi quét';
   @override
-  String get torrentNoStorage =>
-      'Chọn thư mục lưu metainfo torrent trước khi nhập.';
+  String get torrentNoStorage => 'Chưa chọn thư mục';
   @override
   String get torrentOpenFolder => 'Mở thư mục tải';
   @override
@@ -610,7 +651,7 @@ class VietnameseLocalizations implements AppLocalizations {
       'Lấy danh sách tệp của magnet ngay khi thêm';
   @override
   String get torrentFetchMagnetMetadataHint =>
-      'Chỉ kết nối peer để lấy tên và danh sách tệp, kể cả khi đang tạm dừng. Nội dung chỉ được tải khi bạn bắt đầu tải.';
+      'Chỉ lấy tên và danh sách tệp, chưa tải nội dung.';
   @override
   String torrentStatus(String status) =>
       const {
@@ -745,6 +786,64 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get sshWorkspace => 'Không gian SSH';
+  @override
+  String get pcLinkTitle => 'Máy tính (PC Link)';
+  @override
+  String get pcLinkSearching => 'Đang tìm máy tính…';
+  @override
+  String get pcLinkNotFound =>
+      'Chưa thấy máy tính. Trên PC, bật Cài đặt › PC Link trong CB File Hub, rồi cắm cáp USB hoặc bật chia sẻ qua Wi‑Fi.';
+  @override
+  String get pcLinkEnterPin => 'Nhập mã PIN hiển thị trên máy tính';
+  @override
+  String get pcLinkWrongPin => 'Sai mã PIN';
+  @override
+  String get pcLinkLocked =>
+      'Nhập sai PIN quá nhiều lần. Đợi 30 giây rồi thử lại.';
+  @override
+  String get pcLinkConnectFailed => 'Không kết nối được với máy tính';
+  @override
+  String get pcLinkSettingsTitle => 'PC Link (Quest và Android)';
+  @override
+  String get pcLinkDescription =>
+      'Chia sẻ thư mục với Meta Quest hoặc thiết bị Android, giống PC client của các app xem video VR. Qua USB, thiết bị cần bật chế độ nhà phát triển và cho phép gỡ lỗi USB; qua Wi‑Fi chỉ cần chung mạng. Thư mục chia sẻ chỉ đọc.';
+  @override
+  String get pcLinkEnable => 'Chia sẻ thư mục';
+  @override
+  String get pcLinkSharedFolders => 'Thư mục chia sẻ';
+  @override
+  String get pcLinkNoFolders => 'Chưa chia sẻ thư mục nào.';
+  @override
+  String get pcLinkAddFolder => 'Thêm thư mục';
+  @override
+  String get pcLinkPin => 'Mã PIN';
+  @override
+  String get pcLinkNewPin => 'PIN mới';
+  @override
+  String get pcLinkAdbMissing =>
+      'Không tìm thấy adb. Cài Android SDK Platform-Tools, hoặc thêm thư mục chứa adb vào PATH.';
+  @override
+  String get pcLinkDevices => 'Thiết bị';
+  @override
+  String get pcLinkNoDevices =>
+      'Chưa có thiết bị nào. Cắm kính vào và cho phép gỡ lỗi USB.';
+  @override
+  String get pcLinkDeviceLinked =>
+      'Đã nối: mở Mạng › Máy tính (PC Link) trên thiết bị';
+  @override
+  String get pcLinkDeviceUnauthorized =>
+      'Hãy cho phép gỡ lỗi USB trên thiết bị';
+  @override
+  String get pcLinkViaUsb => 'Cáp USB';
+  @override
+  String pcLinkViaWifi(String address) => 'Wi‑Fi · $address';
+  @override
+  String get pcLinkWifi => 'Chia sẻ cả qua Wi‑Fi';
+  @override
+  String get pcLinkWifiHint =>
+      'Thiết bị cùng mạng tự tìm thấy máy tính này, không cần chế độ nhà phát triển. Windows có thể hỏi cho phép truy cập mạng.';
+  @override
+  String pcLinkWifiAddresses(String addresses) => 'Địa chỉ: $addresses';
   @override
   String get sshHosts => 'Máy chủ';
   @override
@@ -4863,6 +4962,8 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerMovingToRecycleBin => 'Đang chuyển vào Thùng rác...';
   @override
+  String get diskCleanerUpdatingResults => 'Đang cập nhật kết quả...';
+  @override
   String get diskCleanerWaitingDecision => 'Đang chờ quyết định của bạn...';
   @override
   String get diskCleanerFileInUse =>
@@ -5339,6 +5440,9 @@ class VietnameseLocalizations implements AppLocalizations {
   String cleanerOldFilesCount(int count) => '$count file cần xem lại';
   @override
   String cleanerOldFilesModified(String date) => 'Sửa đổi lần cuối: $date';
+  @override
+  String cleanerNewestFileInside(String date) =>
+      'File mới nhất bên trong: $date';
   @override
   String get cleanerOldFilesShowMore => 'Xem thêm file';
   @override
@@ -6098,6 +6202,135 @@ class VietnameseLocalizations implements AppLocalizations {
   String get vpVrResetView => 'Đặt lại góc nhìn VR';
   @override
   String get vpVrDragHint => 'Kéo để xoay góc nhìn · Cuộn chuột để chỉnh FOV';
+  @override
+  String get questPlayInVr => 'Phát trong VR';
+  @override
+  String get questOpenInHeadset => 'Mở trong kính';
+  @override
+  String get questVrLayout => 'Bố cục video';
+  @override
+  String get questVrFlat2d => 'Màn hình phẳng (2D)';
+  @override
+  String get questVrFlatSbs => 'Màn hình 3D, cạnh nhau (SBS)';
+  @override
+  String get questVrFlatTb => 'Màn hình 3D, trên-dưới (OU)';
+  @override
+  String get questVrControlsHint =>
+      'A/X phát/tạm dừng · Cần analog để tua · Nhấn cần analog để đổi chế độ 3D · B/Y để quay lại đây';
+  @override
+  String get questVrUnsupportedSource =>
+      'Chế độ VR chỉ phát được tệp lưu trên kính';
+  @override
+  String get questVrLaunchFailed => 'Không mở được trình phát VR';
+  @override
+  String get linkVrHint =>
+      'Phát trong kính VR nối với PC: đeo Quest và bật Quest Link hoặc Air Link. A/X phát/tạm dừng · Cần analog để tua · Nhấn cần analog để đổi chế độ 3D · B/Y để dừng';
+  @override
+  String get linkVrWaiting =>
+      'Đang chờ kính. Hãy đeo Quest và vào Quest Link hoặc Air Link.';
+  @override
+  String get linkVrPlaying =>
+      'Đang phát trong kính. A/X phát/tạm dừng · Cần analog để tua · B/Y để dừng. Trên PC: Space, ←/→, Esc.';
+  @override
+  String get linkVrNoRuntime =>
+      'Không tìm thấy runtime PC VR. Hãy cài Meta Horizon Link và đặt nó làm OpenXR runtime.';
+  @override
+  String get linkVrNoHeadset =>
+      'Kính chưa kết nối. Hãy vào Quest Link hoặc Air Link rồi thử lại.';
+  @override
+  String get linkVrVideoFailed => 'Không mở được video này trong VR';
+  @override
+  String get linkVrStartFailed => 'Không bật được chế độ VR';
+  @override
+  String get linkVrMode => 'Hiện CB File Hub trong kính VR (Quest Link)';
+  @override
+  String get linkVrModeStop => 'Thoát chế độ VR';
+  @override
+  String get linkVrSettings => 'Cài đặt VR';
+  @override
+  String get linkVrEnvironment => 'Không gian';
+  @override
+  String get linkVrSurroundingsPicker => 'Chọn không gian';
+  @override
+  String get linkVrEnvNone => 'Đen';
+  @override
+  String get linkVrEnvCinema => 'Rạp phim';
+  @override
+  String get linkVrEnvSpace => 'Đêm đầy sao';
+  @override
+  String get linkVrEnvSunset => 'Hồ hoàng hôn';
+  @override
+  String get linkVrEnvStudio => 'Phòng loft';
+  @override
+  String get linkVrEnvAurora => 'Hồ tuyết';
+  @override
+  String get linkVrEnvCity => 'Thành phố đêm';
+  @override
+  String get linkVrEnvBeach => 'Bãi biển';
+  @override
+  String get linkVrEnvLight => 'Sáng';
+  @override
+  String get linkVrEnvPassthrough => 'Passthrough (phòng thật)';
+  @override
+  String get linkVrPassthroughUnavailable =>
+      'Passthrough chưa dùng được nên nền vẫn màu đen. Nếu dùng Quest Link, hãy bật passthrough trong ứng dụng Meta Horizon Link trên PC này (Settings > Developer), rồi vào lại chế độ VR.';
+  @override
+  String get linkVrRecenter => 'Căn giữa lại';
+  @override
+  String get linkVrMenu => 'Menu VR';
+  @override
+  String get linkVrMenuHint =>
+      'Nút menu tay trái: mở hoặc đóng menu này · giữ nút: căn giữa lại';
+  @override
+  String get linkVrMenuOpenInHeadset => 'Menu trong kính';
+  @override
+  String get linkVrBrowseScreen => 'Màn hình duyệt file';
+  @override
+  String get linkVrVideoScreen => 'Màn hình video';
+  @override
+  String get linkVrScreenSize => 'Kích thước';
+  @override
+  String get linkVrScreenDistance => 'Khoảng cách';
+  @override
+  String get linkVrScreenHeight => 'Độ cao';
+  @override
+  String get linkVrScreenCurved => 'Màn hình cong';
+  @override
+  String get linkVrScreenReset => 'Đặt lại';
+  @override
+  String get linkVrScreenHint =>
+      'Trong kính: bóp giữ cò trên thanh dưới màn hình rồi kéo tay về hoặc đẩy ra để đưa màn hình lại gần/ra xa, chĩa lên/xuống để nâng/hạ. Kéo góc màn hình để đổi kích thước. Cần analog của tay kia cũng đổi kích thước (trái/phải) và dời gần/xa (lên/xuống). Nút menu (☰) để căn giữa lại. Nút A/X mở file hoặc thư mục đang trỏ vào.';
+  @override
+  String get linkVrShape => 'Dạng hiển thị';
+  @override
+  String get linkVrShapeFlat => 'Phẳng';
+  @override
+  String get linkVr3d => '3D';
+  @override
+  String get linkVr3dOff => 'Tắt';
+  @override
+  String get linkVr3dSideBySide => 'Cạnh nhau (SBS)';
+  @override
+  String get linkVr3dTopBottom => 'Trên / dưới (TB)';
+  @override
+  String get linkVrSwapEyes => 'Đổi mắt trái/phải';
+  @override
+  String get linkVr3dFrame => 'Khung 3D';
+  @override
+  String get linkVrAuto => 'Tự động';
+  @override
+  String get linkVr3dHalf => 'Nửa (Half)';
+  @override
+  String get linkVr3dFull => 'Đầy đủ (Full)';
+  @override
+  String get linkVrAspect => 'Tỉ lệ khung hình';
+  @override
+  String get linkVrBackToFiles => 'Quay lại duyệt file';
+  @override
+  String get linkVrRemoteTitle => 'Đang phát trong kính';
+  @override
+  String get linkVrRemoteHint =>
+      'Bóp cò ra ngoài bảng này để ẩn/hiện nó. A/X phát/tạm dừng · B/Y quay lại duyệt file · nhấn cần analog đổi chế độ 3D · nút menu (☰) căn giữa lại.';
   @override
   String get vpSleepTimer => 'Hẹn giờ tắt';
   @override

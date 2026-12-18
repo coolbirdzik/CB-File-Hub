@@ -26,6 +26,37 @@ class DiskTreeNode {
   /// Number of files in this subtree (1 for leaf files).
   int fileCount;
 
+  /// When the most recently modified file in this subtree was modified, in
+  /// milliseconds since the Unix epoch; null when unknown or without files.
+  ///
+  /// For a file or roll-up row this covers the files it stands for. Unlike
+  /// [FullDiskScanInsight.lastActivity] it ignores access times, and unlike a
+  /// folder's own date it also sees changes deep inside the folder. An int
+  /// because a scan keeps one for every node.
+  int? newestFileModifiedMs;
+
+  DateTime? get newestFileModified => switch (newestFileModifiedMs) {
+    final ms? => DateTime.fromMillisecondsSinceEpoch(ms),
+    null => null,
+  };
+
+  /// Raises [newestFileModifiedMs] to [ms] when that is newer.
+  void noteNewestFile(int? ms) {
+    final current = newestFileModifiedMs;
+    if (ms != null && (current == null || ms > current)) {
+      newestFileModifiedMs = ms;
+    }
+  }
+
+  /// Takes [newestFileModifiedMs] from the children, which together cover
+  /// every file of a directory.
+  void updateNewestFileFromChildren() {
+    newestFileModifiedMs = null;
+    for (final child in children) {
+      noteNewestFile(child.newestFileModifiedMs);
+    }
+  }
+
   /// Stable NTFS file reference number for directory change tracking.
   ///
   /// This is metadata for incremental scans only. It is not a deletion
@@ -98,6 +129,7 @@ class DiskTreeNode {
     this.isFile = false,
     this.sizeBytes = 0,
     this.fileCount = 0,
+    this.newestFileModifiedMs,
     this.fileReferenceNumber,
     List<DiskTreeNode>? children,
     this.junkCategoryId,

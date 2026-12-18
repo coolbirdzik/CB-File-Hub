@@ -495,6 +495,101 @@ void main() {
 }
 
 void _toolbarTests() {
+  for (final locale in ['en', 'vi', 'tr', 'zh']) {
+    testWidgets('CB Agent can be asked about finished results ($locale)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      GetIt.instance.pushNewScope();
+      GetIt.instance.registerSingleton<AiProviderService>(_AvailableProvider());
+      addTearDown(GetIt.instance.popScope);
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final root = DiskTreeNode(
+        name: r'C:\',
+        fullPath: r'C:\',
+        sizeBytes: 100,
+        fileCount: 1,
+        isExpanded: true,
+        children: [
+          DiskTreeNode(
+            name: 'Cache',
+            fullPath: r'C:\Cache',
+            sizeBytes: 100,
+            fileCount: 1,
+          ),
+        ],
+      );
+      final bloc = _ReviewBloc();
+      final panel = _Panel(bloc);
+      addTearDown(bloc.close);
+      addTearDown(panel.dispose);
+      final tabs = TabManagerBloc()..add(AddTab(path: '#cb-agent-cleaner'));
+      await tester.pump();
+      addTearDown(tabs.close);
+      await tester.pumpWidget(
+        AiPanelScope(
+          controller: panel,
+          child: BlocProvider.value(
+            value: tabs,
+            child: MaterialApp(
+              locale: Locale(locale),
+              supportedLocales: [Locale(locale)],
+              localizationsDelegates: const [
+                AppLocalizationsDelegate(),
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: Scaffold(
+                body: CbAgentCleanerScreen(
+                  tabId: tabs.state.activeTabId!,
+                  cleanerService: _Cleaner(root),
+                  appInventoryService: _EmptyInventory(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openDiskUsage(tester);
+      await tester.tap(find.byKey(const ValueKey('cleaner-scan-cta')));
+      await tester.pumpAndSettle();
+
+      final ask = find.byKey(const ValueKey('cleaner-ask-agent'));
+      await tester.tap(ask);
+      await tester.pumpAndSettle();
+      expect(panel.openCalls, 1);
+      final request = bloc.reviewRequests.single;
+      expect(request.reviewEntireCleanerScan, isFalse);
+      expect(request.message, contains('web_search'));
+      expect(request.message, contains('set_cleaner_scan_item_analysis'));
+
+      // The toolbar fits on both sides of its one-row breakpoint.
+      for (var width = 900.0; width <= 1500; width += 20) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'width $width');
+        expect(ask, findsOneWidget);
+      }
+
+      // Saved results can be asked about too, without on-screen annotation.
+      await tester.tap(find.byKey(const ValueKey('cleaner-select-drives')));
+      await tester.pumpAndSettle();
+      await _openDiskUsage(tester);
+      await tester.tap(find.byKey(const ValueKey('cleaner-scan-cta')));
+      await tester.pumpAndSettle();
+      await tester.tap(ask);
+      await tester.pumpAndSettle();
+      expect(
+        bloc.reviewRequests.last.message,
+        isNot(contains('set_cleaner_scan_item_analysis')),
+      );
+    });
+  }
   // 1400: one action row beside the drive; 1000: the narrow wrapped layout.
   for (final width in [1400.0, 1000.0]) {
     testWidgets('toolbar groups selection and AI review into menus ($width)', (

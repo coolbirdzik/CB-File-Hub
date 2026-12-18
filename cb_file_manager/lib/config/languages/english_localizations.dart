@@ -155,7 +155,7 @@ class EnglishLocalizations implements AppLocalizations {
       'Processing $start – $end';
 
   @override
-  String get aiModels => 'AI models · CB Agent & subtitles';
+  String get aiModels => 'Local AI models · CB Agent';
   @override
   String get aiModelChat => 'CB Agent';
   @override
@@ -246,6 +246,41 @@ class EnglishLocalizations implements AppLocalizations {
   String get aiSubtitleOff => 'AI subtitles off';
   @override
   String get aiModelAll => 'All models';
+  @override
+  String get installAgentModels => 'Install a model for CB Agent';
+  @override
+  String get installSubtitleModels => 'Install models for AI subtitles';
+  @override
+  String get agentModelsScopeHint =>
+      'Chat models that run on this device so CB Agent can talk and work with your files. One model is enough. Video subtitles use separate models.';
+  @override
+  String get subtitleModelsScopeHint =>
+      'Only used to create video subtitles; CB Agent does not use these models. You need one speech model; a translation model is only needed for subtitles in a different language than the audio.';
+  @override
+  String get subtitleSpeechStep => 'Step 1 · Speech recognition';
+  @override
+  String get subtitleSpeechStepHint =>
+      'Required. Turns speech in the video into text.';
+  @override
+  String get subtitleTranslateStep => 'Step 2 · Translation';
+  @override
+  String get subtitleTranslateStepHint =>
+      'Optional. Only needed when the subtitle language differs from the audio.';
+  @override
+  String get localAiAgentSummary =>
+      'Chat models that run on this device for CB Agent';
+  @override
+  String get sharedModelSettingsHint =>
+      'shared by CB Agent and subtitle models';
+  @override
+  String get enableAiSubtitles => 'Turn on AI subtitles';
+  @override
+  String get aiModelSpeed => 'Speed';
+  @override
+  String get aiModelQuality => 'Quality';
+  @override
+  String get aiModelPerformanceHint =>
+      'Speed and quality compare models of the same step. Real speed depends on your CPU and GPU; RAM is an estimate.';
   @override
   String get aiModelRemoveFailed =>
       'Could not remove this model. Close apps using it and retry.';
@@ -374,7 +409,7 @@ class EnglishLocalizations implements AppLocalizations {
       'Add opened torrents in the background';
   @override
   String get torrentReceiveInBackgroundHint =>
-      'Skip dialogs and keep the current window in the background. Flash the taskbar and send a notification. Use the saved download folder (Downloads if unset) and immediate-start preference; existing tasks keep their state.';
+      'No dialog: flashes the taskbar and notifies. Uses the default download folder.';
   @override
   String get torrentBackgroundAdded => 'Torrent received';
   @override
@@ -391,7 +426,7 @@ class EnglishLocalizations implements AppLocalizations {
       'Show download options when opening a torrent';
   @override
   String get torrentShowDownloadDialogHint =>
-      'When disabled, use the saved download folder and immediate-start preference. Ask for a folder if none has been saved.';
+      'When off, the default download folder below is used.';
   @override
   String get torrentImportMenu => 'Import';
   @override
@@ -522,15 +557,23 @@ class EnglishLocalizations implements AppLocalizations {
   String get torrentDefaultApps => 'Choose Windows defaults';
   @override
   String get torrentDefaultAppsHint =>
-      'Choose CB File Hub for .torrent files and MAGNET links in Windows Default apps.';
+      'Open .torrent files and magnet links with CB File Hub.';
   @override
   String get torrentOrganize => 'Organize torrent files';
   @override
+  String get torrentOrganizeRun => 'Organize';
+  @override
+  String get torrentStorageLocation => '.torrent files';
+  @override
+  String get torrentStorageInPlace => 'Kept where they were found';
+  @override
+  String get torrentChangeFolder => 'Change folder';
+  @override
   String torrentStorageMode(String mode) =>
       const {
-        'index': 'Index only, keep originals',
-        'copy': 'Copy to chosen storage folder',
-        'move': 'Move to chosen storage folder',
+        'index': 'Keep in place',
+        'copy': 'Copy into folder',
+        'move': 'Move into folder',
       }[mode] ??
       mode;
   @override
@@ -539,7 +582,7 @@ class EnglishLocalizations implements AppLocalizations {
   String get torrentStorage => 'Torrent storage folder';
   @override
   String get torrentStorageHint =>
-      'Copy organizes indexed torrent files by hash. Move shows a confirmation before cleaning existing originals, after verifying the stored copy. Future imports use the selected mode. Download destinations are chosen separately.';
+      'Copy and Move gather .torrent files into one folder. Move removes originals after you confirm.';
   @override
   String get torrentMoveConfirmTitle => 'Move torrents and clean sources?';
   @override
@@ -631,8 +674,7 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get torrentScanLog => 'Open scan error log';
   @override
-  String get torrentNoStorage =>
-      'Choose where to store torrent metainfo before importing.';
+  String get torrentNoStorage => 'No folder chosen';
   @override
   String get torrentOpenFolder => 'Open download folder';
   @override
@@ -663,7 +705,7 @@ class EnglishLocalizations implements AppLocalizations {
       'Fetch the file list of added magnet links right away';
   @override
   String get torrentFetchMagnetMetadataHint =>
-      'Contacts peers only for the torrent name and file list, even when the download is paused. No content is downloaded until you start it.';
+      'Gets names and the file list only; no content is downloaded.';
   @override
   String torrentStatus(String status) =>
       const {
@@ -797,6 +839,63 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get sshWorkspace => 'SSH workspace';
+  @override
+  String get pcLinkTitle => 'Computer (PC Link)';
+  @override
+  String get pcLinkSearching => 'Looking for a PC…';
+  @override
+  String get pcLinkNotFound =>
+      'No computer found. On the PC, turn on Settings › PC Link in CB File Hub, then plug in the USB cable or turn on Wi‑Fi sharing.';
+  @override
+  String get pcLinkEnterPin => 'Enter the PIN shown on the PC';
+  @override
+  String get pcLinkWrongPin => 'Wrong PIN';
+  @override
+  String get pcLinkLocked =>
+      'Too many wrong PINs. Wait 30 seconds and try again.';
+  @override
+  String get pcLinkConnectFailed => 'Could not connect to the PC';
+  @override
+  String get pcLinkSettingsTitle => 'PC Link (Quest and Android)';
+  @override
+  String get pcLinkDescription =>
+      'Share folders with a Meta Quest or Android device, like a PC client for a VR video player. Over USB the device needs developer mode with USB debugging allowed; over Wi‑Fi it only needs the same network. Shared folders are read-only.';
+  @override
+  String get pcLinkEnable => 'Share folders';
+  @override
+  String get pcLinkSharedFolders => 'Shared folders';
+  @override
+  String get pcLinkNoFolders => 'No folders shared yet.';
+  @override
+  String get pcLinkAddFolder => 'Add folder';
+  @override
+  String get pcLinkPin => 'PIN';
+  @override
+  String get pcLinkNewPin => 'New PIN';
+  @override
+  String get pcLinkAdbMissing =>
+      'adb was not found. Install Android SDK Platform-Tools, or add the folder that contains adb to PATH.';
+  @override
+  String get pcLinkDevices => 'Devices';
+  @override
+  String get pcLinkNoDevices =>
+      'No device connected. Plug in the headset and allow USB debugging.';
+  @override
+  String get pcLinkDeviceLinked =>
+      'Linked: open Network › Computer (PC Link) on the device';
+  @override
+  String get pcLinkDeviceUnauthorized => 'Allow USB debugging on the device';
+  @override
+  String get pcLinkViaUsb => 'USB cable';
+  @override
+  String pcLinkViaWifi(String address) => 'Wi‑Fi · $address';
+  @override
+  String get pcLinkWifi => 'Also share over Wi‑Fi';
+  @override
+  String get pcLinkWifiHint =>
+      'Devices on the same network find this PC by themselves, without developer mode. Windows may ask to allow network access.';
+  @override
+  String pcLinkWifiAddresses(String addresses) => 'Reachable at $addresses';
   @override
   String get sshHosts => 'Hosts';
   @override
@@ -4887,6 +4986,8 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get diskCleanerMovingToRecycleBin => 'Moving to Recycle Bin...';
   @override
+  String get diskCleanerUpdatingResults => 'Updating results...';
+  @override
   String get diskCleanerWaitingDecision => 'Waiting for your decision...';
   @override
   String get diskCleanerFileInUse =>
@@ -5359,6 +5460,8 @@ class EnglishLocalizations implements AppLocalizations {
   String cleanerOldFilesCount(int count) => '$count files to inspect';
   @override
   String cleanerOldFilesModified(String date) => 'Last modified: $date';
+  @override
+  String cleanerNewestFileInside(String date) => 'Newest file inside: $date';
   @override
   String get cleanerOldFilesShowMore => 'Show more files';
   @override
@@ -6116,6 +6219,135 @@ class EnglishLocalizations implements AppLocalizations {
   String get vpVrResetView => 'Reset VR View';
   @override
   String get vpVrDragHint => 'Drag to look around · Scroll to zoom FOV';
+  @override
+  String get questPlayInVr => 'Play in VR';
+  @override
+  String get questOpenInHeadset => 'Open in headset';
+  @override
+  String get questVrLayout => 'Video layout';
+  @override
+  String get questVrFlat2d => 'Flat screen (2D)';
+  @override
+  String get questVrFlatSbs => '3D screen, side-by-side (SBS)';
+  @override
+  String get questVrFlatTb => '3D screen, over-under (OU)';
+  @override
+  String get questVrControlsHint =>
+      'A/X play/pause · Thumbstick seeks · Thumbstick click changes the 3D mode · B/Y returns here';
+  @override
+  String get questVrUnsupportedSource =>
+      'VR playback works with files stored on this headset';
+  @override
+  String get questVrLaunchFailed => 'Couldn\'t open the VR player';
+  @override
+  String get linkVrHint =>
+      'Plays in a PC VR headset: put on your Quest with Quest Link or Air Link on. A/X play/pause · Thumbstick seeks · Thumbstick click changes the 3D mode · B/Y stops';
+  @override
+  String get linkVrWaiting =>
+      'Waiting for the headset. Put on your Quest and start Quest Link or Air Link.';
+  @override
+  String get linkVrPlaying =>
+      'Playing in the headset. A/X play/pause · Thumbstick seeks · B/Y stops. Here: Space, ←/→, Esc.';
+  @override
+  String get linkVrNoRuntime =>
+      'No PC VR runtime found. Install Meta Horizon Link and set it as the OpenXR runtime.';
+  @override
+  String get linkVrNoHeadset =>
+      'The headset didn\'t connect. Start Quest Link or Air Link, then try again.';
+  @override
+  String get linkVrVideoFailed => 'Couldn\'t open this video in VR';
+  @override
+  String get linkVrStartFailed => 'Couldn\'t start VR mode';
+  @override
+  String get linkVrMode => 'Show CB File Hub in the VR headset (Quest Link)';
+  @override
+  String get linkVrModeStop => 'Leave VR mode';
+  @override
+  String get linkVrSettings => 'VR settings';
+  @override
+  String get linkVrEnvironment => 'Surroundings';
+  @override
+  String get linkVrSurroundingsPicker => 'Choose surroundings';
+  @override
+  String get linkVrEnvNone => 'Black';
+  @override
+  String get linkVrEnvCinema => 'Cinema';
+  @override
+  String get linkVrEnvSpace => 'Starry night';
+  @override
+  String get linkVrEnvSunset => 'Sunset lake';
+  @override
+  String get linkVrEnvStudio => 'Loft';
+  @override
+  String get linkVrEnvAurora => 'Snowy lake';
+  @override
+  String get linkVrEnvCity => 'Night city';
+  @override
+  String get linkVrEnvBeach => 'Beach';
+  @override
+  String get linkVrEnvLight => 'Light';
+  @override
+  String get linkVrEnvPassthrough => 'Passthrough';
+  @override
+  String get linkVrPassthroughUnavailable =>
+      'Passthrough is not available, so the background stays black. With Quest Link, turn on passthrough in the Meta Horizon Link app on this PC (Settings > Developer), then start VR mode again.';
+  @override
+  String get linkVrRecenter => 'Recenter';
+  @override
+  String get linkVrMenu => 'VR menu';
+  @override
+  String get linkVrMenuHint =>
+      'Left menu button: open or close this menu · hold it: recenter';
+  @override
+  String get linkVrMenuOpenInHeadset => 'Menu in the headset';
+  @override
+  String get linkVrBrowseScreen => 'File browser screen';
+  @override
+  String get linkVrVideoScreen => 'Video screen';
+  @override
+  String get linkVrScreenSize => 'Size';
+  @override
+  String get linkVrScreenDistance => 'Distance';
+  @override
+  String get linkVrScreenHeight => 'Height';
+  @override
+  String get linkVrScreenCurved => 'Curved screen';
+  @override
+  String get linkVrScreenReset => 'Reset';
+  @override
+  String get linkVrScreenHint =>
+      'In the headset, hold the trigger on the bar under the screen, then pull the controller in or push it out to bring the screen nearer or send it away; point up or down to raise or lower it. Drag a corner to resize. The other hand\'s thumbstick also resizes (left/right) and moves it (up/down). The menu button (☰) recenters. A/X opens what you point at.';
+  @override
+  String get linkVrShape => 'Shape';
+  @override
+  String get linkVrShapeFlat => 'Flat';
+  @override
+  String get linkVr3d => '3D';
+  @override
+  String get linkVr3dOff => 'Off';
+  @override
+  String get linkVr3dSideBySide => 'Side by side';
+  @override
+  String get linkVr3dTopBottom => 'Top / bottom';
+  @override
+  String get linkVrSwapEyes => 'Swap eyes';
+  @override
+  String get linkVr3dFrame => '3D frame';
+  @override
+  String get linkVrAuto => 'Auto';
+  @override
+  String get linkVr3dHalf => 'Half';
+  @override
+  String get linkVr3dFull => 'Full';
+  @override
+  String get linkVrAspect => 'Aspect ratio';
+  @override
+  String get linkVrBackToFiles => 'Back to files';
+  @override
+  String get linkVrRemoteTitle => 'Playing in the headset';
+  @override
+  String get linkVrRemoteHint =>
+      'Pull the trigger away from this panel to hide or show it. A/X play/pause · B/Y back to files · thumbstick click changes 3D · menu (☰) recenters.';
   @override
   String get vpSleepTimer => 'Sleep Timer';
   @override

@@ -44,6 +44,7 @@ Future<({int junkBytes, int cleanableCount})> pruneCleanedDiskTree(
         survivors.add(child);
       }
       if (survivors.length != children.length) node.replaceChildren(survivors);
+      if (removedFiles > 0) node.updateNewestFileFromChildren();
     }
     node.sizeBytes = (node.sizeBytes - removedBytes).clamp(0, node.sizeBytes);
     node.fileCount = (node.fileCount - removedFiles).clamp(0, node.fileCount);

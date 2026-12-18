@@ -91,6 +91,7 @@ class _Cleaner extends DiskCleanerService {
   int? throwOnRequest;
   bool reportPreparation = false;
   bool reportFolderBytes = false;
+  var reportShellCounting = false;
 
   // The real getter listens to a macOS platform channel on Mac hosts.
   @override
@@ -129,6 +130,7 @@ class _Cleaner extends DiskCleanerService {
     required bool permanent,
     void Function(int done, int total, String? currentPath)? onProgress,
     void Function(int doneBytes, int totalBytes)? onBytesProgress,
+    void Function(double? fraction, int counted)? onShellProgress,
     Future<CleanFailureAction> Function(CleanFailureDetails details)?
     onDeleteFailure,
   }) async {
@@ -139,6 +141,12 @@ class _Cleaner extends DiskCleanerService {
       // One of two targets is a folder still being deleted.
       onBytesProgress?.call(50, 200);
       onProgress?.call(0, 2, r'C:\remove.iso\inner.bin');
+    }
+    if (reportShellCounting) {
+      // The Recycle Bin is still counting the folder: nothing has moved yet.
+      onShellProgress?.call(0.2, 1234);
+      onBytesProgress?.call(0, 200);
+      onProgress?.call(0, 2, null);
     }
     if (index < holds.length) await holds[index].future;
     if (throwOnRequest == index) throw StateError('Test cleanup failed');
@@ -313,6 +321,151 @@ void main() {
       },
     );
   }
+
+  group('Shift+arrow range selection', () {
+    DiskTreeNode file(String path) => DiskTreeNode(
+      name: path.split(r'\').last,
+      fullPath: path,
+      isFile: true,
+      sizeBytes: _gb,
+      fileCount: 1,
+    );
+
+    Future<void> press(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      bool shift = false,
+    }) async {
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapRow(WidgetTester tester, String path) async {
+      await tester.tap(find.byKey(ValueKey('cleaner-tree-row-idle-$path')));
+      await tester.pumpAndSettle();
+    }
+
+    Set<String> selected(List<DiskTreeNode> nodes) => {
+      for (final node in nodes)
+        if (node.isSelectedForDeletion) node.name,
+    };
+
+    testWidgets('grows, shrinks and flips around the clicked row', (
+      tester,
+    ) async {
+      final cleaner = _Cleaner();
+      final files = [
+        for (final name in ['a', 'b', 'c', 'd', 'e']) file('C:\\$name.iso'),
+      ];
+      cleaner.root.replaceChildren(files);
+      await _pumpCleaner(tester, cleaner);
+      await tapRow(tester, r'C:\c.iso');
+
+      await press(tester, LogicalKeyboardKey.arrowDown, shift: true);
+      await press(tester, LogicalKeyboardKey.arrowDown, shift: true);
+      expect(selected(files), {'c.iso', 'd.iso', 'e.iso'});
+      for (final name in ['c', 'd', 'e']) {
+        expect(
+          find.byKey(ValueKey('cleaner-tree-row-selected-C:\\$name.iso')),
+          findsOneWidget,
+        );
+      }
+
+      await press(tester, LogicalKeyboardKey.arrowUp, shift: true);
+      expect(selected(files), {'c.iso', 'd.iso'});
+
+      await press(tester, LogicalKeyboardKey.home, shift: true);
+      expect(selected(files), {'a.iso', 'b.iso', 'c.iso'});
+      await press(tester, LogicalKeyboardKey.end, shift: true);
+      expect(selected(files), {'c.iso', 'd.iso', 'e.iso'});
+
+      // A plain arrow only moves the focus, and the next range starts there.
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(selected(files), {'c.iso', 'd.iso', 'e.iso'});
+      await press(tester, LogicalKeyboardKey.arrowUp, shift: true);
+      expect(selected(files), {'c.iso', 'd.iso'});
+    });
+
+    testWidgets('holding the arrow keeps extending', (tester) async {
+      final cleaner = _Cleaner();
+      final files = [
+        for (final name in ['a', 'b', 'c', 'd']) file('C:\\$name.iso'),
+      ];
+      cleaner.root.replaceChildren(files);
+      await _pumpCleaner(tester, cleaner);
+      await tapRow(tester, r'C:\a.iso');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(selected(files), {'a.iso', 'b.iso', 'c.iso', 'd.iso'});
+    });
+
+    testWidgets('steps over roll-up rows and skips protected files', (
+      tester,
+    ) async {
+      final cleaner = _Cleaner();
+      final rows = [
+        file(r'C:\a.iso'),
+        DiskTreeNode(
+          name: '',
+          fullPath: '',
+          isFile: true,
+          sizeBytes: 10,
+          aggregatedItemCount: 3,
+        ),
+        file(r'C:\pagefile.sys'),
+        file(r'C:\b.iso'),
+      ];
+      cleaner.root.replaceChildren(rows);
+      await _pumpCleaner(tester, cleaner);
+      await tapRow(tester, r'C:\a.iso');
+
+      await press(tester, LogicalKeyboardKey.arrowDown, shift: true);
+      await press(tester, LogicalKeyboardKey.arrowDown, shift: true);
+      expect(selected(rows), {'a.iso', 'b.iso'});
+    });
+
+    testWidgets('tints the rows inside a selected folder', (tester) async {
+      final cleaner = _Cleaner();
+      final child = file(r'C:\Folder\child.iso');
+      final folder = DiskTreeNode(
+        name: 'Folder',
+        fullPath: r'C:\Folder',
+        sizeBytes: _gb,
+        fileCount: 1,
+        children: [child],
+      );
+      final after = file(r'C:\after.iso');
+      cleaner.root.replaceChildren([folder, after]);
+      await _pumpCleaner(tester, cleaner);
+      await tapRow(tester, r'C:\Folder');
+      // Results open collapsed; the right arrow shows the child.
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.arrowDown, shift: true);
+      await press(tester, LogicalKeyboardKey.arrowDown, shift: true);
+
+      // The folder already covers its child, so only two targets exist.
+      expect(selected([folder, child, after]), {'Folder', 'after.iso'});
+      Color? tint(String state, String path) {
+        final row = tester.widget<AnimatedContainer>(
+          find.byKey(ValueKey('cleaner-tree-row-$state-$path')),
+        );
+        return (row.decoration! as BoxDecoration).color;
+      }
+
+      final covered = tint('idle', r'C:\Folder\child.iso')!;
+      final target = tint('selected', r'C:\Folder')!;
+      expect(covered.withValues(alpha: 1), target.withValues(alpha: 1));
+      expect(covered.a, inExclusiveRange(0.06, target.a));
+    });
+  });
 
   for (final requiresAdmin in [true, false]) {
     testWidgets(
@@ -532,6 +685,44 @@ void main() {
     );
     expect(find.textContaining(r'C:\remove.iso\inner.bin'), findsOneWidget);
     hold.complete();
+    await _finishCleanup(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recycling one large folder shows live counts and a moving bar', (
+    tester,
+  ) async {
+    final cleaner = _Cleaner()..reportShellCounting = true;
+    final hold = Completer<void>();
+    cleaner.holds.add(hold);
+    await _pumpCleaner(tester, cleaner);
+    await _select(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final progress = find.byKey(const ValueKey('cleaner-cleaning-progress'));
+    final bar = find.descendant(
+      of: progress,
+      matching: find.byType(CleanerProgressBar),
+    );
+    expect(tester.widget<CleanerProgressBar>(bar).value, 0.2);
+    expect(
+      find.descendant(
+        of: progress,
+        matching: find.text('Preparing files · 1234 found'),
+      ),
+      findsOneWidget,
+    );
+    hold.complete();
+    await tester.pump();
+    // The deleted folder still has to leave the results tree.
+    expect(
+      find.descendant(of: progress, matching: find.text('Updating results...')),
+      findsOneWidget,
+    );
+    expect(tester.widget<CleanerProgressBar>(bar).value, isNull);
     await _finishCleanup(tester);
     expect(tester.takeException(), isNull);
   });

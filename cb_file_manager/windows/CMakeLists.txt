@@ -224,6 +224,17 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
+# PC VR mode's surroundings textures (CC0, about 50 MB): fetch with
+# just fetch-vr-textures. Without them the scenes are drawn in plain colours.
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/vr_textures/"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/vr_textures"
+  COMPONENT Runtime OPTIONAL
+  FILES_MATCHING PATTERN "*.jpg" PATTERN "SOURCE.txt")
+# Its cinema: our own pictures, in git (scripts/vr_cinema/bake_cinema.sh).
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/vr_mode/cinema/"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/vr_textures"
+  COMPONENT Runtime)
+
 # Install the AOT library on non-Debug builds only.
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
@@ -233,3 +244,6 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
 set(CB_SUBTITLE_INSTALL_DIR "${INSTALL_BUNDLE_LIB_DIR}/subtitles")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../native/subtitles" "${CMAKE_BINARY_DIR}/subtitles")
 add_dependencies(${BINARY_NAME} cb-subtitle-worker)
+
+# VR mode (cb_file_hub.exe --vr): video in a PC VR headset over Quest Link.
+add_subdirectory(vr_mode)

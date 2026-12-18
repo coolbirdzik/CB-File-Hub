@@ -22,6 +22,7 @@ import 'agent_workspace.dart';
 import 'agent_file_tools.dart';
 import 'agent_mobile_tools.dart';
 import 'agent_tag_tools.dart';
+import 'agent_web_search.dart';
 import 'disk_cleaner_skill.dart';
 import 'temp_folder_skill.dart';
 import '../app_insights/windows_app_inventory_service.dart';
@@ -57,10 +58,16 @@ class ToolExecutor {
     AgentTagStore? tagStore,
     AgentMobileTools Function(AgentFileTools fileTools)? mobileTools,
     TempFolderSkill? tempFolderSkill,
+    AgentWebSearch? webSearch,
   }) : _tagStoreOverride = tagStore,
+       _webSearch = webSearch ?? AgentWebSearch.shared,
        _mobileToolsFactory = mobileTools ?? AgentMobileTools.new,
        _tempFolderSkillOverride = tempFolderSkill;
 
+  final AgentWebSearch _webSearch;
+
+  /// False right after web lookups failed, when asking for one is pointless.
+  bool get isWebSearchAvailable => _webSearch.isAvailable;
   final TempFolderSkill? _tempFolderSkillOverride;
   TempFolderSkill? _tempFolderSkillCache;
   TempFolderSkill get _tempFolderSkill =>
@@ -492,6 +499,14 @@ class ToolExecutor {
           output: jsonEncode(data),
           success: data['ok'] == true,
         );
+      }
+      if (call.name == AgentWebSearch.toolName) {
+        final data = await _webSearch.execute(
+          call.arguments,
+          isCancelled: cancelled,
+          maxChars: _fileTools.pageChars.clamp(1500, _maxOutputLength - 500),
+        );
+        return ToolResult(toolName: call.name, output: jsonEncode(data));
       }
       if (AgentTagTools.names.contains(call.name)) {
         final data = await AgentTagTools(

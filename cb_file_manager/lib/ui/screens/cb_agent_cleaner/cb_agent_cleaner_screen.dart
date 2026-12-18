@@ -80,6 +80,7 @@ import 'cleaner_apps_view.dart';
 import 'cleaner_app_storage_view.dart';
 import 'cleaner_progress_widgets.dart';
 import 'cleaner_leftovers_view.dart';
+import 'cleaner_modified_date.dart';
 import 'cleaner_app_uninstall_dialog.dart';
 import 'cleaner_smart_clean_view.dart';
 import 'cleaner_audit_labels.dart';
@@ -2067,6 +2068,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         JunkItem(
           path: candidate.path,
           sizeBytes: node.sizeBytes,
+          fileCount: node.fileCount,
           categoryId: candidate.categoryId,
           isContainerOnly: candidate.isContainerOnly,
           isUserSelected: false,
@@ -2315,8 +2317,14 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     if (root == null) return 'Please scan my disk for junk files.';
     final buffer = StringBuffer();
     buffer.writeln(
-      'Please inspect the current CB Agent Cleaner scan. Call get_current_cleaner_scan first and explain what is actually filling the drive: investigate the hotspots and known causes with explore_cleaner_scan and search_cleaner_scan. Inspect and assess items directly on the scan screen using inspect_cleaner_scan_item and set_cleaner_scan_item_analysis.',
+      'Please inspect the current CB Agent Cleaner scan. Call get_current_cleaner_scan first and explain what is actually filling the drive: investigate the hotspots and known causes with explore_cleaner_scan and search_cleaner_scan. Then look up the app and system folders you are not sure about with web_search before judging them.',
     );
+    // Saved results cannot be annotated on screen.
+    if (_canSelectAgentTargets) {
+      buffer.writeln(
+        'Assess items directly on the scan screen using inspect_cleaner_scan_item and set_cleaner_scan_item_analysis.',
+      );
+    }
     buffer.writeln();
     buffer.writeln('I scanned drive ${root.fullPath}:');
     buffer.writeln('Total: ${_fmt(root.sizeBytes)}, ${root.fileCount} files');
@@ -3030,6 +3038,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
           (node) => JunkItem(
             path: node.fullPath,
             sizeBytes: node.sizeBytes,
+            fileCount: node.fileCount,
             categoryId: node.junkCategoryId ?? 'selected_item',
             isContainerOnly: false,
             isUserSelected: true,
@@ -3403,28 +3412,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     final keyboard = HardwareKeyboard.instance;
     final isCtrl = keyboard.isControlPressed || keyboard.isMetaPressed;
     final isShift = keyboard.isShiftPressed;
-    var appliedRange = false;
-    if (isShift && _selectionAnchorPath != null) {
-      final anchorIndex = visibleRows.indexWhere(
-        (row) => row.node.fullPath == _selectionAnchorPath,
-      );
-      final currentIndex = visibleRows.indexWhere(
-        (row) => row.node.fullPath == node.fullPath,
-      );
-      if (anchorIndex >= 0 && currentIndex >= 0) {
-        final start = math.min(anchorIndex, currentIndex);
-        final end = math.max(anchorIndex, currentIndex);
-        final range = visibleRows
-            .sublist(start, end + 1)
-            .map((row) => row.node);
-        _replaceTreeTargets(
-          _canonicalTreeTargets(
-            isCtrl ? <DiskTreeNode>[..._selectedTreeTargets, ...range] : range,
-          ),
-        );
-        appliedRange = true;
-      }
-    }
+    final appliedRange =
+        isShift && _selectRangeFromAnchor(node, visibleRows, additive: isCtrl);
     if (!appliedRange && isCtrl) {
       _toggleTreeTarget(node, !_selectedTreeTargets.contains(node));
       _selectionAnchorPath = node.fullPath;
@@ -3436,6 +3425,36 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
       setState(() => _flatRowsValid = false);
     }
     _scheduleChartNodeUpdate(node);
+  }
+
+  /// Selects every row between the anchor and [node], replacing the current
+  /// selection unless [additive]. Returns false when either end is not shown.
+  bool _selectRangeFromAnchor(
+    DiskTreeNode node,
+    List<_FlatRow> visibleRows, {
+    required bool additive,
+  }) {
+    final anchorPath = _selectionAnchorPath;
+    if (anchorPath == null) return false;
+    final anchorIndex = visibleRows.indexWhere(
+      (row) => row.node.fullPath == anchorPath,
+    );
+    final currentIndex = visibleRows.indexWhere(
+      (row) => row.node.fullPath == node.fullPath,
+    );
+    if (anchorIndex < 0 || currentIndex < 0) return false;
+    final range = visibleRows
+        .sublist(
+          math.min(anchorIndex, currentIndex),
+          math.max(anchorIndex, currentIndex) + 1,
+        )
+        .map((row) => row.node);
+    _replaceTreeTargets(
+      _canonicalTreeTargets(
+        additive ? <DiskTreeNode>[..._selectedTreeTargets, ...range] : range,
+      ),
+    );
+    return true;
   }
 
   void _toggleTreeTarget(DiskTreeNode node, bool checked) {
@@ -3545,19 +3564,24 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     }
 
     if (key == LogicalKeyboardKey.arrowDown) {
-      _moveTreeFocus(1);
+      _moveTreeFocus(1, extend: isShift, additive: isCtrl);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp) {
-      _moveTreeFocus(-1);
+      _moveTreeFocus(-1, extend: isShift, additive: isCtrl);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home) {
-      _moveTreeFocusTo(0);
+      _moveTreeFocusTo(0, extend: isShift, additive: isCtrl);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.end) {
-      _moveTreeFocusTo((_cachedFlatRows?.length ?? 1) - 1);
+      _moveTreeFocusTo(
+        (_cachedFlatRows?.length ?? 1) - 1,
+        step: -1,
+        extend: isShift,
+        additive: isCtrl,
+      );
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
@@ -3581,28 +3605,60 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
   }
 
   /// Moves keyboard focus [delta] visible rows and scrolls it into view.
-  void _moveTreeFocus(int delta) {
+  void _moveTreeFocus(int delta, {bool extend = false, bool additive = false}) {
     final rows = _cachedFlatRows;
     if (rows == null || rows.isEmpty) return;
     final current = _focusedRowIndex();
     final next = current < 0
         ? (delta > 0 ? 0 : rows.length - 1)
         : (current + delta).clamp(0, rows.length - 1);
-    _moveTreeFocusTo(next);
+    _moveTreeFocusTo(
+      next,
+      step: delta.sign,
+      extend: extend,
+      additive: additive,
+    );
   }
 
-  void _moveTreeFocusTo(int index) {
+  /// Focuses the row at [index]. With [extend] (Shift held) it also selects
+  /// from the anchor to that row, like Shift+click.
+  void _moveTreeFocusTo(
+    int index, {
+    int step = 1,
+    bool extend = false,
+    bool additive = false,
+  }) {
     final rows = _cachedFlatRows;
     if (rows == null || rows.isEmpty) return;
-    final target = index.clamp(0, rows.length - 1);
+    var target = index.clamp(0, rows.length - 1);
+    // Roll-up rows have no path to focus; step over them instead of stopping.
+    while (rows[target].node.fullPath.isEmpty) {
+      target += step;
+      if (target < 0 || target >= rows.length) return;
+    }
     final node = rows[target].node;
-    if (node.fullPath.isEmpty) return;
+    final previousPath = _selectedNode?.fullPath;
     setState(() {
       _selectedNode = node;
       _chartNode = node;
     });
     _focusedTreePathListenable.value = node.fullPath;
-    _selectionAnchorPath = node.fullPath;
+    // The review list shows only selected rows, so a range there would drop
+    // the rest of the selection; Shift just moves the focus.
+    if (extend && !_reviewMode) {
+      _agentCheckedTargets.clear();
+      if (!_selectRangeFromAnchor(node, rows, additive: additive)) {
+        // The anchor is gone (collapsed or filtered out): restart the range
+        // from the row that had the focus.
+        _selectionAnchorPath = previousPath;
+        if (!_selectRangeFromAnchor(node, rows, additive: additive)) {
+          _selectionAnchorPath = node.fullPath;
+          _selectRangeFromAnchor(node, rows, additive: additive);
+        }
+      }
+    } else {
+      _selectionAnchorPath = node.fullPath;
+    }
     _scrollTreeRowIntoView(target);
   }
 
@@ -4352,7 +4408,24 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     // What to do with it: one menu per concern, the scan last.
     final actions = <Widget>[
       _buildCheckMenu(l),
-      if (_aiAvailable) _buildAgentReviewButton(theme, l),
+      if (_aiAvailable) ...[
+        // Asking only reads the scan, so saved results allow it too. The
+        // agent ignores new messages while it is reviewing.
+        boundedAction(
+          OutlinedButton.icon(
+            key: const ValueKey<String>('cleaner-ask-agent'),
+            style: OutlinedButton.styleFrom(shape: _cleanerButtonShape),
+            onPressed: _agentReviewLoading ? null : _openAiPanel,
+            icon: const Icon(PhosphorIconsLight.chatCircleDots, size: 16),
+            label: Text(
+              l.diskCleanerAskAgent,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        _buildAgentReviewButton(theme, l),
+      ],
       boundedAction(
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(shape: _cleanerButtonShape),
@@ -4414,7 +4487,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         builder: (context, constraints) {
           // Row 1: the drive and its junk on the left, actions on the right.
           // Row 2: tree filters on the left, scan status on the right.
-          if (constraints.maxWidth >= 860) {
+          if (constraints.maxWidth >= 1040) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -4708,18 +4781,29 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
       // of re-walking the whole disk tree on every click.
       if (_cachedFlatRoot != root) _invalidatePresetCache();
       final rows = <_FlatRow>[];
-      void flatten(DiskTreeNode node, int depth, int parentSize) {
+      void flatten(
+        DiskTreeNode node,
+        int depth,
+        int parentSize,
+        _FlatRow? parent,
+      ) {
         if (!_passesTreeFilter(node)) return;
-        rows.add(_FlatRow(node: node, depth: depth, parentSize: parentSize));
+        final row = _FlatRow(
+          node: node,
+          depth: depth,
+          parentSize: parentSize,
+          parent: parent,
+        );
+        rows.add(row);
         if (node.isExpanded && !node.isFile) {
           for (final child in node.children) {
-            flatten(child, depth + 1, node.sizeBytes);
+            flatten(child, depth + 1, node.sizeBytes, row);
           }
         }
       }
 
       for (final child in root.children) {
-        flatten(child, 0, root.sizeBytes);
+        flatten(child, 0, root.sizeBytes, null);
       }
       _cachedFlatRows = rows;
       _cachedFlatRoot = root;
@@ -4949,6 +5033,38 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     });
   }
 
+  /// The dates of one entry in the pie panel, on one line when they fit. A
+  /// folder also shows its newest file, because its own date misses changes
+  /// deeper inside it.
+  Widget _nodeDates(
+    AppLocalizations l,
+    DiskTreeNode node,
+    TextStyle? style, {
+    WrapAlignment alignment = WrapAlignment.start,
+  }) {
+    // Roll-up rows stand for many files and have no path or date of their own.
+    if (node.fullPath.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: 12,
+      alignment: alignment,
+      children: [
+        CleanerModifiedDate(
+          node: node,
+          formatDate: _formatInsightDate,
+          style: style,
+        ),
+        if (!node.isFile)
+          if (node.newestFileModified case final newest?)
+            Text(
+              l.cleanerNewestFileInside(_formatInsightDate(newest)),
+              style: style,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+      ],
+    );
+  }
+
   Widget _buildPiePanel(
     ThemeData theme,
     AppLocalizations l,
@@ -5031,6 +5147,14 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
               color: theme.colorScheme.primary,
             ),
           ),
+          _nodeDates(
+            l,
+            node,
+            theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            alignment: WrapAlignment.center,
+          ),
           const SizedBox(height: 16),
           // Pie chart — clicking a slice reveals that folder in the tree.
           Expanded(
@@ -5105,16 +5229,29 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            _displayName(l, c),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: isFocused
-                                  ? FontWeight.w700
-                                  : FontWeight.normal,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _displayName(l, c),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: isFocused
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              _nodeDates(
+                                l,
+                                c,
+                                TextStyle(
+                                  fontSize: 11,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         Text(
@@ -5183,7 +5320,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                       : (snap.status.isEmpty
                             ? l.diskCleanerCleaning
                             : snap.status),
-                  trailing: isPreparing
+                  trailing: isPreparing || progressPercent == null
                       ? null
                       : '$progressPercent% · '
                             '${snap.total - snap.done} ${l.diskCleanerRemaining}',
@@ -5191,6 +5328,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                       ? (snap.currentPath.isEmpty
                             ? l.diskCleanerScanningSelectedDirs
                             : l.diskCleanerScanningPath(snap.currentPath))
+                      : snap.isFinishing
+                      ? null
                       : (snap.currentPath.isEmpty
                             ? l.diskCleanerDeletingJunkHint
                             : snap.currentPath),
@@ -5221,8 +5360,12 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                     _buildProgressStatChip(
                       theme: theme,
                       icon: PhosphorIconsLight.chartBar,
-                      label: isPreparing
-                          ? l.diskCleanerPreparingProgress(snap.done)
+                      // The Recycle Bin counts a folder's files before it
+                      // moves the folder; show that count while it runs.
+                      label: isPreparing || snap.counted > 0
+                          ? l.diskCleanerPreparingProgress(
+                              isPreparing ? snap.done : snap.counted,
+                            )
                           : l.diskCleanerProcessedCount(snap.done, snap.total),
                     ),
                     _buildProgressStatChip(
@@ -5430,6 +5573,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
               (node) => JunkItem(
                 path: node.fullPath,
                 sizeBytes: node.sizeBytes,
+                fileCount: node.fileCount,
                 categoryId: node.junkCategoryId ?? 'selected_item',
                 // Tree selections are explicit user choices, so deleting a
                 // selected directory should delete the directory itself, not
@@ -5737,6 +5881,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     try {
       var doneBytes = 0;
       var totalBytes = 0;
+      double? fraction;
+      var counted = 0;
       final result = await _service.cleanJunk(
         items: items,
         permanent: permanent,
@@ -5746,6 +5892,10 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
           doneBytes = done;
           totalBytes = total;
         },
+        onShellProgress: (value, entries) {
+          fraction = value;
+          counted = entries;
+        },
         onProgress: (done, total, currentPath) {
           if (!mounted) return;
           final snapshot = _CleanProgressSnapshot(
@@ -5753,6 +5903,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
             total: total,
             doneBytes: doneBytes,
             totalBytes: totalBytes,
+            shellFraction: fraction,
+            counted: counted,
             // A tick without a path keeps showing the last file named.
             currentPath:
                 currentPath ??
@@ -5785,6 +5937,17 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
       if (!mounted) return result;
       final succeededSet = result.succeeded.toSet();
 
+      // Deleting is over, but a large tree takes seconds to bring up to date;
+      // say so instead of leaving the bar standing at 100%.
+      final last = _cleanProgress.value;
+      _cleanProgress.value = _CleanProgressSnapshot(
+        done: last.done,
+        total: last.total,
+        doneBytes: last.doneBytes,
+        totalBytes: last.totalBytes,
+        status: l.diskCleanerUpdatingResults,
+        isFinishing: true,
+      );
       await _pruneCleanedFromTree(succeededSet);
       if (!mounted) return result;
       _appLeftoversCubit.removePaths(succeededSet);
@@ -6122,6 +6285,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
       total: prev.total,
       doneBytes: prev.doneBytes,
       totalBytes: prev.totalBytes,
+      shellFraction: prev.shellFraction,
       currentPath: details.item.path,
       status: l.diskCleanerWaitingDecision,
     );
@@ -6236,6 +6400,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         total: prev.total,
         doneBytes: prev.doneBytes,
         totalBytes: prev.totalBytes,
+        shellFraction: prev.shellFraction,
         currentPath: prev.currentPath,
         status: details.permanent
             ? l.diskCleanerPermanentlyDeleting
@@ -6997,6 +7162,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
   void _copyNodeData(DiskTreeNode target, DiskTreeNode source) {
     target.sizeBytes = source.sizeBytes;
     target.fileCount = source.fileCount;
+    target.newestFileModifiedMs = source.newestFileModifiedMs;
     target.junkCategoryId = source.junkCategoryId;
     target.isSelectedForDeletion = source.isSelectedForDeletion;
     target.replaceChildren(source.children);
@@ -7016,6 +7182,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     }
     node.sizeBytes = totalBytes;
     node.fileCount = totalFiles;
+    node.updateNewestFileFromChildren();
   }
 
   Future<void> _showNodeProperties(DiskTreeNode node) async {
@@ -7846,11 +8013,21 @@ class _FlatRow {
   final DiskTreeNode node;
   final int depth;
   final int parentSize;
+  final _FlatRow? parent;
   const _FlatRow({
     required this.node,
     required this.depth,
     required this.parentSize,
+    this.parent,
   });
+
+  /// Whether a folder above this row is selected, which already includes it.
+  bool isInsideSelection(Set<String> selectedPaths) {
+    for (var row = parent; row != null; row = row.parent) {
+      if (selectedPaths.contains(row.node.fullPath)) return true;
+    }
+    return false;
+  }
 }
 
 class _FlatTreeRowWidget extends StatefulWidget {
@@ -7930,6 +8107,10 @@ class _FlatTreeRowWidgetState extends State<_FlatTreeRowWidget> {
       valueListenable: widget.selectedPaths,
       builder: (context, selectedPaths, _) {
         final isSelected = selectedPaths.contains(node.fullPath);
+        // Only the folder itself is a target, but its rows go with it: a
+        // lighter tint shows that without looking like a target of its own.
+        final isCovered =
+            !isSelected && widget.row.isInsideSelection(selectedPaths);
         return ValueListenableBuilder<String?>(
           valueListenable: widget.focusedPath,
           builder: (context, focusedPath, _) => MouseRegion(
@@ -7960,6 +8141,8 @@ class _FlatTreeRowWidgetState extends State<_FlatTreeRowWidget> {
                   ),
                   color: isSelected
                       ? theme.colorScheme.primary.withValues(alpha: 0.14)
+                      : isCovered
+                      ? theme.colorScheme.primary.withValues(alpha: 0.09)
                       : focusedPath == node.fullPath
                       ? theme.colorScheme.primary.withValues(alpha: 0.06)
                       : _hovering
@@ -8208,6 +8391,16 @@ class _CleanProgressSnapshot {
   /// cleanup does not weigh progress by size.
   final int doneBytes;
   final int totalBytes;
+
+  /// The service's own overall fraction, which also covers the folder the
+  /// Recycle Bin is working on; see [DiskCleanerService.cleanJunk].
+  final double? shellFraction;
+
+  /// Files the Recycle Bin has counted in the running batch, zero otherwise.
+  final int counted;
+
+  /// Everything is deleted and the scan results are being updated.
+  final bool isFinishing;
   final String currentPath;
   final String status;
 
@@ -8216,14 +8409,20 @@ class _CleanProgressSnapshot {
     this.total = 0,
     this.doneBytes = 0,
     this.totalBytes = 0,
+    this.shellFraction,
+    this.counted = 0,
+    this.isFinishing = false,
     this.currentPath = '',
     this.status = '',
   });
 
   /// Size-weighted when sizes are known, so one large folder moves the bar
-  /// while it is deleted; otherwise by target count. Null while preparing.
+  /// while it is deleted; otherwise by target count. Null while preparing
+  /// and finishing.
   double? get fraction {
-    if (total == 0) return null;
+    if (total == 0 || isFinishing) return null;
+    final shell = shellFraction;
+    if (shell != null) return shell.clamp(0.0, 1.0);
     if (totalBytes > 0) return (doneBytes / totalBytes).clamp(0.0, 1.0);
     return (done / total).clamp(0.0, 1.0);
   }

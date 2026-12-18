@@ -143,7 +143,7 @@ class ChineseLocalizations implements AppLocalizations {
       '正在处理 $start – $end';
 
   @override
-  String get aiModels => 'AI 模型 · CB Agent 与字幕';
+  String get aiModels => 'CB Agent 本地 AI 模型';
   @override
   String get aiModelChat => 'CB Agent';
   @override
@@ -228,6 +228,37 @@ class ChineseLocalizations implements AppLocalizations {
   String get aiSubtitleOff => 'AI 字幕已关闭';
   @override
   String get aiModelAll => '全部模型';
+  @override
+  String get installAgentModels => '为 CB Agent 安装模型';
+  @override
+  String get installSubtitleModels => '为 AI 字幕安装模型';
+  @override
+  String get agentModelsScopeHint =>
+      '在本机运行的聊天模型，让 CB Agent 对话并处理文件。一个模型就够了。视频字幕使用单独的模型。';
+  @override
+  String get subtitleModelsScopeHint =>
+      '仅用于生成视频字幕，CB Agent 不使用这些模型。需要一个语音识别模型；只有当字幕语言与音频不同时才需要翻译模型。';
+  @override
+  String get subtitleSpeechStep => '第 1 步 · 语音识别';
+  @override
+  String get subtitleSpeechStepHint => '必需。将视频中的语音转为文字。';
+  @override
+  String get subtitleTranslateStep => '第 2 步 · 翻译';
+  @override
+  String get subtitleTranslateStepHint => '可选。仅当字幕语言与音频不同时需要。';
+  @override
+  String get localAiAgentSummary => '在本机为 CB Agent 运行的聊天模型';
+  @override
+  String get sharedModelSettingsHint => 'CB Agent 与字幕模型共用';
+  @override
+  String get enableAiSubtitles => '开启 AI 字幕';
+  @override
+  String get aiModelSpeed => '速度';
+  @override
+  String get aiModelQuality => '质量';
+  @override
+  String get aiModelPerformanceHint =>
+      '速度和质量是同一步骤模型之间的比较。实际速度取决于你的 CPU/GPU；内存为估算值。';
   @override
   String get aiModelRemoveFailed => '无法删除模型，请关闭正在使用它的应用后重试。';
 
@@ -337,8 +368,7 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get torrentReceiveInBackground => '在后台添加打开的种子';
   @override
-  String get torrentReceiveInBackgroundHint =>
-      '不显示对话框或切换到主窗口。闪烁任务栏并发送通知。使用已保存的下载目录（未设置时使用 Downloads）和立即开始选项；保留现有任务状态。';
+  String get torrentReceiveInBackgroundHint => '不显示对话框；闪烁任务栏并发送通知。使用默认下载文件夹。';
   @override
   String get torrentBackgroundAdded => '已接收种子';
   @override
@@ -352,8 +382,7 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get torrentShowDownloadDialog => '打开种子时显示下载选项';
   @override
-  String get torrentShowDownloadDialogHint =>
-      '关闭后使用已保存的下载文件夹和立即开始偏好。若尚未保存文件夹，仍会提示选择。';
+  String get torrentShowDownloadDialogHint => '关闭后使用下方的默认下载文件夹。';
   @override
   String get torrentImportMenu => '导入';
   @override
@@ -477,25 +506,27 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get torrentDefaultApps => '选择 Windows 默认应用';
   @override
-  String get torrentDefaultAppsHint =>
-      '在 Windows 默认应用中，将 CB File Hub 设为 .torrent 文件和 MAGNET 链接的默认应用。';
+  String get torrentDefaultAppsHint => '用 CB File Hub 打开 .torrent 文件和磁力链接。';
   @override
   String get torrentOrganize => '整理种子文件';
   @override
+  String get torrentOrganizeRun => '整理';
+  @override
+  String get torrentStorageLocation => '.torrent 文件';
+  @override
+  String get torrentStorageInPlace => '保留在原位置';
+  @override
+  String get torrentChangeFolder => '更改文件夹';
+  @override
   String torrentStorageMode(String mode) =>
-      const {
-        'index': '仅建立索引，保留原文件',
-        'copy': '复制到所选存储文件夹',
-        'move': '移动到所选存储文件夹',
-      }[mode] ??
-      mode;
+      const {'index': '保留原位', 'copy': '复制到文件夹', 'move': '移动到文件夹'}[mode] ?? mode;
   @override
   String get torrentSubtitle => '无论文件在哪里，都集中在一个库中。';
   @override
   String get torrentStorage => '种子存储文件夹';
   @override
   String get torrentStorageHint =>
-      '“复制”会按哈希整理已建立索引的种子文件。“移动”会在验证已存储的副本后，先显示确认提示，再清理现有的原文件。之后的导入将使用所选模式。下载目标位置需单独选择。';
+      '“复制”/“移动”会把 .torrent 文件集中到一个文件夹。“移动”会在确认后删除原文件。';
   @override
   String get torrentMoveConfirmTitle => '移动种子并清理来源？';
   @override
@@ -579,7 +610,7 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get torrentScanLog => '打开扫描错误日志';
   @override
-  String get torrentNoStorage => '导入前，请先选择种子元数据的存储位置。';
+  String get torrentNoStorage => '未选择文件夹';
   @override
   String get torrentOpenFolder => '打开下载文件夹';
   @override
@@ -605,8 +636,7 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get torrentFetchMagnetMetadata => '添加磁力链接后立即获取文件列表';
   @override
-  String get torrentFetchMagnetMetadataHint =>
-      '仅为获取种子名称和文件列表而连接对等节点，即使下载已暂停。开始下载前不会下载任何内容。';
+  String get torrentFetchMagnetMetadataHint => '仅获取名称和文件列表，不下载内容。';
   @override
   String torrentStatus(String status) =>
       const {
@@ -728,6 +758,60 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get sshWorkspace => 'SSH 工作区';
+  @override
+  String get pcLinkTitle => '电脑（PC Link）';
+  @override
+  String get pcLinkSearching => '正在查找电脑…';
+  @override
+  String get pcLinkNotFound =>
+      '未找到电脑。请在电脑上的 CB File Hub 中打开 设置 › PC Link，然后插入 USB 数据线或开启 Wi‑Fi 共享。';
+  @override
+  String get pcLinkEnterPin => '输入电脑上显示的 PIN';
+  @override
+  String get pcLinkWrongPin => 'PIN 错误';
+  @override
+  String get pcLinkLocked => 'PIN 错误次数过多。请等待 30 秒后重试。';
+  @override
+  String get pcLinkConnectFailed => '无法连接到电脑';
+  @override
+  String get pcLinkSettingsTitle => 'PC Link（Quest 和 Android）';
+  @override
+  String get pcLinkDescription =>
+      '与 Meta Quest 或 Android 设备共享文件夹，类似 VR 视频播放器的电脑客户端。通过 USB 时设备需开启开发者模式并允许 USB 调试；通过 Wi‑Fi 只需在同一网络。共享的文件夹为只读。';
+  @override
+  String get pcLinkEnable => '共享文件夹';
+  @override
+  String get pcLinkSharedFolders => '共享的文件夹';
+  @override
+  String get pcLinkNoFolders => '尚未共享任何文件夹。';
+  @override
+  String get pcLinkAddFolder => '添加文件夹';
+  @override
+  String get pcLinkPin => 'PIN';
+  @override
+  String get pcLinkNewPin => '新 PIN';
+  @override
+  String get pcLinkAdbMissing =>
+      '未找到 adb。请安装 Android SDK Platform-Tools，或将 adb 所在文件夹加入 PATH。';
+  @override
+  String get pcLinkDevices => '设备';
+  @override
+  String get pcLinkNoDevices => '没有已连接的设备。请插入头显并允许 USB 调试。';
+  @override
+  String get pcLinkDeviceLinked => '已连接：在设备上打开 网络 › 电脑（PC Link）';
+  @override
+  String get pcLinkDeviceUnauthorized => '请在设备上允许 USB 调试';
+  @override
+  String get pcLinkViaUsb => 'USB 数据线';
+  @override
+  String pcLinkViaWifi(String address) => 'Wi‑Fi · $address';
+  @override
+  String get pcLinkWifi => '同时通过 Wi‑Fi 共享';
+  @override
+  String get pcLinkWifiHint =>
+      '同一网络中的设备会自动找到这台电脑，无需开发者模式。Windows 可能会询问是否允许网络访问。';
+  @override
+  String pcLinkWifiAddresses(String addresses) => '地址：$addresses';
   @override
   String get sshHosts => '主机';
   @override
@@ -4599,6 +4683,8 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerMovingToRecycleBin => '正在移到回收站...';
   @override
+  String get diskCleanerUpdatingResults => '正在更新结果...';
+  @override
   String get diskCleanerWaitingDecision => '正在等待您的决定...';
   @override
   String get diskCleanerFileInUse => '此文件似乎正被其他应用程序使用。';
@@ -5031,6 +5117,8 @@ class ChineseLocalizations implements AppLocalizations {
   String cleanerOldFilesCount(int count) => '$count 个待检查文件';
   @override
   String cleanerOldFilesModified(String date) => '最后修改：$date';
+  @override
+  String cleanerNewestFileInside(String date) => '内含最新文件：$date';
   @override
   String get cleanerOldFilesShowMore => '显示更多文件';
   @override
@@ -5697,6 +5785,131 @@ class ChineseLocalizations implements AppLocalizations {
   String get vpVrResetView => '重置 VR 视角';
   @override
   String get vpVrDragHint => '拖动旋转视角 · 滚轮缩放视场角';
+  @override
+  String get questPlayInVr => '在 VR 中播放';
+  @override
+  String get questOpenInHeadset => '在头显中打开';
+  @override
+  String get questVrLayout => '视频布局';
+  @override
+  String get questVrFlat2d => '平面屏幕 (2D)';
+  @override
+  String get questVrFlatSbs => '3D 屏幕，左右 (SBS)';
+  @override
+  String get questVrFlatTb => '3D 屏幕，上下 (OU)';
+  @override
+  String get questVrControlsHint =>
+      'A/X 播放/暂停 · 摇杆快进/快退 · 按下摇杆切换 3D 模式 · B/Y 返回此处';
+  @override
+  String get questVrUnsupportedSource => 'VR 播放仅支持存储在此头显上的文件';
+  @override
+  String get questVrLaunchFailed => '无法打开 VR 播放器';
+  @override
+  String get linkVrHint =>
+      '在连接电脑的 VR 头显中播放：戴上 Quest 并开启 Quest Link 或 Air Link。A/X 播放/暂停 · 摇杆快进/快退 · 按下摇杆切换 3D 模式 · B/Y 停止';
+  @override
+  String get linkVrWaiting => '正在等待头显。请戴上 Quest 并启动 Quest Link 或 Air Link。';
+  @override
+  String get linkVrPlaying =>
+      '正在头显中播放。A/X 播放/暂停 · 摇杆快进/快退 · B/Y 停止。电脑上：空格、←/→、Esc。';
+  @override
+  String get linkVrNoRuntime =>
+      '未找到 PC VR 运行时。请安装 Meta Horizon Link 并将其设为 OpenXR 运行时。';
+  @override
+  String get linkVrNoHeadset => '头显未连接。请启动 Quest Link 或 Air Link 后重试。';
+  @override
+  String get linkVrVideoFailed => '无法在 VR 中打开此视频';
+  @override
+  String get linkVrStartFailed => '无法启动 VR 模式';
+  @override
+  String get linkVrMode => '在 VR 头显中显示 CB File Hub（Quest Link）';
+  @override
+  String get linkVrModeStop => '退出 VR 模式';
+  @override
+  String get linkVrSettings => 'VR 设置';
+  @override
+  String get linkVrEnvironment => '环境';
+  @override
+  String get linkVrSurroundingsPicker => '选择环境';
+  @override
+  String get linkVrEnvNone => '纯黑';
+  @override
+  String get linkVrEnvCinema => '影院';
+  @override
+  String get linkVrEnvSpace => '星空';
+  @override
+  String get linkVrEnvSunset => '日落湖畔';
+  @override
+  String get linkVrEnvStudio => '阁楼';
+  @override
+  String get linkVrEnvAurora => '雪湖';
+  @override
+  String get linkVrEnvCity => '城市夜景';
+  @override
+  String get linkVrEnvBeach => '海滩';
+  @override
+  String get linkVrEnvLight => '明亮';
+  @override
+  String get linkVrEnvPassthrough => '透视';
+  @override
+  String get linkVrPassthroughUnavailable =>
+      '透视不可用，背景保持黑色。使用 Quest Link 时，请在此电脑的 Meta Horizon Link 应用中开启透视（Settings > Developer），然后重新进入 VR 模式。';
+  @override
+  String get linkVrRecenter => '重新居中';
+  @override
+  String get linkVrMenu => 'VR 菜单';
+  @override
+  String get linkVrMenuHint => '左手菜单键：打开或关闭此菜单 · 长按：重新居中';
+  @override
+  String get linkVrMenuOpenInHeadset => '头显中的菜单';
+  @override
+  String get linkVrBrowseScreen => '文件浏览屏幕';
+  @override
+  String get linkVrVideoScreen => '视频屏幕';
+  @override
+  String get linkVrScreenSize => '大小';
+  @override
+  String get linkVrScreenDistance => '距离';
+  @override
+  String get linkVrScreenHeight => '高度';
+  @override
+  String get linkVrScreenCurved => '曲面屏幕';
+  @override
+  String get linkVrScreenReset => '重置';
+  @override
+  String get linkVrScreenHint =>
+      '在头显中，用扳机按住屏幕下方的横条，把手柄拉近或推远即可让屏幕靠近或远离；向上或向下指可升高或降低屏幕。拖动屏幕一角可调整大小。另一只手的摇杆也可调整大小（左/右）并拉近或推远（上/下）。菜单键（☰）重新居中。A/X 打开所指向的项目。';
+  @override
+  String get linkVrShape => '形状';
+  @override
+  String get linkVrShapeFlat => '平面';
+  @override
+  String get linkVr3d => '3D';
+  @override
+  String get linkVr3dOff => '关闭';
+  @override
+  String get linkVr3dSideBySide => '左右 (SBS)';
+  @override
+  String get linkVr3dTopBottom => '上下 (TB)';
+  @override
+  String get linkVrSwapEyes => '交换左右眼';
+  @override
+  String get linkVr3dFrame => '3D 画面';
+  @override
+  String get linkVrAuto => '自动';
+  @override
+  String get linkVr3dHalf => '半宽 (Half)';
+  @override
+  String get linkVr3dFull => '全宽 (Full)';
+  @override
+  String get linkVrAspect => '宽高比';
+  @override
+  String get linkVrBackToFiles => '返回文件';
+  @override
+  String get linkVrRemoteTitle => '正在头显中播放';
+  @override
+  String get linkVrRemoteHint =>
+      '在此面板之外扣动扳机可隐藏或显示它。A/X 播放/暂停 · B/Y 返回文件 · 按下摇杆切换 3D · 菜单键（☰）重新居中。';
   @override
   String get vpSleepTimer => '睡眠定时器';
   @override

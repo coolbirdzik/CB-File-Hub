@@ -34,7 +34,35 @@ int main() {
     const auto &locked = std::get<flutter::EncodableMap>(errors.front());
     Check(std::get<int32_t>(locked.at(flutter::EncodableValue("errorCode"))) ==
               ERROR_SHARING_VIOLATION, "Lock failure was treated as permission denial");
-    std::cout << "PASS: delete error mapping and approved target scope\n";
+
+    // Progress: work counts come from the operation's own sink, finished
+    // targets from the per-target ones.
+    using namespace file_operations_plugin;
+    DeleteProgressRegistry registry;
+    auto progress = std::make_shared<DeleteProgress>();
+    registry.running["run"] = progress;
+    const auto read = [&registry](const char *key) {
+      const auto value = ReadDeleteProgress(registry, "run");
+      return std::get<int64_t>(std::get<flutter::EncodableMap>(value).at(
+          flutter::EncodableValue(key)));
+    };
+    auto overall = Microsoft::WRL::Make<DeleteProgressSink>(
+        std::wstring(), nullptr, progress);
+    overall->UpdateProgress(30202, 0);
+    Check(read("total") == 30202 && read("done") == 0 && read("ticks") == 1,
+          "Counting phase was not reported");
+    overall->PostDeleteItem(0, nullptr, E_ACCESSDENIED, nullptr);
+    Check(read("completed") == 0, "The operation sink finished a target");
+    auto target = Microsoft::WRL::Make<DeleteProgressSink>(
+        root, nullptr, progress, L"", 2);
+    target->PostDeleteItem(0, nullptr, S_OK, nullptr);
+    Check(read("completed") == 2, "A finished target was not counted");
+    auto nested = Microsoft::WRL::Make<DeleteProgressSink>(
+        root, nullptr, progress, root, 3);
+    nested->PostDeleteItem(0, nullptr, S_OK, nullptr);
+    Check(read("completed") == 2, "A child finished its target");
+    Check(ReadDeleteProgress(registry, "other").IsNull(), "Unknown id answered");
+    std::cout << "PASS: delete error mapping, approved target scope, progress\n";
     return 0;
   } catch (const std::exception &error) {
     std::cerr << "FAIL: " << error.what() << '\n';

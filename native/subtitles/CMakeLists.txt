@@ -68,6 +68,13 @@ if(WIN32 AND CB_SUBTITLE_VULKAN)
   string(REPLACE "        vulkan-shaders-gen\n        SOURCE_DIR"
     "        vulkan-shaders-gen\n        PREFIX \"\${CMAKE_BINARY_DIR}/vk\"\n        BINARY_DIR \"\${CMAKE_BINARY_DIR}/vk/b\"\n        SOURCE_DIR"
     CB_VK_PATCHED "${CB_VK_SOURCE}")
+  # That shared vk/b build caches one CMAKE_INSTALL_PREFIX (the configuration
+  # configured last), so switching Debug/Release installed the generator into
+  # the other configuration's folder and every shader rule failed (MSB8066).
+  # Install into the folder the shader rules read for the current config.
+  string(REPLACE "--install . --config $<CONFIG>\n"
+    "--install . --config $<CONFIG> --prefix \"\${CMAKE_BINARY_DIR}/$<CONFIG>\"\n"
+    CB_VK_PATCHED "${CB_VK_PATCHED}")
   if(NOT CB_VK_PATCHED STREQUAL CB_VK_SOURCE)
     file(WRITE "${CB_VK_CMAKE}" "${CB_VK_PATCHED}")
   endif()

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cb_file_manager/services/quest/link_vr_panel.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
 import 'package:cb_file_manager/ui/tab_manager/desktop/desktop_tab_drag_data.dart';
 import 'package:cb_file_manager/ui/tab_manager/desktop/external_tab_drop_controller.dart';
@@ -110,6 +111,11 @@ class WindowsNativeTabDragDropService {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onTorrentNotificationClicked') {
         onTorrentNotificationClicked?.call();
+        return;
+      }
+      if (call.method == 'onEnterVrMode') {
+        // Meta Horizon Link's app list started the app again.
+        LinkVrPanel.instance.requestEnter();
         return;
       }
       if (call.method == 'onNativeTorrentSources') {

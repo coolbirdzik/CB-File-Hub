@@ -1,6 +1,7 @@
 import 'package:cb_file_manager/ui/components/video/video_player/video_cut_panel.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -318,5 +319,150 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Close'));
     expect(closed, isTrue);
+  });
+
+  testWidgets(
+    'arrow keys after a timeline drag reach the player, not the thumb',
+    (tester) async {
+      // The player owns Left/Right (1s seek while cutting). A focused range
+      // thumb used to swallow them as 5%-of-duration jumps.
+      final keys = <KeyEvent>[];
+      final seeks = <Duration>[];
+      final player = FocusNode();
+      addTearDown(player.dispose);
+      await tester.binding.setSurfaceSize(const Size(1100, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Focus(
+              focusNode: player,
+              autofocus: true,
+              onKeyEvent: (_, event) {
+                keys.add(event);
+                return KeyEventResult.handled;
+              },
+              child: Listener(
+                onPointerDown: (_) => player.requestFocus(),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: VideoCutPanel(
+                    source: 'sample.mp4',
+                    duration: const Duration(seconds: 200),
+                    position: () => const Duration(seconds: 50),
+                    onSeek: seeks.add,
+                    onClose: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final track = tester.getRect(find.byType(RangeSlider));
+      await tester.dragFrom(
+        Offset(track.left + 20, track.center.dy),
+        const Offset(60, 0),
+      );
+      await tester.pumpAndSettle();
+      seeks.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(keys.whereType<KeyDownEvent>().map((e) => e.logicalKey), [
+        LogicalKeyboardKey.arrowRight,
+      ]);
+      expect(seeks, isEmpty);
+    },
+  );
+
+  testWidgets('range timeline spans the full panel width', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: VideoCutPanel(
+              source: 'sample.mp4',
+              duration: const Duration(seconds: 200),
+              position: () => Duration.zero,
+              onSeek: (_) {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final panel = tester.getRect(find.byType(VideoCutPanel));
+    final slider = tester.getRect(find.byType(RangeSlider));
+    expect(slider.left, panel.left);
+    expect(slider.width, panel.width);
+    expect(slider.height, greaterThanOrEqualTo(32));
+  });
+
+  testWidgets('arrow nudges move the last dragged cut point by one second', (
+    tester,
+  ) async {
+    final key = GlobalKey<VideoCutPanelState>();
+    final seeks = <Duration>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: VideoCutPanel(
+              key: key,
+              source: 'sample.mp4',
+              duration: const Duration(seconds: 200),
+              position: () => const Duration(seconds: 50),
+              onSeek: seeks.add,
+              onRangeSeek: (_) {},
+              onRangeSeekEnd: (_) {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final panel = key.currentState!;
+    expect(panel.nudgeActiveBoundary(const Duration(seconds: 1)), isFalse);
+
+    final track = tester.getRect(find.byType(RangeSlider));
+    await tester.dragFrom(
+      Offset(track.left + 14, track.center.dy),
+      const Offset(120, 0),
+    );
+    await tester.pump();
+    final startText = find.byType(TextField).first;
+    final dragged = VideoCutPanelState.parseTimecode(
+      tester.widget<TextField>(startText).controller!.text,
+    )!;
+    expect(dragged, greaterThan(Duration.zero));
+
+    expect(panel.nudgeActiveBoundary(const Duration(seconds: 1)), isTrue);
+    await tester.pump();
+    final nudged = dragged + const Duration(seconds: 1);
+    expect(seeks.last, nudged);
+    expect(
+      tester.widget<TextField>(startText).controller!.text,
+      VideoCutPanelState.timecode(nudged),
+    );
+    expect(panel.nudgeActiveBoundary(const Duration(seconds: -1)), isTrue);
+    expect(seeks.last, dragged);
+
+    final endDragFrom = tester.getRect(find.byType(RangeSlider));
+    await tester.dragFrom(
+      Offset(endDragFrom.right - 14, endDragFrom.center.dy),
+      const Offset(-40, 0),
+    );
+    await tester.pump();
+    for (var i = 0; i < 100; i++) {
+      panel.nudgeActiveBoundary(const Duration(seconds: 1));
+    }
+    await tester.pump();
+    expect(seeks.last, const Duration(seconds: 200));
+
+    panel.markIn();
+    expect(panel.nudgeActiveBoundary(const Duration(seconds: 1)), isFalse);
   });
 }

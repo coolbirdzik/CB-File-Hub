@@ -14,6 +14,7 @@ import '../../../../services/local_ai/subtitle_model_catalog.dart';
 import '../../../../services/media/subtitle_preferences.dart';
 import '../../../../services/media/subtitle_cache.dart';
 import 'subtitle_cache_controls.dart';
+import 'subtitle_model_performance.dart';
 
 String modelPurposeLabel(AppLocalizations l, LocalModelPurpose purpose) =>
     switch (purpose) {
@@ -87,6 +88,16 @@ class SubtitleSettingsDialog extends StatelessWidget {
   }
 }
 
+/// Builds one collapsible group of the Settings page: [summary] says what is
+/// set while the group is closed.
+typedef SubtitleSettingsGroupBuilder =
+    Widget Function({
+      required IconData icon,
+      required String title,
+      required String summary,
+      required List<Widget> children,
+    });
+
 class SubtitleSettingsPanel extends StatefulWidget {
   final LocalAiAdvisorService models;
   final LocalModelDownloads downloads;
@@ -94,6 +105,15 @@ class SubtitleSettingsPanel extends StatefulWidget {
   final SubtitleCache? cache;
   final bool compact;
   final bool showEnabledSwitch;
+
+  /// Settings page layout: the models stay in view, placed by [wrapModels],
+  /// while languages and files fold into groups from this builder.
+  final SubtitleSettingsGroupBuilder? groupBuilder;
+
+  /// With [groupBuilder]: places the speech and translation choices, such
+  /// as under a heading of the caller's.
+  final Widget Function(Widget models)? wrapModels;
+
   const SubtitleSettingsPanel({
     super.key,
     required this.models,
@@ -102,6 +122,8 @@ class SubtitleSettingsPanel extends StatefulWidget {
     this.cache,
     this.compact = false,
     this.showEnabledSwitch = true,
+    this.groupBuilder,
+    this.wrapModels,
   });
   @override
   State<SubtitleSettingsPanel> createState() => _SubtitleSettingsPanelState();
@@ -124,7 +146,7 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
     final shared = await SharedPreferences.getInstance();
     if (!mounted) return;
     final prefs = SubtitlePreferences.shared(shared);
-    await prefs.keepLegacySpeechDefault(
+    await prefs.keepLegacyDefaults(
       widget.models.getManagedModels().map((m) => m.catalogId),
     );
     if (!mounted) return;
@@ -153,11 +175,11 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
     final source =
         _languageChoice(l.aiSubtitleSource, prefs.resolvedSourceLanguage, {
           if (subtitleModelDetectsLanguage(prefs.speechModel))
-            'auto': 'Auto detect',
+            'auto': l.aiSubtitleAuto,
           ...subtitleSourceLanguagesFor(prefs.speechModel),
         }, prefs.setSource);
     final target = _languageChoice(l.aiSubtitleTarget, prefs.targetLanguage, {
-      SubtitlePreferences.followApp: 'Follow app language',
+      SubtitlePreferences.followApp: l.aiSubtitleFollowApp,
       ...subtitleTargetLanguages,
     }, prefs.setTarget);
     final fileSettings = [
@@ -165,6 +187,10 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
       if (compact) const SizedBox(height: CbSpacing.md),
       SubtitleCacheControls(cache: widget.cache),
     ];
+    final groupBuilder = widget.groupBuilder;
+    if (groupBuilder != null) {
+      return _grouped(l, prefs, groupBuilder, source, target);
+    }
     return Padding(
       padding: compact ? EdgeInsets.zero : const EdgeInsets.all(16),
       child: Column(
@@ -260,27 +286,141 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
     );
   }
 
+  /// The Settings page: models in view, languages and files folded away.
+  Widget _grouped(
+    AppLocalizations l,
+    SubtitlePreferences prefs,
+    SubtitleSettingsGroupBuilder group,
+    CbSelect<String> source,
+    CbSelect<String> target,
+  ) {
+    final models = _sideBySide(
+      _modelChoice(
+        l,
+        LocalModelPurpose.speech,
+        prefs.speechModel,
+        prefs.setSpeechModel,
+      ),
+      _modelChoice(
+        l,
+        LocalModelPurpose.translation,
+        prefs.translationModel,
+        prefs.setTranslationModel,
+      ),
+      gap: CbSpacing.lg,
+    );
+    String label(CbSelect<String> select) => select.items
+        .firstWhere(
+          (item) => item.value == select.value,
+          orElse: () => select.items.first,
+        )
+        .label;
+    final languages = [label(source), label(target)].join(' → ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.wrapModels?.call(models) ?? models,
+        group(
+          icon: PhosphorIconsLight.globe,
+          title: l.aiSubtitleLanguagesSection,
+          summary: prefs.bilingual
+              ? '$languages, ${l.aiSubtitleBilingual}'
+              : languages,
+          children: [
+            _sideBySide(source, target, gap: CbSpacing.md),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l.aiSubtitleBilingual),
+              value: prefs.bilingual,
+              onChanged: prefs.setBilingual,
+            ),
+          ],
+        ),
+        group(
+          icon: PhosphorIconsLight.fileText,
+          title: l.aiSubtitleFilesSection,
+          summary: _fileModeText(l, prefs.fileMode).$1,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final fileMode = _fileModeChoice(l, prefs);
+                if (constraints.maxWidth < _sideBySideWidth) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      fileMode,
+                      const SizedBox(height: CbSpacing.md),
+                      SubtitleCacheControls(cache: widget.cache),
+                    ],
+                  );
+                }
+                return _row(
+                  fileMode,
+                  SubtitleCacheControls(cache: widget.cache, divider: false),
+                );
+              },
+            ),
+            const SizedBox(height: CbSpacing.sm),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Settings spans the window: wide enough, paired settings share a row
+  /// instead of leaving half the card empty.
+  static const double _sideBySideWidth = 720;
+
+  static Widget _row(Widget start, Widget end) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: start),
+      const SizedBox(width: CbSpacing.xl),
+      Expanded(child: end),
+    ],
+  );
+
+  static Widget _sideBySide(Widget start, Widget end, {required double gap}) =>
+      LayoutBuilder(
+        builder: (context, constraints) =>
+            constraints.maxWidth >= _sideBySideWidth
+            ? _row(start, end)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  start,
+                  SizedBox(height: gap),
+                  end,
+                ],
+              ),
+      );
+
+  static (String, String) _fileModeText(
+    AppLocalizations l,
+    SubtitleFileMode mode,
+  ) => switch (mode) {
+    SubtitleFileMode.appOnly => (
+      l.aiSubtitleFileAppOnly,
+      l.aiSubtitleFileAppOnlyHint,
+    ),
+    SubtitleFileMode.askWhenDone => (
+      l.aiSubtitleFileAsk,
+      l.aiSubtitleFileAskHint,
+    ),
+    SubtitleFileMode.subsFolder => (
+      l.aiSubtitleFileSubs,
+      l.aiSubtitleFileSubsHint,
+    ),
+    SubtitleFileMode.besideHidden => (
+      l.aiSubtitleFileHidden,
+      l.aiSubtitleFileHiddenHint,
+    ),
+  };
+
   Widget _fileModeChoice(AppLocalizations l, SubtitlePreferences prefs) {
     final theme = Theme.of(context);
     final selected = prefs.fileMode;
-    (String, String) text(SubtitleFileMode mode) => switch (mode) {
-      SubtitleFileMode.appOnly => (
-        l.aiSubtitleFileAppOnly,
-        l.aiSubtitleFileAppOnlyHint,
-      ),
-      SubtitleFileMode.askWhenDone => (
-        l.aiSubtitleFileAsk,
-        l.aiSubtitleFileAskHint,
-      ),
-      SubtitleFileMode.subsFolder => (
-        l.aiSubtitleFileSubs,
-        l.aiSubtitleFileSubsHint,
-      ),
-      SubtitleFileMode.besideHidden => (
-        l.aiSubtitleFileHidden,
-        l.aiSubtitleFileHiddenHint,
-      ),
-    };
+    (String, String) text(SubtitleFileMode mode) => _fileModeText(l, mode);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -318,7 +458,7 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
     );
   }
 
-  Widget _languageChoice(
+  CbSelect<String> _languageChoice(
     String label,
     String selected,
     Map<String, String> options,
@@ -349,13 +489,6 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
         ? '${(bytes / 1000000000).toStringAsFixed(2)} GB'
         : '${(bytes / 1000000).round()} MB';
   }
-
-  static String _tierLabel(AppLocalizations l, SubtitleModelTier tier) =>
-      switch (tier) {
-        SubtitleModelTier.fast => l.aiModelTierFast,
-        SubtitleModelTier.balanced => l.aiModelTierBalanced,
-        SubtitleModelTier.accurate => l.aiModelTierAccurate,
-      };
 
   Widget _modelChoice(
     AppLocalizations l,
@@ -392,6 +525,10 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
             icon: installedIds.contains(e.id)
                 ? PhosphorIconsLight.checkCircle
                 : null,
+            trailing: SubtitleModelCatalog.profiles.containsKey(e.id)
+                ? SubtitleModelPerformance.inline(context, e.id)
+                : null,
+            trailingWidth: SubtitleModelPerformance.inlineWidth,
           ),
       ],
       onChanged: (value) => unawaited(changed(value)),
@@ -424,7 +561,6 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
             children: [
               if (profile?.recommended == true)
                 _tag(l.localModelRecommended, highlight: true),
-              if (profile != null) _tag(_tierLabel(l, profile.tier)),
               if (selectedEntry.sizeBytes != null) _tag(_size(selectedEntry)),
               if (selectedEntry.license != null) _tag(selectedEntry.license!),
               if (installed)
@@ -435,6 +571,8 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
                 ),
             ],
           ),
+          const SizedBox(height: CbSpacing.sm),
+          SubtitleModelPerformance(modelId: selectedEntry.id),
           if (selectedEntry.description != null) ...[
             const SizedBox(height: 6),
             Text(selectedEntry.description!, style: muted),

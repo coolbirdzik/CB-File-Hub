@@ -135,6 +135,18 @@ class LocalAiAdvisorService {
       compatible: true,
       artifactFileName: 'Qwen3-1.7B-Q4_K_M.gguf',
     ),
+    // Appended after the 4B pick so pinnedModel stays Qwen3.5 4B.
+    // Verified against HF LFS metadata on 2026-12-12.
+    HuggingFaceModelEntry(
+      id: 'unsloth/Qwen3.5-9B-GGUF',
+      displayName: 'Qwen3.5 9B · Q4_K_M',
+      description:
+          'Largest local option: same family as the recommended 4B with '
+          'stronger reasoning for multi-step file tools. For PCs with 16 GB of RAM.',
+      sizeBytes: 5680522464,
+      license: 'Apache 2.0',
+      artifactFileName: 'Qwen3.5-9B-Q4_K_M.gguf',
+    ),
     // LiteRT-LM bundles run on the GPU on phones (OpenCL / Metal) and are the
     // only kind iOS can run. Sizes verified against HF on 2026-10-23.
     HuggingFaceModelEntry(

@@ -1,10 +1,14 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/service_locator.dart';
 import '../../helpers/core/user_preferences.dart';
+import '../../services/media/vr_video_shader.dart';
+import '../../services/quest/link_vr_panel.dart';
+import '../../services/quest/quest_platform.dart';
 import '../../services/windowing/video_window_service.dart';
 import '../screens/media_gallery/video_player_full_screen.dart';
 import 'app_busy_cursor.dart';
@@ -27,6 +31,22 @@ class VideoPlaybackLauncher {
     bool? inNewWindow,
   }) async {
     assert(file != null || (contentUri != null && contentUri.isNotEmpty));
+
+    // VR mode shows this window in a headset: play the video there, where
+    // the user is looking, instead of in a window they cannot see.
+    if (file != null && LinkVrPanel.instance.isActive) {
+      final name = p.basename(file.path);
+      if (LinkVrPanel.instance.play(
+        source: file.path,
+        layout: QuestVrLayout.fromProjectionMode(
+          VrVideoShader.detectHintFromFileName(name),
+        ),
+        title: name,
+      )) {
+        onClosed?.call();
+        return;
+      }
+    }
 
     if (file != null && VideoWindowService.isSupported) {
       // Independent lookups: issue them together rather than one round trip

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/services.dart';
 import '../../../bloc/selection/selection.dart';
 
@@ -31,6 +31,7 @@ import '../../../services/torrent/torrent_source_discovery.dart';
 import '../../../services/windowing/torrent_options_window_service.dart';
 import '../../../helpers/files/windows_app_icon.dart';
 import '../../../helpers/files/file_icon_helper.dart';
+import '../../components/common/app_toast.dart';
 import '../../components/common/browser_like_file_surface.dart';
 import '../../components/common/file_entry_presentation.dart';
 import '../../components/common/file_details_columns.dart';
@@ -126,7 +127,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
   final _queuedErrors = <String>{};
   final _taskErrors = <String, String>{};
   String? _lastServiceError, _lastLoadError;
-  TorrentEntry? _recentEntry;
+  bool _storageBusy = false;
   String _status = '', _category = '';
   bool _ready = false, _loading = true;
   int _offset = 0;
@@ -571,6 +572,171 @@ class _TorrentScreenState extends State<TorrentScreen> {
     return true;
   }
 
+  /// Settings start from what is on disk: another window may have saved
+  /// newer values than this window cached.
+  Future<void> _openSettings() async {
+    await _service.reloadPreferences();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: context.cbColors.scrim,
+      builder: (_) => _TorrentSettingsDialog(service: _service),
+    );
+  }
+
+  /// Opens the Organize tool, then applies the chosen mode and folder. The
+  /// work runs on the page so its scan progress stays visible.
+  Future<void> _openOrganizeTool() async {
+    if (_storageBusy) return;
+    await _service.reloadPreferences();
+    if (!mounted) return;
+    final choice = await showDialog<({String mode, String? folder})>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: context.cbColors.scrim,
+      builder: (_) => _TorrentOrganizeDialog(
+        mode: _service.storageMode,
+        folder: _service.libraryDirectory,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _storageBusy = true);
+    try {
+      await _run(() => _applyStorage(choice.mode, choice.folder));
+    } finally {
+      if (mounted) setState(() => _storageBusy = false);
+    }
+  }
+
+  Future<void> _applyStorage(String mode, String? folder) async {
+    final current = _service.storageMode;
+    final currentFolder = _service.libraryDirectory;
+    if (mode == 'index') {
+      if (current != 'index') await _service.setStorageMode('index');
+      return;
+    }
+    if (folder == null) throw StateError(l.torrentNoStorage);
+    final changed =
+        currentFolder == null ||
+        !p.equals(p.normalize(p.absolute(folder)), currentFolder);
+    if (mode == 'move') {
+      final plan = await _service.previewMove(destination: folder);
+      if (!mounted || !await confirmTorrentMove(context, plan)) return;
+      if (current != 'move') {
+        await _service.setStorageMode('move', approvedMove: plan);
+      } else if (changed) {
+        await _service.setLibraryDirectory(folder, approvedMove: plan);
+      } else {
+        await _service.organizeLibrary(approvedMove: plan);
+      }
+      return;
+    }
+    // Copy: whichever call switches mode or folder last also organizes.
+    if (current == 'copy') {
+      if (changed) {
+        await _service.setLibraryDirectory(folder);
+      } else {
+        await _service.organizeLibrary();
+      }
+    } else if (current == 'index') {
+      if (changed) await _service.setLibraryDirectory(folder);
+      await _service.setStorageMode('copy');
+    } else {
+      await _service.setStorageMode('copy');
+      if (changed) await _service.setLibraryDirectory(folder);
+    }
+  }
+
+  /// Where the library's .torrent files live. Read-only: the Organize tool
+  /// in the toolbar changes it.
+  Widget _storageBar() {
+    final c = context.cbColors;
+    final mode = _service.storageMode;
+    final folder = _service.libraryDirectory;
+    final body = CbTypography.body;
+    final primary = Theme.of(context).colorScheme.primary;
+    final Widget location;
+    if (mode == 'index') {
+      location = Text(
+        l.torrentStorageInPlace,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: body.copyWith(color: c.textPrimary),
+      );
+    } else if (folder == null) {
+      location = Text(
+        l.torrentNoStorage,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: body.copyWith(color: c.status.warning),
+      );
+    } else {
+      location = Flexible(
+        child: CbTooltip(
+          message: '${l.openFolder}\n$folder',
+          child: InkWell(
+            key: const ValueKey('torrent-storage-folder'),
+            borderRadius: BorderRadius.circular(CbRadii.xs),
+            onTap: () => _run(() async {
+              await OpenFilex.open(folder);
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: CbSpacing.xs),
+              child: Text(
+                folder,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: body.copyWith(
+                  color: primary,
+                  decoration: TextDecoration.underline,
+                  decorationColor: primary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      key: const ValueKey('torrent-storage-bar'),
+      padding: const EdgeInsets.fromLTRB(
+        CbSpacing.lg,
+        0,
+        CbSpacing.lg,
+        CbSpacing.sm,
+      ),
+      child: Row(
+        spacing: CbSpacing.sm,
+        children: [
+          Icon(
+            PhosphorIconsLight.folderSimple,
+            size: CbSizes.iconMd,
+            color: c.textSecondary,
+          ),
+          Flexible(
+            child: Text(
+              l.torrentStorageLocation,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: body.copyWith(color: c.textSecondary),
+            ),
+          ),
+          if (location is Flexible) location else Flexible(child: location),
+          if (mode != 'index')
+            Flexible(
+              child: Text(
+                '· ${l.torrentStorageMode(mode)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: body.copyWith(color: c.textSecondary),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _import() => _run(() async {
     if (!await _storageReady() || !mounted) return;
     final files = await FilePicker.pickFiles(
@@ -600,6 +766,10 @@ class _TorrentScreenState extends State<TorrentScreen> {
   });
 
   Future<void> _openSource(String source) => _run(() async {
+    // Another app window may have changed how torrents open since this one
+    // cached its settings; decide with what is on disk now.
+    await _service.reloadPreferences();
+    if (!mounted) return;
     if (_service.receiveInBackground) {
       await TorrentBackgroundReceiver(_service).receiveSource(source);
       await _load(background: true);
@@ -630,27 +800,46 @@ class _TorrentScreenState extends State<TorrentScreen> {
         _category.isEmpty &&
         _sort == SortOption.dateDesc &&
         _detailSort == null;
-    setState(() {
-      _recentEntry = entry;
-      if (showNewest) _offset = 0;
-    });
+    if (showNewest) setState(() => _offset = 0);
     // Refresh the full library, retaining explicit searches/filters. In the
     // default newest-first view, return to the first page to show new imports.
-    unawaited(
-      _load().then((_) {
-        if (mounted && showNewest && _scroll.hasClients) _scroll.jumpTo(0);
-      }),
-    );
-    if (mounted) {
-      if (_desktop) {
-        await _download(entry, fromOpen: true);
-      } else {
-        await _details(entry);
+    final loaded = _load().then((_) {
+      if (mounted && showNewest && _scroll.hasClients) _scroll.jumpTo(0);
+    });
+    unawaited(loaded);
+    try {
+      if (mounted) {
+        if (_desktop) {
+          await _download(entry, fromOpen: true);
+        } else {
+          await _details(entry);
+        }
       }
+    } finally {
+      await loaded.then((_) {}, onError: (_) {});
+      _announceIfHidden(entry);
     }
   }
 
+  /// A new row on screen speaks for itself. Only when search, filters or
+  /// paging hide it, the app's standard toast offers to jump to it.
+  void _announceIfHidden(TorrentEntry entry) {
+    if (!mounted || _data.entries.any((item) => item.hash == entry.hash)) {
+      return;
+    }
+    AppToast.show(
+      context,
+      l.torrentSaved(entry.name),
+      icon: PhosphorIconsLight.checkCircle,
+      duration: const Duration(seconds: 6),
+      actionLabel: l.torrentReveal,
+      onAction: () => unawaited(_revealEntry(entry)),
+    );
+  }
+
   Future<void> _addLink() => _run(() async {
+    await _service.reloadPreferences();
+    if (!mounted) return;
     if ((!_service.receiveInBackground && !await _storageReady()) || !mounted) {
       return;
     }
@@ -710,9 +899,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
     return result == true;
   }
 
-  Future<void> _revealRecentEntry() => _run(() async {
-    final entry = _recentEntry;
-    if (entry == null) return;
+  Future<void> _revealEntry(TorrentEntry entry) => _run(() async {
+    if (!mounted) return;
     final rank = await _service.repository.offsetInNewestOrder(entry.hash);
     if (!mounted || rank == null) return;
     _requests.invalidate();
@@ -746,50 +934,6 @@ class _TorrentScreenState extends State<TorrentScreen> {
       });
     });
   });
-
-  Widget _recentImportNotice() {
-    final entry = _recentEntry!;
-    final message = Text(
-      l.torrentSaved(entry.name),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    );
-    final controls = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CbButton(
-          key: const ValueKey('torrent-reveal-recent'),
-          label: l.torrentReveal,
-          onPressed: _loading ? null : _revealRecentEntry,
-        ),
-        const SizedBox(width: CbSpacing.sm),
-        CbButton.icon(
-          icon: PhosphorIconsLight.x,
-          tooltip: l.close,
-          onPressed: () => setState(() => _recentEntry = null),
-        ),
-      ],
-    );
-    return Padding(
-      key: const ValueKey('torrent-import-notice'),
-      padding: const EdgeInsets.all(CbSpacing.md),
-      child: LayoutBuilder(
-        builder: (context, constraints) => constraints.maxWidth < 600
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: CbSpacing.sm,
-                children: [message, controls],
-              )
-            : Row(
-                children: [
-                  Expanded(child: message),
-                  const SizedBox(width: CbSpacing.md),
-                  controls,
-                ],
-              ),
-      ),
-    );
-  }
 
   Future<void> _scanSystem() => _run(() async {
     if (!await _storageReady() || !mounted) return;
@@ -855,6 +999,10 @@ class _TorrentScreenState extends State<TorrentScreen> {
     TorrentEntry entry, {
     bool fromOpen = false,
   }) => _run(() async {
+    if (fromOpen) {
+      await _service.reloadPreferences();
+      if (!mounted) return;
+    }
     if (fromOpen && _service.receiveInBackground) {
       await TorrentBackgroundReceiver(_service).receiveEntry(entry);
       await _load(background: true);
@@ -871,8 +1019,10 @@ class _TorrentScreenState extends State<TorrentScreen> {
     if (fromOpen && !_service.showDownloadDialog) {
       // Opening an existing task silently must not pause, resume or restart it.
       if (pending || entry.status == 'complete') return;
-      final directory = (entry.downloadDir ?? _service.defaultDownloadDirectory)
-          ?.trim();
+      // Same fallback as background receiving: the saved folder, else
+      // Downloads, so turning the dialog off is never silently ignored.
+      final directory =
+          (entry.downloadDir ?? _service.backgroundDownloadDirectory)?.trim();
       if (directory != null && p.isAbsolute(directory)) {
         options = TorrentDownloadOptions(
           p.normalize(directory),
@@ -1590,6 +1740,15 @@ class _TorrentScreenState extends State<TorrentScreen> {
                       : _scanSystem,
                 ),
               ],
+              const SizedBox(width: CbSpacing.sm),
+              CbButton(
+                key: const ValueKey('torrent-organize-action'),
+                label: l.torrentOrganize,
+                icon: PhosphorIconsLight.folders,
+                onPressed: !_ready || _service.scan.running || _storageBusy
+                    ? null
+                    : () => unawaited(_openOrganizeTool()),
+              ),
               _filterMenu(),
               CbButton.icon(
                 key: const ValueKey('torrent-files-pane-toggle'),
@@ -1604,18 +1763,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
                 key: const ValueKey('torrent-settings-action'),
                 icon: PhosphorIconsLight.gear,
                 tooltip: l.settings,
-                onPressed: !_ready
-                    ? null
-                    : () => unawaited(
-                        CbDialog.show<void>(
-                          context: context,
-                          dialog: CbDialog(
-                            title: l.torrents,
-                            width: 760,
-                            content: _TorrentSettings(service: _service),
-                          ),
-                        ),
-                      ),
+                onPressed: !_ready ? null : () => unawaited(_openSettings()),
               ),
             ],
           ),
@@ -1834,7 +1982,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _torrentToolbar(),
-                          if (_recentEntry != null) _recentImportNotice(),
+                          if (_ready) _storageBar(),
                           if (!_desktop)
                             Padding(
                               padding: const EdgeInsets.all(12),
@@ -2117,105 +2265,37 @@ class _TorrentFileStat implements FileStat {
   String modeString() => '---------';
 }
 
-class _TorrentSettings extends StatefulWidget {
+/// Torrent preferences, edited as a draft: nothing is written until Save.
+class _TorrentSettingsDialog extends StatefulWidget {
   final TorrentService service;
-  const _TorrentSettings({required this.service});
+  const _TorrentSettingsDialog({required this.service});
   @override
-  State<_TorrentSettings> createState() => _TorrentSettingsState();
+  State<_TorrentSettingsDialog> createState() => _TorrentSettingsDialogState();
 }
 
-class _TorrentSettingsState extends State<_TorrentSettings> {
-  String? _error;
-  bool _busy = false;
+class _TorrentSettingsDialogState extends State<_TorrentSettingsDialog> {
   TorrentService get service => widget.service;
   AppLocalizations get l => AppLocalizations.of(context)!;
+  late bool _receiveInBackground = service.receiveInBackground;
+  late bool _showDownloadDialog = service.showDownloadDialog;
+  late bool _fetchMagnetMetadata = service.fetchMagnetMetadata;
+  late bool _startImmediately = service.startDownloadsImmediately;
+  late bool _autoImport = service.autoImport;
+  late List<String> _scanRoots = [...service.scanRoots];
+  late String? _executable = service.executable;
   late final _downloadDirectory = TextEditingController(
     text: service.defaultDownloadDirectory ?? '',
   );
-  @override
-  void initState() {
-    super.initState();
-    service.addListener(_changed);
-  }
+  String? _error;
+  bool _saving = false;
 
-  void _changed() {
-    if (mounted) setState(() {});
-  }
+  bool get _desktop =>
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
   @override
   void dispose() {
-    service.removeListener(_changed);
     _downloadDirectory.dispose();
     super.dispose();
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await action();
-      if (mounted) setState(() => _error = null);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _setMode(String value) async {
-    if (value == service.storageMode) return;
-    var destination = service.libraryDirectory;
-    if (value != 'index' && destination == null) {
-      destination = await FilePicker.getDirectoryPath(
-        dialogTitle: l.torrentStorage,
-      );
-      if (destination == null) return;
-    }
-    if (value == 'move') {
-      final plan = await service.previewMove(destination: destination);
-      if (!mounted || !await confirmTorrentMove(context, plan)) return;
-      await service.setStorageMode(value, approvedMove: plan);
-    } else {
-      if (destination != null && service.libraryDirectory == null) {
-        await service.setLibraryDirectory(destination);
-      }
-      await service.setStorageMode(value);
-    }
-  }
-
-  Future<void> _chooseStorage() async {
-    final destination = await FilePicker.getDirectoryPath(
-      dialogTitle: l.torrentStorage,
-    );
-    if (destination == null) return;
-    if (service.storageMode == 'move') {
-      final plan = await service.previewMove(destination: destination);
-      if (!mounted || !await confirmTorrentMove(context, plan)) return;
-      await service.setLibraryDirectory(destination, approvedMove: plan);
-    } else {
-      await service.setLibraryDirectory(destination);
-    }
-  }
-
-  Future<void> _organize() async {
-    if (service.storageMode == 'move') {
-      final plan = await service.previewMove();
-      if (!mounted || !await confirmTorrentMove(context, plan)) return;
-      await service.organizeLibrary(approvedMove: plan);
-    } else {
-      await service.organizeLibrary();
-    }
-  }
-
-  Future<void> _saveDownloadDirectory() async {
-    final value = _downloadDirectory.text.trim();
-    if (value.isNotEmpty && !p.isAbsolute(value)) {
-      throw FormatException(l.torrentDestinationRequired);
-    }
-    await service.setDefaultDownloadDirectory(value);
   }
 
   Future<void> _chooseDownloadDirectory() async {
@@ -2228,218 +2308,179 @@ class _TorrentSettingsState extends State<_TorrentSettings> {
       windowsOptions: const WindowsOptions(lockParentWindow: true),
     );
     if (directory == null || !mounted) return;
-    _downloadDirectory.text = directory;
-    await _saveDownloadDirectory();
+    setState(() => _downloadDirectory.text = directory);
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
+  Future<void> _addScanRoot() async {
+    final path = await FilePicker.getDirectoryPath(
+      dialogTitle: l.torrentSources,
+    );
+    if (path == null || !mounted || _scanRoots.contains(path)) return;
+    setState(() => _scanRoots = [..._scanRoots, path]);
+  }
+
+  Future<void> _chooseExecutable() async {
+    final file = await FilePicker.pickFile();
+    final path = file?.path;
+    if (path != null && mounted) setState(() => _executable = path);
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final directory = _downloadDirectory.text.trim();
+    if (directory.isNotEmpty && !p.isAbsolute(directory)) {
+      setState(() => _error = l.torrentDestinationRequired);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      // The engine path can be refused while aria2 runs; apply it first so a
+      // refusal leaves the other preferences untouched.
+      final executable = _executable;
+      if (executable != null && executable != service.executable) {
+        await service.setExecutable(executable);
+      }
+      if (_receiveInBackground != service.receiveInBackground) {
+        await service.setReceiveInBackground(_receiveInBackground);
+      }
+      if (_showDownloadDialog != service.showDownloadDialog) {
+        await service.setShowDownloadDialog(_showDownloadDialog);
+      }
+      if (directory != (service.defaultDownloadDirectory ?? '')) {
+        await service.setDefaultDownloadDirectory(directory);
+      }
+      if (_fetchMagnetMetadata != service.fetchMagnetMetadata) {
+        await service.setFetchMagnetMetadata(_fetchMagnetMetadata);
+      }
+      if (_startImmediately != service.startDownloadsImmediately) {
+        await service.setStartDownloadsImmediately(_startImmediately);
+      }
+      if (!listEquals(_scanRoots, service.scanRoots)) {
+        await service.setScanRoots(_scanRoots);
+      }
+      // After the sources, so enabling it scans the folders just saved.
+      if (_autoImport != service.autoImport) {
+        await service.setAutoImport(_autoImport);
+      }
+      if (mounted) Navigator.of(context).pop();
+    } on TorrentSettingsWriteFailed {
+      if (mounted) setState(() => _error = l.operationFailed);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _section(String title, List<Widget> children) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: CbSpacing.xxl,
+    spacing: CbSpacing.sm,
     children: [
-      Column(
+      Text(title, style: CbTypography.headingSm),
+      ...children,
+    ],
+  );
+
+  Widget _check({
+    required String key,
+    required String title,
+    String? subtitle,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) => CheckboxListTile(
+    key: ValueKey(key),
+    contentPadding: EdgeInsets.zero,
+    dense: true,
+    controlAffinity: ListTileControlAffinity.leading,
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    value: value,
+    onChanged: _saving || onChanged == null
+        ? null
+        : (value) => setState(() => onChanged(value!)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cbColors;
+    final secondary = CbTypography.body.copyWith(color: c.textSecondary);
+    return CbDialog(
+      title: '${l.settings} · ${l.torrents}',
+      width: 680,
+      content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: CbSpacing.md,
+        spacing: CbSpacing.xl,
         children: [
-          CbSelect<String>(
-            key: const ValueKey('torrent-storage-mode'),
-            value: service.storageMode,
-            label: l.torrentOrganize,
-            items: [
-              for (final mode in ['index', 'copy', 'move'])
-                CbSelectItem(value: mode, label: l.torrentStorageMode(mode)),
-            ],
-            onChanged: service.scan.running || _busy
-                ? null
-                : (value) => _run(() => _setMode(value)),
-          ),
-          Text(
-            l.torrentStorageHint,
-            style: CbTypography.body.copyWith(
-              color: context.cbColors.textSecondary,
-              height: 1.5,
-            ),
-          ),
-          if (service.storageMode != 'index') ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: CbSpacing.sm),
-              child: SelectableText(
-                service.libraryDirectory ?? l.torrentNoStorage,
+          if (_desktop)
+            _section(l.torrentOpeningOptions, [
+              if (Platform.isWindows)
+                _check(
+                  key: 'torrent-receive-in-background',
+                  title: l.torrentReceiveInBackground,
+                  subtitle: l.torrentReceiveInBackgroundHint,
+                  value: _receiveInBackground,
+                  onChanged: (value) => _receiveInBackground = value,
+                ),
+              _check(
+                key: 'torrent-show-download-dialog',
+                title: l.torrentShowDownloadDialog,
+                subtitle: l.torrentShowDownloadDialogHint,
+                value: !_receiveInBackground && _showDownloadDialog,
+                onChanged: _receiveInBackground
+                    ? null
+                    : (value) => _showDownloadDialog = value,
               ),
-            ),
-            Wrap(
-              spacing: CbSpacing.md,
-              runSpacing: CbSpacing.md,
-              children: [
-                CbButton(
-                  label: l.torrentStorage,
-                  onPressed: service.scan.running || _busy
-                      ? null
-                      : () => _run(_chooseStorage),
-                ),
-                CbButton(
-                  label: l.torrentOrganize,
-                  onPressed:
-                      service.scan.running ||
-                          _busy ||
-                          service.libraryDirectory == null
-                      ? null
-                      : () => _run(_organize),
-                ),
-              ],
-            ),
-            if (service.scan.running ||
-                service.scan.visited > 0 ||
-                service.scan.failed > 0) ...[
-              Text(
-                l.torrentScanSummary(
-                  service.scan.visited,
-                  service.scan.imported,
-                  service.scan.duplicates,
-                  service.scan.failed,
-                ),
-              ),
-              Wrap(
-                spacing: CbSpacing.md,
-                runSpacing: CbSpacing.md,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: CbSpacing.sm,
                 children: [
-                  if (service.scan.running)
-                    CbButton(label: l.cancel, onPressed: service.cancelScan),
-                  if (service.scan.failed > 0)
-                    CbButton(
-                      label: l.torrentScanLog,
-                      onPressed: () => OpenFilex.open(service.scanLogPath),
+                  Expanded(
+                    child: CbTextField(
+                      key: const ValueKey('torrent-default-download-directory'),
+                      label: l.torrentColumn('destination'),
+                      controller: _downloadDirectory,
+                      // Empty means the fallback; show which folder that is.
+                      placeholder:
+                          service.backgroundDownloadDirectory ?? l.selectFolder,
+                      enabled: !_saving,
+                      onSubmitted: (_) => _save(),
                     ),
+                  ),
+                  CbButton(
+                    key: const ValueKey('torrent-default-download-browse'),
+                    label: l.browse,
+                    icon: PhosphorIconsLight.folderOpen,
+                    onPressed: _saving ? null : _chooseDownloadDirectory,
+                  ),
                 ],
               ),
-            ],
-          ],
-        ],
-      ),
-      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: CbSpacing.md,
-          children: [
-            Text(l.torrentOpeningOptions, style: CbTypography.headingSm),
-            if (Platform.isWindows)
-              CheckboxListTile(
-                key: const ValueKey('torrent-receive-in-background'),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(l.torrentReceiveInBackground),
-                subtitle: Text(l.torrentReceiveInBackgroundHint),
-                value: service.receiveInBackground,
-                onChanged: _busy
-                    ? null
-                    : (value) =>
-                          _run(() => service.setReceiveInBackground(value!)),
+              _check(
+                key: 'torrent-fetch-magnet-metadata',
+                title: l.torrentFetchMagnetMetadata,
+                subtitle: l.torrentFetchMagnetMetadataHint,
+                value: _fetchMagnetMetadata,
+                onChanged: (value) => _fetchMagnetMetadata = value,
               ),
-            CheckboxListTile(
-              key: const ValueKey('torrent-show-download-dialog'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(l.torrentShowDownloadDialog),
-              subtitle: Text(l.torrentShowDownloadDialogHint),
-              value: !service.receiveInBackground && service.showDownloadDialog,
-              onChanged: _busy || service.receiveInBackground
-                  ? null
-                  : (value) =>
-                        _run(() => service.setShowDownloadDialog(value!)),
-            ),
-            CbTextField(
-              key: const ValueKey('torrent-default-download-directory'),
-              label: l.torrentColumn('destination'),
-              controller: _downloadDirectory,
-              placeholder: l.selectFolder,
-              enabled: !_busy,
-              onSubmitted: (_) => _run(_saveDownloadDirectory),
-            ),
-            Wrap(
-              spacing: CbSpacing.md,
-              runSpacing: CbSpacing.md,
-              children: [
-                CbButton(
-                  key: const ValueKey('torrent-default-download-browse'),
-                  label: l.browse,
-                  icon: PhosphorIconsLight.folderOpen,
-                  onPressed: _busy
-                      ? null
-                      : () => _run(_chooseDownloadDirectory),
-                ),
-                CbButton(
-                  key: const ValueKey('torrent-default-download-save'),
-                  label: l.save,
-                  onPressed: _busy ? null : () => _run(_saveDownloadDirectory),
-                ),
-              ],
-            ),
-            CheckboxListTile(
-              key: const ValueKey('torrent-fetch-magnet-metadata'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(l.torrentFetchMagnetMetadata),
-              subtitle: Text(l.torrentFetchMagnetMetadataHint),
-              value: service.fetchMagnetMetadata,
-              onChanged: _busy
-                  ? null
-                  : (value) =>
-                        _run(() => service.setFetchMagnetMetadata(value!)),
-            ),
-            CheckboxListTile(
-              key: const ValueKey('torrent-default-start-immediately'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(l.torrentStartImmediately),
-              value: service.startDownloadsImmediately,
-              onChanged: _busy
-                  ? null
-                  : (value) => _run(
-                      () => service.setStartDownloadsImmediately(value!),
-                    ),
-            ),
-          ],
-        ),
-      if (Platform.isWindows)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: CbSpacing.md,
-          children: [
-            CbButton(
-              label: l.torrentDefaultApps,
-              icon: PhosphorIconsLight.gear,
-              onPressed: () => _run(() async {
-                if (!await WindowsAppIcon.openTorrentDefaultSettings()) {
-                  throw StateError(l.operationFailed);
-                }
-              }),
-            ),
-            Text(
-              l.torrentDefaultAppsHint,
-              style: CbTypography.body.copyWith(
-                color: context.cbColors.textSecondary,
-                height: 1.5,
+              _check(
+                key: 'torrent-default-start-immediately',
+                title: l.torrentStartImmediately,
+                value: _startImmediately,
+                onChanged: (value) => _startImmediately = value,
               ),
+            ]),
+          _section(l.torrentSources, [
+            _check(
+              key: 'torrent-auto-import',
+              title: l.torrentAutoImport,
+              value: _autoImport,
+              onChanged: (value) => _autoImport = value,
             ),
-          ],
-        ),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: CbSpacing.md,
-        children: [
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l.torrentAutoImport),
-            value: service.autoImport,
-            onChanged: (value) => _run(() => service.setAutoImport(value!)),
-          ),
-          Text(l.torrentSources, style: CbTypography.headingSm),
-          for (final source in service.scanRoots)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: CbSpacing.xs),
-              child: Row(
+            for (final source in _scanRoots)
+              Row(
                 children: [
                   Expanded(
                     child: Text(
@@ -2452,52 +2493,174 @@ class _TorrentSettingsState extends State<_TorrentSettings> {
                   CbButton.icon(
                     icon: PhosphorIconsLight.x,
                     tooltip: l.delete,
-                    onPressed: () => _run(
-                      () => service.setScanRoots(
-                        service.scanRoots.where((s) => s != source).toList(),
-                      ),
-                    ),
+                    size: CbButtonSize.sm,
+                    onPressed: _saving
+                        ? null
+                        : () => setState(
+                            () => _scanRoots = _scanRoots
+                                .where((s) => s != source)
+                                .toList(),
+                          ),
                   ),
                 ],
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: CbButton(
+                label: l.torrentScanFolder,
+                icon: PhosphorIconsLight.plus,
+                onPressed: _saving ? null : _addScanRoot,
+              ),
             ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: CbButton(
-              label: l.torrentScanFolder,
-              icon: PhosphorIconsLight.plus,
-              onPressed: () => _run(() async {
-                final path = await FilePicker.getDirectoryPath(
-                  dialogTitle: l.torrentSources,
-                );
-                if (path != null) {
-                  await service.setScanRoots([...service.scanRoots, path]);
-                }
-              }),
-            ),
+          ]),
+          Wrap(
+            spacing: CbSpacing.md,
+            runSpacing: CbSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              CbButton(
+                label: l.torrentEngine,
+                onPressed: _saving ? null : _chooseExecutable,
+              ),
+              if (_executable != null)
+                SelectableText(_executable!, style: secondary),
+            ],
           ),
+          if (Platform.isWindows)
+            Wrap(
+              spacing: CbSpacing.md,
+              runSpacing: CbSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                CbButton(
+                  label: l.torrentDefaultApps,
+                  icon: PhosphorIconsLight.arrowSquareOut,
+                  onPressed: () async {
+                    if (!await WindowsAppIcon.openTorrentDefaultSettings() &&
+                        mounted) {
+                      setState(() => _error = l.operationFailed);
+                    }
+                  },
+                ),
+                Text(l.torrentDefaultAppsHint, style: secondary),
+              ],
+            ),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
         ],
       ),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: CbSpacing.md,
-        children: [
-          if (service.executable != null) SelectableText(service.executable!),
-          CbButton(
-            label: l.torrentEngine,
-            onPressed: () => _run(() async {
-              final file = await FilePicker.pickFile();
-              final path = file?.path;
-              if (path != null) await service.setExecutable(path);
-            }),
-          ),
-        ],
-      ),
-      if (_error != null)
-        Text(
-          _error!,
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+      actions: [
+        CbButton(
+          key: const ValueKey('torrent-settings-cancel'),
+          label: l.cancel,
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
         ),
-    ],
-  );
+        CbButton(
+          key: const ValueKey('torrent-settings-save'),
+          label: l.save,
+          variant: CbButtonVariant.primary,
+          loading: _saving,
+          onPressed: _saving ? null : _save,
+        ),
+      ],
+    );
+  }
+}
+
+/// The Organize tool: where the library keeps .torrent files. A form only;
+/// it returns the choice and the screen applies it.
+class _TorrentOrganizeDialog extends StatefulWidget {
+  final String mode;
+  final String? folder;
+  const _TorrentOrganizeDialog({required this.mode, required this.folder});
+  @override
+  State<_TorrentOrganizeDialog> createState() => _TorrentOrganizeDialogState();
+}
+
+class _TorrentOrganizeDialogState extends State<_TorrentOrganizeDialog> {
+  late String _mode = widget.mode;
+  late String? _folder = widget.folder;
+  AppLocalizations get l => AppLocalizations.of(context)!;
+
+  Future<void> _chooseFolder() async {
+    final folder = await FilePicker.getDirectoryPath(
+      dialogTitle: l.torrentStorage,
+    );
+    if (folder != null && mounted) setState(() => _folder = folder);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cbColors;
+    final inPlace = _mode == 'index';
+    final ready = inPlace || _folder != null;
+    return CbDialog(
+      key: const ValueKey('torrent-organize-dialog'),
+      title: l.torrentOrganize,
+      subtitle: l.torrentStorageHint,
+      width: 560,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: CbSpacing.lg,
+        children: [
+          CbSelect<String>(
+            key: const ValueKey('torrent-storage-mode'),
+            value: _mode,
+            expand: true,
+            items: [
+              for (final mode in ['index', 'copy', 'move'])
+                CbSelectItem(value: mode, label: l.torrentStorageMode(mode)),
+            ],
+            onChanged: (value) => setState(() => _mode = value),
+          ),
+          if (!inPlace)
+            Row(
+              spacing: CbSpacing.md,
+              children: [
+                Icon(
+                  PhosphorIconsLight.folderSimple,
+                  size: CbSizes.iconMd,
+                  color: c.textSecondary,
+                ),
+                Expanded(
+                  child: Text(
+                    _folder ?? l.torrentNoStorage,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: CbTypography.body.copyWith(
+                      color: _folder == null ? c.status.warning : c.textPrimary,
+                    ),
+                  ),
+                ),
+                CbButton(
+                  key: const ValueKey('torrent-storage-change'),
+                  label: l.torrentChangeFolder,
+                  icon: PhosphorIconsLight.folderOpen,
+                  onPressed: _chooseFolder,
+                ),
+              ],
+            ),
+        ],
+      ),
+      actions: [
+        CbButton(
+          key: const ValueKey('torrent-organize-cancel'),
+          label: l.cancel,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        CbButton(
+          key: const ValueKey('torrent-organize-apply'),
+          label: inPlace ? l.save : l.torrentOrganizeRun,
+          variant: CbButtonVariant.primary,
+          onPressed: !ready
+              ? null
+              : () => Navigator.of(context).pop((mode: _mode, folder: _folder)),
+        ),
+      ],
+    );
+  }
 }

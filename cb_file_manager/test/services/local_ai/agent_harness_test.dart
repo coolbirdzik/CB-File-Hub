@@ -5,6 +5,7 @@ import 'package:cb_file_manager/bloc/ai_agent/ai_agent_bloc.dart';
 import 'package:cb_file_manager/bloc/ai_agent/ai_agent_event.dart';
 import 'package:cb_file_manager/models/ai/ai_message.dart';
 import 'package:cb_file_manager/models/local_ai/local_ai_advisor_model.dart';
+import 'package:cb_file_manager/services/ai/agent_web_search.dart';
 import 'package:cb_file_manager/services/ai/ai_provider_service.dart';
 import 'package:cb_file_manager/services/ai/providers/ai_provider.dart';
 import 'package:cb_file_manager/services/ai/tool_executor.dart';
@@ -113,6 +114,49 @@ void main() {
     // Tool output is JSON inside the block, not an escaped string.
     expect(last, contains('"output":{"ok":true'));
   });
+
+  for (final useLocal in [true, false]) {
+    test('a Cleaner verdict waits for a web lookup of the folder '
+        '(${useLocal ? 'local' : 'remote'})', () async {
+      tools = _Tools(
+        tags,
+        webSearch: AgentWebSearch(fetch: (_, _) async => throw 'offline'),
+      );
+      final responses = [
+        'Draft: delete it.',
+        call('web_search', {
+          'queries': ['NVIDIA DXCache'],
+        }),
+        'Final answer.',
+        'Thanks.',
+      ];
+      final runtime = _Runtime(responses);
+      final provider = _Remote(responses);
+      final bloc = useLocal
+          ? await local(runtime)
+          : AiAgentBloc(providerService: provider, toolExecutor: tools);
+      if (!useLocal) addTearDown(bloc.close);
+      int requests() =>
+          useLocal ? runtime.requests.length : provider.requests.length;
+      bloc.add(const UpdateCurrentPath('#cb-agent-cleaner'));
+      await until(() => bloc.state.currentPath == '#cb-agent-cleaner');
+      bloc.add(
+        const SendMessage('Can I delete this?\nPath: C:\\NVIDIA\\DXCache'),
+      );
+      await until(() => requests() == 3 && !bloc.state.isLoading);
+      expect(bloc.state.error, isNull);
+      expect(tools.calls.map((c) => c.name), ['web_search']);
+      expect(bloc.state.messages.last.content, 'Final answer.');
+      expect(
+        bloc.state.messages.map((m) => m.content),
+        isNot(contains('Draft: delete it.')),
+      );
+      // Small talk on the same screen needs no lookup.
+      bloc.add(const SendMessage('Thanks'));
+      await until(() => requests() == 4 && !bloc.state.isLoading);
+      expect(bloc.state.messages.last.content, 'Thanks.');
+    });
+  }
 
   for (final (label, first) in [
     (
@@ -1092,7 +1136,8 @@ void main() {
 
 class _Tools extends ToolExecutor {
   final calls = <ToolCall>[];
-  _Tools(MemoryAgentTags tags, {super.ownerTabId}) : super(tagStore: tags);
+  _Tools(MemoryAgentTags tags, {super.ownerTabId, super.webSearch})
+    : super(tagStore: tags);
   @override
   Future<ToolResult> execute(ToolCall call) async {
     calls.add(call);

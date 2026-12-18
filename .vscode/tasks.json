@@ -216,6 +216,18 @@
       "problemMatcher": []
     },
     {
+      "label": "just: run",
+      "type": "shell",
+      "command": "just run",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "just: windows",
       "type": "shell",
       "command": "just windows",
@@ -274,6 +286,33 @@
       "label": "just: android-aab",
       "type": "shell",
       "command": "just android-aab",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "just: android-quest",
+      "type": "shell",
+      "command": "just android-quest",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "just: android-quest-debug",
+      "type": "shell",
+      "command": "just android-quest-debug",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "just: android-quest-upload",
+      "type": "shell",
+      "command": "just android-quest-upload \"${input:questChannel}\"",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -491,6 +530,12 @@
     }
   ],
   "inputs": [
+    {
+      "id": "questChannel",
+      "type": "promptString",
+      "description": "Horizon release channel (\"store\" = production)",
+      "default": "alpha"
+    },
     {
       "id": "e2eSuite",
       "type": "promptString",

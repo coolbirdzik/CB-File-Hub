@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:cb_file_manager/e2e/cb_e2e_config.dart';
 import 'package:cb_file_manager/helpers/core/file_hash.dart';
+import 'package:cb_file_manager/services/quest/quest_platform.dart';
 
 import 'app_update_models.dart';
 import 'desktop_update_installer.dart';
@@ -125,6 +126,9 @@ class AppUpdateService extends ChangeNotifier {
       }
 
       if (Platform.isAndroid) {
+        // Horizon Store builds are updated by the store; Play Core's in-app
+        // update API needs Google Play, which Horizon OS does not have.
+        if (QuestPlatform.isQuest) return AppDistribution.unsupported;
         return info.installerStore == 'com.android.vending'
             ? AppDistribution.googlePlay
             : AppDistribution.unsupported;

@@ -91,6 +91,7 @@ class NativeDirRecord {
     required this.foldedFiles,
     required this.foldedJunkBytes,
     required this.foldedEntries,
+    required this.foldedNewestWriteFileTime,
     required this.ownBytes,
     required this.ownFiles,
     required this.newestActivityFileTime,
@@ -111,6 +112,9 @@ class NativeDirRecord {
   final int foldedFiles;
   final int foldedJunkBytes;
   final int foldedEntries;
+
+  /// Newest last-write FILETIME among the folded files; 0 when there are none.
+  final int foldedNewestWriteFileTime;
 
   /// Direct files only; subdirectories report their own.
   final int ownBytes;
@@ -406,6 +410,7 @@ class _RecordReader {
       foldedFiles: _u64(),
       foldedJunkBytes: _u64(),
       foldedEntries: _u64(),
+      foldedNewestWriteFileTime: _u64(),
       ownBytes: _u64(),
       ownFiles: _u64(),
       newestActivityFileTime: _u64(),

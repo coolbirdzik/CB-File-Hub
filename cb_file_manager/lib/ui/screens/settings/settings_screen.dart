@@ -2,13 +2,15 @@ import 'dart:io';
 import 'desktop_backdrop_strength_control.dart';
 import 'default_file_manager_settings.dart';
 import 'file_browser_settings_section.dart';
+import 'pc_link_settings_section.dart';
+import 'package:cb_file_manager/services/pc_link/pc_link_host.dart';
+import 'package:cb_file_manager/ui/components/common/file_browser_preference_option.dart';
 
 import 'package:cb_native/cb_native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'folder_view_mode_preference_control.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/helpers/core/user_preferences.dart';
-import 'package:cb_file_manager/helpers/tags/tag_manager.dart';
 import 'package:cb_file_manager/config/language_controller.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_paths.dart';
@@ -28,6 +30,7 @@ import 'package:cb_file_manager/config/theme_config.dart';
 import 'package:cb_file_manager/config/design_system_config.dart';
 import 'package:cb_file_manager/providers/theme_provider.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
+import 'package:cb_file_manager/models/local_ai/local_ai_advisor_model.dart';
 import 'package:cb_file_manager/services/video_library_cache_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
@@ -99,8 +102,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const String _appAuthor = 'COOLBIRDZIK - ngtanhung41@gmail.com';
   static const String _appWebsite = 'coolbird.net';
 
+  static const double _sectionGap = 8;
+
+  static const String _aiProvidersSectionId = 'aiProviders';
+  static const String _localAiSectionId = 'localAi';
+  static const String _aiSubtitlesSectionId = 'aiSubtitles';
+
+  /// Which sections are open, by id. Every section starts collapsed so the
+  /// page reads as a short menu; kept for the app session so reopening
+  /// Settings shows the groups the user was working in.
+  static final Map<String, bool> _expandedSections = <String, bool>{};
+
   // Database section state
-  Map<String, int> _popularTags = {};
   int _totalTagCount = 0;
   int _totalFileCount = 0;
   bool _isDatabaseStatsLoading = false;
@@ -143,22 +156,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Scrolls to the section another screen asked for. Sections exist only
   /// after preferences load, so this also runs when loading finishes.
   void _scrollToPendingAnchor() {
-    if (pendingSettingsAnchor.value == null || _isLoading) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final anchor = pendingSettingsAnchor.value;
-      if (!mounted || anchor == null) return;
-      final target = switch (anchor) {
-        SettingsAnchor.aiProviders => _aiProvidersKey,
-        SettingsAnchor.localAi => _localAiKey,
-      }.currentContext;
-      if (target == null) return;
-      pendingSettingsAnchor.value = null;
-      Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
+    final pending = pendingSettingsAnchor.value;
+    if (pending == null || _isLoading) return;
+    // The section may be collapsed; open it so the scroll lands on content.
+    final sectionId = switch (pending) {
+      SettingsAnchor.aiProviders => _aiProvidersSectionId,
+      SettingsAnchor.localAi => _localAiSectionId,
+    };
+    final opening = _expandedSections[sectionId] != true;
+    if (opening) {
+      setState(() => _expandedSections[sectionId] = true);
+      // While the section animates open the page is still short, and
+      // ensureVisible clamps to the current extent: scroll once it is open.
+      Future<void>.delayed(
+        CbDurations.normal + const Duration(milliseconds: 40),
+        _scrollToAnchorTarget,
       );
-    });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToAnchorTarget(),
+      );
+    }
+  }
+
+  void _scrollToAnchorTarget() {
+    final anchor = pendingSettingsAnchor.value;
+    if (!mounted || anchor == null) return;
+    final target = switch (anchor) {
+      SettingsAnchor.aiProviders => _aiProvidersKey,
+      SettingsAnchor.localAi => _localAiKey,
+    }.currentContext;
+    if (target == null) return;
+    pendingSettingsAnchor.value = null;
+    Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _loadUpdateSupport() async {
@@ -572,34 +606,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: _isLoading
                 ? const Center(child: CbLoadingText())
                 : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _buildQuickSettingsSection(),
-                        const SizedBox(height: 24),
-                        _buildSectionCard(
-                          title: AppLocalizations.of(
-                            context,
-                          )!.fileBrowserSettings,
-                          icon: PhosphorIconsLight.folderOpen,
-                          children: const [FileBrowserSettingsSection()],
-                        ),
-                        const SizedBox(height: 24),
+                        _buildInterfaceSection(),
+                        const SizedBox(height: _sectionGap),
+                        _buildFileBrowserSection(),
+                        const SizedBox(height: _sectionGap),
                         if (Platform.isWindows ||
                             Platform.isLinux ||
                             Platform.isMacOS) ...[
                           _buildSectionCard(
+                            id: 'defaultFileManager',
                             title: context.tr.defaultFileManager,
-                            icon: PhosphorIconsLight.folderOpen,
-                            children: const [DefaultFileManagerSettings()],
+                            icon: PhosphorIconsLight.star,
+                            summary: context.tr.defaultFileManagerSet,
+                            // Its own 12px inset plus this lines its text up with
+                            // the other rows (16 + 20 + 16 from the card edge).
+                            children: const [
+                              Padding(
+                                padding: EdgeInsets.only(left: 40, right: 4),
+                                child: DefaultFileManagerSettings(),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: _sectionGap),
+                        ],
+                        if (PcLinkHost.supported) ...[
+                          _buildSectionCard(
+                            id: 'pcLink',
+                            title: context.tr.pcLinkSettingsTitle,
+                            icon: PhosphorIconsLight.plugsConnected,
+                            summary: context.tr.pcLinkEnable,
+                            children: const [
+                              Padding(
+                                padding: EdgeInsets.only(left: 40, right: 4),
+                                child: PcLinkSettingsSection(),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: _sectionGap),
                         ],
                         _buildMediaSettingsSection(),
-                        const SizedBox(height: 24),
-                        _buildCacheManagementSection(),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: _sectionGap),
+                        // AI subtitles are a video feature with their own
+                        // models, kept apart from CB Agent's chat models.
+                        if (isDesktopPlatform) ...[
+                          LocalAiAdvisorSettingsSection(
+                            buildSectionCard:
+                                ({
+                                  required String title,
+                                  required IconData icon,
+                                  required List<Widget> children,
+                                }) => _buildSectionCard(
+                                  id: _aiSubtitlesSectionId,
+                                  title: title,
+                                  icon: icon,
+                                  summary: [
+                                    context.tr.aiModelSpeech,
+                                    context.tr.aiModelTranslation,
+                                    context.tr.aiSubtitleFilesSection,
+                                  ].join(', '),
+                                  children: children,
+                                ),
+                            buildCompactSettingTile: _buildCompactSettingTile,
+                            purposes: const {
+                              LocalModelPurpose.speech,
+                              LocalModelPurpose.translation,
+                            },
+                          ),
+                          const SizedBox(height: _sectionGap),
+                        ],
+                        _buildSystemSection(),
+                        const SizedBox(height: _sectionGap),
+                        _buildAppDataSection(),
+                        const SizedBox(height: _sectionGap),
                         AiSettingsSection(
                           key: _aiProvidersKey,
                           buildSectionCard:
@@ -608,26 +690,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 required IconData icon,
                                 required List<Widget> children,
                               }) => _buildSectionCard(
+                                id: _aiProvidersSectionId,
                                 title: title,
                                 icon: icon,
+                                summary: context.tr.aiSearchAgentDescription,
                                 children: children,
                               ),
-                          buildCompactSettingTile:
-                              ({
-                                required String title,
-                                required String subtitle,
-                                required IconData icon,
-                                Widget? trailing,
-                                VoidCallback? onTap,
-                              }) => _buildCompactSettingTile(
-                                title: title,
-                                subtitle: subtitle,
-                                icon: icon,
-                                trailing: trailing,
-                                onTap: onTap,
-                              ),
+                          buildCompactSettingTile: _buildCompactSettingTile,
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: _sectionGap),
                         LocalAiAdvisorSettingsSection(
                           key: _localAiKey,
                           buildSectionCard:
@@ -636,27 +707,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 required IconData icon,
                                 required List<Widget> children,
                               }) => _buildSectionCard(
+                                id: _localAiSectionId,
                                 title: title,
-                                icon: icon,
+                                icon: PhosphorIconsLight.cpu,
+                                summary: context.tr.localAiAgentSummary,
                                 children: children,
                               ),
-                          buildCompactSettingTile:
-                              ({
-                                required String title,
-                                required String subtitle,
-                                required IconData icon,
-                                Widget? trailing,
-                                VoidCallback? onTap,
-                              }) => _buildCompactSettingTile(
-                                title: title,
-                                subtitle: subtitle,
-                                icon: icon,
-                                trailing: trailing,
-                                onTap: onTap,
-                              ),
+                          buildCompactSettingTile: _buildCompactSettingTile,
+                          // Subtitle models have a card of their own.
+                          purposes: const {LocalModelPurpose.chat},
                         ),
-                        const SizedBox(height: 24),
-                        _buildDatabaseSection(),
+                        const SizedBox(height: _sectionGap),
+                        _buildAboutSection(),
                       ],
                     ),
                   ),
@@ -690,10 +752,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).pop();
   }
 
-  Widget _buildQuickSettingsSection() {
+  Widget _buildInterfaceSection() {
+    final l10n = AppLocalizations.of(context)!;
     return _buildSectionCard(
-      title: AppLocalizations.of(context)!.interface,
-      icon: PhosphorIconsLight.gear,
+      id: 'interface',
+      title: l10n.interface,
+      icon: PhosphorIconsLight.paintBrush,
+      summary: [
+        l10n.language,
+        l10n.showFileTags,
+        l10n.defaultViewMode,
+      ].join(', '),
       children: [
         _buildLanguageCollapseTile(),
         _buildThemeCollapseTile(),
@@ -760,6 +829,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildFileBrowserSection() {
+    final l10n = AppLocalizations.of(context)!;
+    return _buildSectionCard(
+      id: 'fileBrowser',
+      title: l10n.fileBrowserSettings,
+      icon: PhosphorIconsLight.folderOpen,
+      summary: FileBrowserPreferenceOption.available()
+          .take(3)
+          .map((option) => option.label(l10n))
+          .join(', '),
+      children: const [FileBrowserSettingsSection()],
+    );
+  }
+
+  Widget _buildSystemSection() {
+    final l10n = AppLocalizations.of(context)!;
+    return _buildSectionCard(
+      id: 'system',
+      title: l10n.system,
+      icon: PhosphorIconsLight.gear,
+      summary: [
+        l10n.rememberTabWorkspace,
+        l10n.contextMenuLayout,
+        if (isDesktopPlatform) l10n.shortcutsTitle,
+      ].join(', '),
+      children: [
         _buildCompactSettingTile(
           title: AppLocalizations.of(context)!.rememberTabWorkspace,
           subtitle: AppLocalizations.of(
@@ -797,6 +896,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
         _buildTabInactiveThresholdTile(),
+      ],
+    );
+  }
+
+  Widget _buildAboutSection() {
+    return _buildSectionCard(
+      id: 'about',
+      title: AppLocalizations.of(context)!.about,
+      icon: PhosphorIconsLight.info,
+      summary: _appVersion.isEmpty
+          ? _appWebsite
+          : 'v$_appVersion • $_appWebsite',
+      children: [
         if (_updatesSupported) _buildAppUpdateTile(),
         _buildCompactSettingTile(
           title: AppLocalizations.of(context)!.aboutApp,
@@ -913,9 +1025,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildMediaSettingsSection() {
+    final l10n = AppLocalizations.of(context)!;
     return _buildSectionCard(
-      title: AppLocalizations.of(context)!.videoThumbnails,
+      id: 'video',
+      title: l10n.video,
       icon: PhosphorIconsLight.videoCamera,
+      summary: [
+        if (isDesktopPlatform) l10n.videoWheelAction,
+        l10n.thumbnailMode,
+        l10n.maxConcurrency,
+      ].join(', '),
       children: [
         _buildCompactSettingTile(
           title: AppLocalizations.of(context)!.useSystemDefaultForVideo,
@@ -1004,241 +1123,154 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
-        // Thumbnail Mode Selection
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                AppLocalizations.of(context)!.thumbnailMode,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildModeCard(
-                      title: AppLocalizations.of(context)!.thumbnailModeFast,
-                      description: AppLocalizations.of(
-                        context,
-                      )!.thumbnailModeFastDescription,
-                      icon: PhosphorIconsLight.lightning,
-                      isSelected: _thumbnailMode == 'fast',
-                      onTap: () => _updateThumbnailMode('fast'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildModeCard(
-                      title: AppLocalizations.of(context)!.thumbnailModeCustom,
-                      description: AppLocalizations.of(
-                        context,
-                      )!.thumbnailModeCustomDescription,
-                      icon: PhosphorIconsLight.gear,
-                      isSelected: _thumbnailMode == 'custom',
-                      onTap: () => _updateThumbnailMode('custom'),
-                    ),
-                  ),
-                ],
-              ),
+        _buildCompactSettingTile(
+          title: l10n.thumbnailMode,
+          subtitle: _thumbnailMode == 'custom'
+              ? l10n.thumbnailModeCustomDescription
+              : l10n.thumbnailModeFastDescription,
+          icon: PhosphorIconsLight.lightning,
+          trailing: CbSelect<String>(
+            value: _thumbnailMode,
+            onChanged: _updateThumbnailMode,
+            items: [
+              CbSelectItem(value: 'fast', label: l10n.thumbnailModeFast),
+              CbSelectItem(value: 'custom', label: l10n.thumbnailModeCustom),
             ],
           ),
         ),
-        // Show position slider only in custom mode
+        // The extraction position only applies to custom mode.
         if (_thumbnailMode == 'custom')
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      AppLocalizations.of(context)!.thumbnailPosition,
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.cbColors.fill,
-                        borderRadius: CbRadii.mdAll,
-                      ),
-                      child: Text(
-                        '$_videoThumbnailPercentage%',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: context.cbColors.icon,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Semantics(
-                  container: true,
-                  child: CbSlider(
-                    value: _videoThumbnailPercentage.toDouble(),
-                    min: UserPreferences.minVideoThumbnailPercentage.toDouble(),
-                    max: UserPreferences.maxVideoThumbnailPercentage.toDouble(),
-                    divisions: 20,
-                    onChanged: (value) {
-                      setState(() {
-                        _videoThumbnailPercentage = value.round();
-                      });
-                    },
-                    onChangeEnd: (value) {
-                      _updateVideoThumbnailPercentage(value.round());
-                    },
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  AppLocalizations.of(context)!.thumbnailDescription,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          _buildSliderSetting(
+            title: l10n.thumbnailPosition,
+            subtitle: l10n.thumbnailDescription,
+            icon: PhosphorIconsLight.timer,
+            valueLabel: '$_videoThumbnailPercentage%',
+            slider: CbSlider(
+              value: _videoThumbnailPercentage.toDouble(),
+              min: UserPreferences.minVideoThumbnailPercentage.toDouble(),
+              max: UserPreferences.maxVideoThumbnailPercentage.toDouble(),
+              divisions: 20,
+              onChanged: (value) {
+                setState(() {
+                  _videoThumbnailPercentage = value.round();
+                });
+              },
+              onChangeEnd: (value) {
+                _updateVideoThumbnailPercentage(value.round());
+              },
             ),
           ),
-        // Max concurrency slider
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    AppLocalizations.of(context)!.maxConcurrency,
-                    style: const TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.cbColors.fill,
-                      borderRadius: CbRadii.mdAll,
-                    ),
-                    child: Text(
-                      '$_maxConcurrency',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: context.cbColors.icon,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Semantics(
-                container: true,
-                child: CbSlider(
-                  value: _maxConcurrency.toDouble(),
-                  min: UserPreferences.minThumbnailConcurrency.toDouble(),
-                  max: UserPreferences.maxThumbnailConcurrency.toDouble(),
-                  divisions: 31,
-                  onChanged: (value) {
-                    setState(() {
-                      _maxConcurrency = value.round();
-                    });
-                  },
-                  onChangeEnd: (value) {
-                    _updateMaxConcurrency(value.round());
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                AppLocalizations.of(context)!.maxConcurrencyDescription,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+        _buildSliderSetting(
+          title: l10n.maxConcurrency,
+          subtitle: l10n.maxConcurrencyDescription,
+          icon: PhosphorIconsLight.cpu,
+          valueLabel: '$_maxConcurrency',
+          slider: CbSlider(
+            value: _maxConcurrency.toDouble(),
+            min: UserPreferences.minThumbnailConcurrency.toDouble(),
+            max: UserPreferences.maxThumbnailConcurrency.toDouble(),
+            divisions: 31,
+            onChanged: (value) {
+              setState(() {
+                _maxConcurrency = value.round();
+              });
+            },
+            onChangeEnd: (value) {
+              _updateMaxConcurrency(value.round());
+            },
           ),
         ),
       ],
     );
   }
 
-  Widget _buildModeCard({
+  /// A setting row (icon, title, one-line hint, current value) with its
+  /// slider underneath, aligned to the text of the surrounding tiles.
+  Widget _buildSliderSetting({
     required String title,
-    required String description,
+    required String subtitle,
     required IconData icon,
-    required bool isSelected,
-    required VoidCallback onTap,
+    required String valueLabel,
+    required Widget slider,
   }) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: CbDecorations.card(
-          context,
-          radius: 16,
-          selected: isSelected,
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: isSelected
-                      ? theme.colorScheme.primary
-                      : theme.iconTheme.color,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: isSelected ? theme.colorScheme.primary : null,
-                    ),
-                  ),
-                ),
-                if (isSelected)
-                  Icon(
-                    PhosphorIconsLight.checkCircle,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              description,
-              style: TextStyle(
-                fontSize: 11,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: TextStyle(
+            fontSize: 12,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+    final value = SizedBox(
+      width: 44,
+      child: Text(
+        valueLabel,
+        textAlign: TextAlign.end,
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: context.cbColors.icon,
+          fontSize: 13,
         ),
       ),
     );
+    final control = Semantics(container: true, child: slider);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Wide: the slider sits where the other rows keep their control,
+        // instead of stretching across the whole window.
+        final inline = constraints.maxWidth >= 640;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          child: inline
+              ? Row(
+                  children: [
+                    Icon(icon, size: 20),
+                    const SizedBox(width: 16),
+                    Expanded(child: text),
+                    const SizedBox(width: 16),
+                    SizedBox(width: 240, child: control),
+                    value,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, size: 20),
+                        const SizedBox(width: 16),
+                        Expanded(child: text),
+                        value,
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 28),
+                      child: control,
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
   }
 
-  Widget _buildCacheManagementSection() {
-    final theme = Theme.of(context);
+  /// Cache, tag database and backup, one row each; the details live on the
+  /// screens these rows open.
+  Widget _buildAppDataSection() {
+    final l10n = AppLocalizations.of(context)!;
     final totalBytes =
         (_networkThumbnailBytes ?? 0) +
         (_videoThumbnailBytes ?? 0) +
@@ -1251,425 +1283,98 @@ class _SettingsScreenState extends State<SettingsScreen> {
         (_videoLibraryFiles ?? 0) +
         (_tempFilesCount ?? 0) +
         (_tagThumbnailFiles ?? 0);
+    final cacheSummary = _cacheRootPath == null
+        ? l10n.cacheManagementDescription
+        : '${FormatUtils.formatFileSize(totalBytes)} • '
+              '${l10n.cacheFilesLabel}: $totalFiles';
+    final databaseSummary = _isDatabaseStatsLoading
+        ? l10n.databaseDescription
+        : '${l10n.totalUniqueTags}: $_totalTagCount • '
+              '${l10n.taggedFiles}: $_totalFileCount';
 
     return _buildSectionCard(
-      title: AppLocalizations.of(context)!.appDataManagement,
-      icon: PhosphorIconsLight.broom,
+      id: 'appData',
+      title: l10n.appDataManagement,
+      icon: PhosphorIconsLight.hardDrives,
+      summary: [
+        l10n.cacheManagement,
+        l10n.databaseSettings,
+        l10n.backupAndSync,
+      ].join(', '),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: CbDecorations.card(context, radius: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: context.cbColors.fill,
-                        borderRadius: CbRadii.mdAll,
-                      ),
-                      child: Icon(
-                        PhosphorIconsLight.hardDrives,
-                        color: context.cbColors.icon,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppLocalizations.of(context)!.appDataManagement,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            AppLocalizations.of(
-                              context,
-                            )!.appDataManagementDescription,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _buildMetricPill(
-                      'Total',
-                      FormatUtils.formatFileSize(totalBytes),
-                    ),
-                    _buildMetricPill('Files', '$totalFiles'),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  _cacheRootPath ??
-                      AppLocalizations.of(context)!.notInitialized,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _isLoadingCacheInfo
-                            ? null
-                            : () async {
-                                await _loadCacheInfo();
-                                if (!mounted) return;
-                                final l10n = AppLocalizations.of(context)!;
-                                AppToast.success(
-                                  context,
-                                  l10n.cacheInfoUpdated,
-                                );
-                              },
-                        icon: const Icon(
-                          PhosphorIconsLight.arrowsClockwise,
-                          size: 16,
-                        ),
-                        label: Text(
-                          AppLocalizations.of(context)!.refreshCacheInfo,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        onPressed: () async {
-                          await RouteUtils.showAcrylicDialog<void>(
-                            context: context,
-                            builder: (dialogContext) {
-                              final mediaQuery = MediaQuery.of(dialogContext);
-                              final maxDialogWidth =
-                                  mediaQuery.size.width * 0.88;
-                              final maxDialogHeight =
-                                  mediaQuery.size.height * 0.82;
-
-                              return Dialog(
-                                insetPadding: const EdgeInsets.symmetric(
-                                  horizontal: 28,
-                                  vertical: 24,
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: maxDialogWidth.clamp(
-                                      560.0,
-                                      980.0,
-                                    ),
-                                    maxHeight: maxDialogHeight.clamp(
-                                      420.0,
-                                      900.0,
-                                    ),
-                                  ),
-                                  child: const CacheManagementScreen(
-                                    embedded: true,
-                                  ),
-                                ),
-                              );
-                            },
-                          );
-                          if (mounted) {
-                            await _loadCacheInfo();
-                          }
-                        },
-                        icon: const Icon(
-                          PhosphorIconsLight.slidersHorizontal,
-                          size: 16,
-                        ),
-                        label: Text(AppLocalizations.of(context)!.manage),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+        _buildCompactSettingTile(
+          title: l10n.cacheManagement,
+          subtitle: cacheSummary,
+          icon: PhosphorIconsLight.broom,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: l10n.refreshCacheInfo,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(PhosphorIconsLight.arrowsClockwise, size: 16),
+                onPressed: _isLoadingCacheInfo ? null : _refreshCacheInfo,
+              ),
+              const SizedBox(width: 4),
+              CbButton(
+                label: l10n.manage,
+                variant: CbButtonVariant.secondary,
+                size: CbButtonSize.sm,
+                onPressed: _openCacheManager,
+              ),
+            ],
           ),
+          onTap: _openCacheManager,
+        ),
+        _buildCompactSettingTile(
+          title: l10n.databaseSettings,
+          subtitle: databaseSummary,
+          icon: PhosphorIconsLight.database,
+          onTap: _openAdvancedDatabaseSettings,
+        ),
+        _buildCompactSettingTile(
+          title: l10n.backupAndSync,
+          subtitle: l10n.backupRestoreDescription,
+          icon: PhosphorIconsLight.archive,
+          onTap: _openBackupAndSync,
         ),
       ],
     );
   }
 
-  bool _isDatabaseSectionExpanded = true;
-
-  Widget _buildDatabaseSection() {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: CbRadii.lgAll),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: context.cbColors.fill,
-                    borderRadius: CbRadii.mdAll,
-                  ),
-                  child: Icon(
-                    PhosphorIconsLight.database,
-                    size: 20,
-                    color: context.cbColors.icon,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    AppLocalizations.of(context)!.databaseSettings,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: AnimatedRotation(
-                    duration: const Duration(milliseconds: 180),
-                    turns: _isDatabaseSectionExpanded ? 0.5 : 0,
-                    child: const Icon(PhosphorIconsLight.caretDown, size: 16),
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _isDatabaseSectionExpanded = !_isDatabaseSectionExpanded;
-                    });
-                    if (_isDatabaseSectionExpanded && _totalTagCount == 0) {
-                      _loadDatabaseStats();
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-          // Expanded content
-          if (_isDatabaseSectionExpanded) ...[
-            const Divider(),
-            // Database Type Info
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        PhosphorIconsLight.checkCircle,
-                        size: 16,
-                        color: Colors.green,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Using SQLite Database',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    AppLocalizations.of(context)!.databaseDescription,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Popular Tags + Stats Section
-            if (_isDatabaseStatsLoading)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CbLoadingText()),
-              )
-            else ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _buildStatCard(
-                        icon: PhosphorIconsLight.tag,
-                        label: AppLocalizations.of(context)!.totalUniqueTags,
-                        value: _totalTagCount.toString(),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildStatCard(
-                        icon: PhosphorIconsLight.file,
-                        label: AppLocalizations.of(context)!.taggedFiles,
-                        value: _totalFileCount.toString(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_popularTags.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AppLocalizations.of(context)!.popularTags,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: _popularTags.entries.map((entry) {
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.cbColors.fill,
-                              borderRadius: CbRadii.mdAll,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  entry.key,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    '${entry.value}',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: OutlinedButton.icon(
-                  onPressed: _openBackupAndSync,
-                  icon: const Icon(PhosphorIconsLight.archive, size: 16),
-                  label: Text(AppLocalizations.of(context)!.backupAndSync),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 40),
-                  ),
-                ),
-              ),
-              // Open Advanced Database Settings
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                child: OutlinedButton.icon(
-                  onPressed: _openAdvancedDatabaseSettings,
-                  icon: const Icon(PhosphorIconsLight.gear, size: 16),
-                  label: Text(
-                    AppLocalizations.of(context)!.advancedDatabaseSettings,
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 40),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
-    );
+  Future<void> _refreshCacheInfo() async {
+    await _loadCacheInfo();
+    if (!mounted) return;
+    AppToast.success(context, AppLocalizations.of(context)!.cacheInfoUpdated);
   }
 
-  Widget _buildStatCard({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(
-          context,
-        ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+  Future<void> _openCacheManager() async {
+    await RouteUtils.showAcrylicDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final mediaQuery = MediaQuery.of(dialogContext);
+        final maxDialogWidth = mediaQuery.size.width * 0.88;
+        final maxDialogHeight = mediaQuery.size.height * 0.82;
+
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 28,
+            vertical: 24,
           ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxDialogWidth.clamp(560.0, 980.0),
+              maxHeight: maxDialogHeight.clamp(420.0, 900.0),
             ),
+            child: const CacheManagementScreen(embedded: true),
           ),
-        ],
-      ),
+        );
+      },
     );
+    if (mounted) {
+      await _loadCacheInfo();
+    }
   }
 
   Future<void> _loadDatabaseStats() async {
@@ -1691,9 +1396,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // Count unique files with at least one tag using a single efficient SQL query
       // (replaces the previous O(n) loop that called findFilesByTag per tag)
       _totalFileCount = await _databaseManager.countUniqueTaggedFiles();
-
-      // Get popular tags (top 5)
-      _popularTags = await TagManager.instance.getPopularTags(limit: 5);
     } catch (e) {
       debugPrint('Error loading database stats: $e');
     } finally {
@@ -1733,49 +1435,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openAdvancedDatabaseSettings() {
-    Navigator.push(
+  Future<void> _openAdvancedDatabaseSettings() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const DatabaseSettingsScreen()),
     );
+    // Tags may have been imported or cleared there.
+    if (mounted) await _loadDatabaseStats();
   }
 
+  /// A settings group that folds down to its header row. [summary] names a
+  /// few of the settings inside so the collapsed page still says where
+  /// things live. [id] keys the open/closed state; it defaults to [title].
   Widget _buildSectionCard({
+    String? id,
     required String title,
     required IconData icon,
     required List<Widget> children,
+    String? summary,
   }) {
+    final key = id ?? title;
+    final expanded = _expandedSections[key] ?? false;
+    final colors = context.cbColors;
     return Card(
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: CbRadii.lgAll),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: CbRadii.lgAll,
+        side: BorderSide(color: colors.strokeSubtle),
+      ),
+      child: CbExpander(
+        flush: true,
+        expanded: expanded,
+        onExpansionChanged: (value) =>
+            setState(() => _expandedSections[key] = value),
+        headerPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.only(bottom: 6),
+        leading: Icon(icon, size: 20),
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          overflow: TextOverflow.ellipsis,
+        ),
+        // Once open, the rows themselves say what is inside.
+        subtitle: summary == null || expanded ? null : Text(summary),
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: context.cbColors.fill,
-                    borderRadius: CbRadii.mdAll,
-                  ),
-                  child: Icon(icon, size: 20, color: context.cbColors.icon),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Divider(height: 1, thickness: 1, color: colors.strokeSubtle),
+          const SizedBox(height: 4),
           ...children,
-          const SizedBox(height: 8),
         ],
       ),
     );
@@ -1794,9 +1502,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required IconData icon,
     Widget? trailing,
     VoidCallback? onTap,
+    int subtitleMaxLines = 1,
   }) {
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      minLeadingWidth: 20,
+      horizontalTitleGap: 16,
+      visualDensity: const VisualDensity(vertical: -1),
       leading: Icon(icon, size: 20),
       title: Text(
         title,
@@ -1808,7 +1520,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           fontSize: 12,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-        maxLines: 1,
+        maxLines: subtitleMaxLines,
         overflow: TextOverflow.ellipsis,
       ),
       trailing:
@@ -1853,86 +1565,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildTabInactiveThresholdTile() {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final current = _tabInactiveThresholdMinutes;
 
-    // Build the dropdown items from presets, plus the current value if it
-    // is not in the preset list (so we never lose user-entered values).
+    // Presets, plus the current value if it is not one of them, so a
+    // user-entered value is never lost.
     final values = <int>{..._tabInactivePresetMinutes, current}.toList()
       ..sort();
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const SizedBox(width: 0),
-          const Icon(PhosphorIconsLight.moon, size: 20),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.tabInactiveThreshold,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.tabInactiveThresholdDescription,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          CbSelect.fromValues<int>(
-            values: values,
-            value: current,
-            labelBuilder: _formatTabInactiveThresholdLabel,
-            onChanged: _updateTabInactiveThresholdMinutes,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetricPill(String label, String value) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(
-          alpha: 0.24,
-        ),
-        borderRadius: CbRadii.lgAll,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
+    return _buildCompactSettingTile(
+      title: l10n.tabInactiveThreshold,
+      subtitle: l10n.tabInactiveThresholdDescription,
+      subtitleMaxLines: 2,
+      icon: PhosphorIconsLight.moon,
+      trailing: CbSelect.fromValues<int>(
+        values: values,
+        value: current,
+        labelBuilder: _formatTabInactiveThresholdLabel,
+        onChanged: _updateTabInactiveThresholdMinutes,
       ),
     );
   }

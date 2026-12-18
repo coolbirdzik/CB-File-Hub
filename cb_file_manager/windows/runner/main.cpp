@@ -12,6 +12,9 @@
 #include "fc_native_video_thumbnail_plugin.h"
 #include "media_kit_reference_cleanup.h"
 #include "file_operations_plugin.h"
+#ifdef CB_HAS_VR_MODE
+#include "vr_mode.h"
+#endif
 
 // Function to get the primary monitor work area dimensions
 // This ensures we respect the taskbar and title bar areas
@@ -163,6 +166,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
   }
   if (TryForwardTorrentLaunch(command_line_arguments)) return EXIT_SUCCESS;
+#ifdef CB_HAS_VR_MODE
+  // --vr: play a video in a PC VR headset instead of opening the window.
+  bool open_app_in_vr = false;
+  if (auto vr_exit = cbvr::TryRunVrMode(instance, &open_app_in_vr)) return *vr_exit;
+  if (open_app_in_vr) {
+    // Started from Meta Horizon Link's app list: the whole app goes into the
+    // headset, in the running window if there is one.
+    if (TryForwardEnterVr()) return EXIT_SUCCESS;
+    command_line_arguments = {"--enter-vr"};
+  }
+#endif
 
 #ifdef _DEBUG
   // Windows may reuse an old player process's PID. media_kit restores its

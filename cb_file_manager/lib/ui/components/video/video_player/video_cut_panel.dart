@@ -46,6 +46,9 @@ class VideoCutPanelState extends State<VideoCutPanel> {
   Duration? _rangeSeekPosition;
   RangeValues? _previousRangeValues;
   bool _draggingRangeEnd = false;
+  // The thumb last moved on the timeline (true = end); arrow keys nudge it
+  // until another edit (I/O, timecode, segment change) takes over.
+  bool? _nudgeEnd;
   late Duration _end = widget.duration;
   Duration _start = Duration.zero;
   String? _executable;
@@ -105,8 +108,32 @@ class VideoCutPanelState extends State<VideoCutPanel> {
     _endText.text = timecode(_end);
   }
 
+  /// Moves the last-dragged cut boundary by [delta] and previews it.
+  /// Returns false when no boundary is armed, so the player seeks instead.
+  bool nudgeActiveBoundary(Duration delta) {
+    final nudgeEnd = _nudgeEnd;
+    if (_busy || nudgeEnd == null) return false;
+    const minLength = Duration(milliseconds: 1);
+    final target = nudgeEnd
+        ? (_end + delta).clampBetween(_start + minLength, widget.duration)
+        : (_start + delta).clampBetween(Duration.zero, _end - minLength);
+    setState(() {
+      if (nudgeEnd) {
+        _end = target;
+      } else {
+        _start = target;
+      }
+      _error = null;
+      _syncFields();
+      _saveSegment();
+    });
+    widget.onSeek(target);
+    return true;
+  }
+
   void markIn() {
     if (_busy) return;
+    _nudgeEnd = null;
     setState(() {
       _start = widget.position().clampTo(widget.duration);
       if (_end <= _start) _end = widget.duration;
@@ -117,6 +144,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
 
   void markOut() {
     if (_busy) return;
+    _nudgeEnd = null;
     setState(() {
       _end = widget.position().clampTo(widget.duration);
       if (_start >= _end) _start = Duration.zero;
@@ -152,6 +180,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
         !VideoCutSegment(start, end).isValidFor(widget.duration)) {
       return;
     }
+    _nudgeEnd = null;
     setState(() {
       _start = start;
       _end = end;
@@ -191,6 +220,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
 
   void _selectSegment(int index) {
     if (_readDraft() == null) return;
+    _nudgeEnd = null;
     setState(() {
       _selectedSegment = index;
       _start = _segments[index].start;
@@ -203,6 +233,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
 
   void _removeSegment(int index) {
     if (_segments.length <= 1) return;
+    _nudgeEnd = null;
     setState(() {
       _segments.removeAt(index);
       if (index < _selectedSegment || _selectedSegment == _segments.length) {
@@ -218,6 +249,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
   void _addSegment() {
     final draft = _readDraft();
     if (draft == null) return;
+    _nudgeEnd = null;
     setState(() {
       _start = draft.end < widget.duration ? draft.end : Duration.zero;
       _end = widget.duration;
@@ -319,7 +351,6 @@ class VideoCutPanelState extends State<VideoCutPanel> {
   Widget _rangeEditor(BuildContext context, {bool compactTimecodes = false}) {
     final tr = context.tr;
     final colors = context.cb.colors;
-    final maxMs = widget.duration.inMilliseconds.toDouble();
     final markInControl = CbButton(
       label: 'I',
       tooltip: tr.cutMarkIn,
@@ -399,51 +430,73 @@ class VideoCutPanelState extends State<VideoCutPanel> {
             ),
           ],
         ),
-        if (maxMs > 0)
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-              rangeThumbShape: const RoundRangeSliderThumbShape(
-                enabledThumbRadius: 6,
-              ),
-            ),
-            child: Semantics(
-              container: true,
-              label: tr.cutRange,
-              child: Overlay.wrap(
-                alwaysSizeToContent: true,
-                child: RangeSlider(
-                  values: RangeValues(
-                    _start.inMilliseconds.toDouble().clamp(0, maxMs),
-                    _end.inMilliseconds.toDouble().clamp(0, maxMs),
-                  ),
-                  max: maxMs,
-                  semanticFormatterCallback: (value) =>
-                      timecode(Duration(milliseconds: value.round())),
-                  onChangeStart: _busy
-                      ? null
-                      : (value) {
-                          _rangeSeekPosition = null;
-                          _previousRangeValues = value;
-                          _draggingRangeEnd = false;
-                          widget.onRangeSeekStart?.call();
-                        },
-                  onChanged: _busy ? null : _changeRange,
-                  onChangeEnd: _busy
-                      ? null
-                      : (_) {
-                          _previousRangeValues = null;
-                          (widget.onRangeSeekEnd ?? widget.onSeek)(
-                            _rangeSeekPosition ??
-                                widget.position().clampTo(widget.duration),
-                          );
-                        },
+      ],
+    );
+  }
+
+  /// Edge-to-edge timeline pinned under the header: spans the whole panel
+  /// (not the padded body) so short segments stay easy to grab.
+  Widget _rangeSlider(BuildContext context) {
+    final tr = context.tr;
+    final maxMs = widget.duration.inMilliseconds.toDouble();
+    if (maxMs <= 0) return const SizedBox.shrink();
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 3,
+        // An explicit padding drops the default overlay-radius inset, so the
+        // track runs to the panel edges with just room for a thumb.
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+        rangeThumbShape: const RoundRangeSliderThumbShape(
+          enabledThumbRadius: 6,
+        ),
+      ),
+      child: Semantics(
+        container: true,
+        label: tr.cutRange,
+        // A dragged thumb would otherwise keep focus and turn Left/Right into
+        // 5%-of-duration jumps, shadowing the player's 1s arrow seek.
+        child: Overlay.wrap(
+          alwaysSizeToContent: true,
+          child: ExcludeFocus(
+            // Explicit padding also drops the vertical inset; keep a tall
+            // hit area so the thin track stays easy to grab.
+            child: SizedBox(
+              height: 32,
+              child: RangeSlider(
+                values: RangeValues(
+                  _start.inMilliseconds.toDouble().clamp(0, maxMs),
+                  _end.inMilliseconds.toDouble().clamp(0, maxMs),
                 ),
+                max: maxMs,
+                semanticFormatterCallback: (value) =>
+                    timecode(Duration(milliseconds: value.round())),
+                onChangeStart: _busy
+                    ? null
+                    : (value) {
+                        _rangeSeekPosition = null;
+                        _previousRangeValues = value;
+                        _draggingRangeEnd = false;
+                        widget.onRangeSeekStart?.call();
+                      },
+                onChanged: _busy ? null : _changeRange,
+                onChangeEnd: _busy
+                    ? null
+                    : (_) {
+                        _previousRangeValues = null;
+                        if (_rangeSeekPosition != null) {
+                          _nudgeEnd = _draggingRangeEnd;
+                        }
+                        (widget.onRangeSeekEnd ?? widget.onSeek)(
+                          _rangeSeekPosition ??
+                              widget.position().clampTo(widget.duration),
+                        );
+                      },
               ),
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -833,6 +886,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
                     ],
                   ),
                 ),
+                _rangeSlider(context),
                 Flexible(
                   fit: FlexFit.loose,
                   child: SingleChildScrollView(
@@ -976,4 +1030,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
 extension on Duration {
   Duration clampTo(Duration max) =>
       this < Duration.zero ? Duration.zero : (this > max ? max : this);
+
+  Duration clampBetween(Duration min, Duration max) =>
+      this < min ? min : (this > max ? max : this);
 }

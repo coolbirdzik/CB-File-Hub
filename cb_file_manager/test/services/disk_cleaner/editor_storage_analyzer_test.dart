@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cb_file_manager/helpers/files/trash_manager.dart';
+import 'package:cb_file_manager/helpers/files/windows_file_operations.dart';
 import 'package:cb_file_manager/services/disk_cleaner/cleaner_models.dart';
 import 'package:cb_file_manager/services/disk_cleaner/disk_cleaner_service.dart';
 import 'package:cb_file_manager/services/disk_cleaner/full_disk_scan_isolate.dart';
@@ -27,6 +28,7 @@ class _Trash implements TrashManager {
     void Function(int, int)? onChunkDone,
     Duration? timeoutOverride,
     void Function(String, Object)? onError,
+    void Function(ShellDeleteProgress)? onProgress,
   }) async {
     moved.addAll(filePaths);
     return filePaths.toSet();

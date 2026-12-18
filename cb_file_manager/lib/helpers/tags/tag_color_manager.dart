@@ -45,21 +45,37 @@ class TagColorManager implements Listenable {
   // Load dữ liệu màu từ SharedPreferences
   Future<void> _loadFromPrefs() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final String? colorData = prefs.getString(_prefsKey);
-      _tagColors = {};
-      if (colorData != null && colorData.isNotEmpty) {
-        final Map<String, dynamic> colorMap = jsonDecode(colorData);
-
-        colorMap.forEach((key, value) {
-          _tagColors[key] = Color(value);
-        });
-      }
+      _tagColors = _decode(
+        (await SharedPreferences.getInstance()).getString(_prefsKey),
+      );
     } catch (e) {
       debugPrint('Error loading tag colors: $e');
       _tagColors = {};
     }
     _notifyListeners();
+  }
+
+  static Map<String, Color> _decode(String? colorData) {
+    if (colorData == null || colorData.isEmpty) return {};
+    final Map<String, dynamic> colorMap = jsonDecode(colorData);
+    return {
+      for (final entry in colorMap.entries) entry.key: Color(entry.value),
+    };
+  }
+
+  /// Applies [change] to the colours on disk, not this window's copy: every
+  /// app window keeps its own cache, and writing that whole map back would
+  /// drop colours another window saved since this one loaded.
+  Future<void> _update(void Function(Map<String, Color> colors) change) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      _tagColors = _decode(prefs.getString(_prefsKey));
+    } catch (e) {
+      debugPrint('Error reloading tag colors: $e');
+    }
+    change(_tagColors);
+    await _saveToPrefs();
   }
 
   // Lưu dữ liệu màu vào SharedPreferences
@@ -113,18 +129,12 @@ class TagColorManager implements Listenable {
   }
 
   // Thiết lập màu cho tag
-  Future<void> setTagColor(String tag, Color color) async {
-    _tagColors[tag] = color;
-    await _saveToPrefs();
-  }
+  Future<void> setTagColor(String tag, Color color) =>
+      _update((colors) => colors[tag] = color);
 
   // Xóa màu của tag
-  Future<void> removeTagColor(String tag) async {
-    if (_tagColors.containsKey(tag)) {
-      _tagColors.remove(tag);
-      await _saveToPrefs();
-    }
-  }
+  Future<void> removeTagColor(String tag) =>
+      _update((colors) => colors.remove(tag));
 
   // Xóa tất cả màu
   Future<void> clearAllColors() async {

@@ -115,3 +115,25 @@ bool TryForwardTorrentLaunch(const std::vector<std::string>& arguments) {
   }
   return false;
 }
+
+bool TryForwardEnterVr() {
+  std::vector<Candidate> candidates;
+  EnumWindows(CollectShells, reinterpret_cast<LPARAM>(&candidates));
+  std::stable_sort(candidates.begin(), candidates.end(),
+                   [](const Candidate& a, const Candidate& b) {
+                     return a.priority > b.priority;
+                   });
+  COPYDATASTRUCT data{kEnterVrMessage, 0, nullptr};
+  for (const auto& candidate : candidates) {
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(candidate.hwnd, &process_id);
+    AllowSetForegroundWindow(process_id);
+    DWORD_PTR accepted = 0;
+    if (SendMessageTimeoutW(candidate.hwnd, WM_COPYDATA, 0,
+                            reinterpret_cast<LPARAM>(&data),
+                            SMTO_ABORTIFHUNG | SMTO_BLOCK, 250, &accepted) && accepted) {
+      return true;
+    }
+  }
+  return false;
+}

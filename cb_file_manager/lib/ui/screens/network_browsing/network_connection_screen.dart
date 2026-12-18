@@ -15,6 +15,7 @@ import '../system_screen.dart';
 // Import TabData
 // Import TabMainScreen
 import 'network_connection_dialog.dart';
+import 'pc_link_tile.dart';
 
 // Import SMBBrowserScreen
 
@@ -178,7 +179,9 @@ class _NetworkConnectionScreenState extends State<NetworkConnectionScreen> {
         final service = entry.value;
         final uri = Uri.parse(service.basePath);
         final authority =
-            service.serviceName == 'FTP' || service.serviceName == 'SFTP'
+            service.serviceName == 'FTP' ||
+                service.serviceName == 'SFTP' ||
+                service.serviceName == 'PC'
             ? uri.authority
             : uri.host;
         final path = entry.key.startsWith('#network/')
@@ -236,6 +239,16 @@ class _NetworkConnectionScreenState extends State<NetworkConnectionScreen> {
       itemCount: services.length,
       itemBuilder: (context, index) {
         final service = services[index];
+        if (service.serviceName == 'PC') {
+          return PcLinkTile(
+            onOpen: (path, name) {
+              context.read<NetworkBrowsingBloc>().add(
+                const NetworkServicesListRequested(),
+              );
+              _navigateInCurrentTab(path, tabName: name);
+            },
+          );
+        }
 
         return ListTile(
           leading: Icon(service.serviceIcon, color: theme.colorScheme.primary),

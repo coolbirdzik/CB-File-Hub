@@ -243,7 +243,7 @@ class SubtitleControlButton extends StatelessWidget {
     final target = progress.targetLanguage;
     final languages = source == null || target == null
         ? null
-        : '${source == 'auto' ? 'Auto detect' : subtitleLanguageEnglishName(source)} → ${subtitleLanguageEnglishName(target)}';
+        : '${source == 'auto' ? l.aiSubtitleAuto : subtitleLanguageEnglishName(source)} → ${subtitleLanguageEnglishName(target)}';
     final cacheLabel = switch (progress.cacheState) {
       SubtitleCacheState.checking => l.aiSubtitleCacheReading,
       SubtitleCacheState.automatic => l.aiSubtitleCacheAutomatic,

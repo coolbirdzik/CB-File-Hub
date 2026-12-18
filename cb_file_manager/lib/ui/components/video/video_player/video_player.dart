@@ -14,6 +14,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cb_file_manager/services/media/media_kit_playback.dart';
 import 'package:cb_file_manager/services/media/vr_video_shader.dart';
+import 'package:cb_file_manager/services/quest/link_vr_player.dart';
+import 'package:cb_file_manager/services/quest/quest_platform.dart';
+import 'package:cb_file_manager/ui/components/video/quest_vr_launch_dialog.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:path/path.dart' as pathlib;
 import 'package:image/image.dart' as img;
@@ -1930,6 +1933,26 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
     }
     final isCtrlPressed = HardwareKeyboard.instance.isControlPressed;
 
+    // After a cut thumb is dragged, plain arrows nudge that cut point by 1s
+    // (key repeats included) instead of seeking the playhead.
+    if (_cutMode &&
+        (event is KeyDownEvent || event is KeyRepeatEvent) &&
+        (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+            event.logicalKey == LogicalKeyboardKey.arrowRight) &&
+        !isCtrlPressed &&
+        !HardwareKeyboard.instance.isAltPressed &&
+        !HardwareKeyboard.instance.isMetaPressed &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        !_isFastSeeking) {
+      final step = Duration(
+        seconds: event.logicalKey == LogicalKeyboardKey.arrowRight ? 1 : -1,
+      );
+      if (_cutPanelKey.currentState?.nudgeActiveBoundary(step) ?? false) {
+        _showControlsWithTimer();
+        return KeyEventResult.handled;
+      }
+    }
+
     // Our timer owns repetition; consume platform repeats as well.
     if (event is KeyRepeatEvent &&
         (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
@@ -2204,7 +2227,11 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
     _seekDragPosition = origin;
 
     _fastSeekTicks = 0;
-    final baseStep = fromKeyboard ? _videoKeyboardSeekSeconds : 3;
+    // Lossless cut needs frame-area precision: plain arrows step 1s there.
+    final cutPrecision = _cutMode && !withCtrl;
+    final baseStep = cutPrecision
+        ? 1
+        : (fromKeyboard ? _videoKeyboardSeekSeconds : 3);
     _fastSeekSeconds = withCtrl ? 30 : baseStep;
 
     setState(() {
@@ -2237,7 +2264,8 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
         return;
       }
 
-      if (!_videoSeekAcceleration) {
+      // Holding an arrow while cutting keeps the 1s step (no acceleration).
+      if (!_videoSeekAcceleration || cutPrecision) {
         _advanceFastSeek();
         return;
       }
@@ -3637,7 +3665,8 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
           ? _showAiSubtitleDialog
           : _showSubtitleDialog,
       onSpeed: _showPlaybackSpeedDialog,
-      onPip: _togglePictureInPicture,
+      // Horizon OS has no phone-style picture-in-picture.
+      onPip: QuestPlatform.isQuest ? null : _togglePictureInPicture,
       onFilters: _showVideoFiltersDialog,
       onVrMode: widget.fileType == FileCategory.video
           ? _showVrModeDialog

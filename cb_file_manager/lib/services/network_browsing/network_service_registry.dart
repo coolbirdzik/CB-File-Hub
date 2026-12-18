@@ -10,6 +10,7 @@ import 'mobile_smb_service.dart'; // Mobile SMB service for Android/iOS
 import 'ftp_service.dart';
 import 'webdav_service.dart';
 import 'sftp_service.dart';
+import 'pc_link_service.dart';
 
 /// Saved logins of one service type (`FTP`, `SMB`, ...).
 typedef SavedLogins = List<NetworkCredentials> Function(String serviceType);
@@ -42,6 +43,7 @@ class NetworkServiceRegistry {
     _registerService(FTPService());
     _registerService(SFTPService());
     _registerService(WebDAVService());
+    _registerService(PcLinkService());
   }
 
   final List<NetworkServiceBase> _services = [];
@@ -107,6 +109,7 @@ class NetworkServiceRegistry {
       // One instance per server: reusing the shared one would repoint every
       // open WebDAV tab at the newest server.
       WebDAVService() => WebDAVService(),
+      PcLinkService() => PcLinkService(),
       _ => prototype,
     };
     if (service == null) {
@@ -149,8 +152,8 @@ class NetworkServiceRegistry {
       // Construct the tab-friendly path
       String type = service.serviceName.toUpperCase(); // SMB, FTP, WEBDAV
 
-      // For FTP, always use encoded host format
-      if (type == "FTP" || type == "SFTP") {
+      // For FTP, SFTP and PC, always use encoded host:port format
+      if (type == "FTP" || type == "SFTP" || type == "PC") {
         String hostComponent = Uri.encodeComponent(
           Uri.parse(serviceBasePath).authority,
         );
@@ -193,6 +196,7 @@ class NetworkServiceRegistry {
     final (String serviceType, String? user) = switch (parts[0].toUpperCase()) {
       'FTP' => ('FTP', Uri.decodeComponent(target.userInfo)),
       'WEBDAV' => ('WebDAV', null),
+      'PC' => ('PC', null),
       _ => ('', null),
     };
     if (serviceType.isEmpty) return null;
@@ -266,7 +270,7 @@ class NetworkServiceRegistry {
     String serviceType = parts[0].toUpperCase(); // SMB, FTP, WEBDAV
     String hostComponent = Uri.decodeComponent(parts[1]);
 
-    if (serviceType == 'FTP' || serviceType == 'SFTP') {
+    if (serviceType == 'FTP' || serviceType == 'SFTP' || serviceType == 'PC') {
       final matches = _activeConnections.entries.where((entry) {
         if (entry.value.serviceName.toUpperCase() != serviceType) return false;
         final uri = Uri.parse(entry.key);
@@ -415,7 +419,7 @@ class NetworkServiceRegistry {
     Uri parsedBasePath = Uri.parse(nativeServiceBasePath);
     String type = service.serviceName.toUpperCase(); // SMB, FTP, WEBDAV
     String hostComponent = Uri.encodeComponent(
-      type == 'FTP' || type == 'SFTP'
+      type == 'FTP' || type == 'SFTP' || type == 'PC'
           ? parsedBasePath.authority
           : parsedBasePath.host,
     );

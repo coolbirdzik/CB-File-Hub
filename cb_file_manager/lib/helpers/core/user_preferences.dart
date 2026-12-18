@@ -141,6 +141,7 @@ class UserPreferences {
   static const String _tagThumbnailFitModeKey = 'tag_thumbnail_fit_mode';
   static const String _fileThumbnailFitModeKey = 'file_thumbnail_fit_mode';
   static const String _contextMenuLayoutKeyPrefix = 'context_menu_layout_';
+  static const String _linkVrSettingsKey = 'link_vr_settings';
 
   // Constants for grid zoom level
   static const int minGridZoomLevel = 2; // Largest thumbnails (2 per row)
@@ -767,6 +768,13 @@ class UserPreferences {
   Future<bool> clearContextMenuLayout(String targetKey) async {
     return _deletePreference('$_contextMenuLayoutKeyPrefix$targetKey');
   }
+
+  /// VR mode surroundings and screen sizes (LinkVrSettings as JSON).
+  Future<String?> getLinkVrSettingsJson() =>
+      _getPreference<String>(_linkVrSettingsKey);
+
+  Future<bool> setLinkVrSettingsJson(String jsonValue) =>
+      _savePreference<String>(_linkVrSettingsKey, jsonValue);
 
   Future<bool> getAllowFileExtensionRename() async {
     return await _getPreference<bool>(
@@ -1515,7 +1523,7 @@ class UserPreferences {
   Future<String?> exportPreferences({String? customPath}) async {
     try {
       // Get all settings
-      final settingsMap = getAllSettings();
+      final settingsMap = await getAllSettings();
       final jsonData = jsonEncode(settingsMap);
 
       String filePath;
@@ -1597,7 +1605,7 @@ class UserPreferences {
       await exportDir.create();
 
       // Export preferences
-      final Map<String, dynamic> preferencesMap = getAllSettings();
+      final Map<String, dynamic> preferencesMap = await getAllSettings();
       final prefsJsonString = jsonEncode(preferencesMap);
       final prefsFilePath = path.join(exportDir.path, 'preferences.json');
       final prefsFile = File(prefsFilePath);
@@ -1754,8 +1762,10 @@ class UserPreferences {
     }
   }
 
-  /// Get all settings as a Map
-  Map<String, dynamic> getAllSettings() {
+  /// All settings, as saved on disk now. Re-read first: this window's cache
+  /// lacks whatever other app windows saved since it started.
+  Future<Map<String, dynamic>> getAllSettings() async {
+    await _preferences?.reload();
     final Map<String, dynamic> settings = {};
 
     if (_preferences != null) {

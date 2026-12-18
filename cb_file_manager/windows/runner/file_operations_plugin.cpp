@@ -74,6 +74,53 @@ namespace file_operations_plugin
             std::unordered_map<uint64_t, flutter::EncodableValue> status;
         };
 
+        // What the Shell has reported about one running delete. Written by the
+        // worker thread, read by "deleteProgress" on the platform thread.
+        struct DeleteProgress
+        {
+            std::mutex mutex;
+            // Counts every Shell callback, so a caller can tell a long
+            // operation from a hung one.
+            int64_t ticks = 0;
+            // Shell work units. The total grows while the Shell still counts
+            // what is inside the targets; `done` stays 0 until it moves them.
+            int64_t total = 0;
+            int64_t done = 0;
+            // Targets finished, in the order they were requested.
+            int64_t completed = 0;
+            std::wstring current;
+        };
+
+        // Running deletes by the id their caller chose. The Disk Cleaner calls
+        // from a background isolate, which can only receive replies, so
+        // progress is asked for rather than pushed.
+        struct DeleteProgressRegistry
+        {
+            std::mutex mutex;
+            std::unordered_map<std::string, std::shared_ptr<DeleteProgress>> running;
+        };
+
+        // Keeps a delete listed for exactly as long as its worker runs.
+        class ScopedDeleteProgress
+        {
+        public:
+            ScopedDeleteProgress(std::shared_ptr<DeleteProgressRegistry> registry,
+                                 std::string id)
+                : registry_(std::move(registry)), id_(std::move(id)) {}
+            ~ScopedDeleteProgress()
+            {
+                if (id_.empty()) return;
+                std::lock_guard<std::mutex> lock(registry_->mutex);
+                registry_->running.erase(id_);
+            }
+            ScopedDeleteProgress(const ScopedDeleteProgress &) = delete;
+            ScopedDeleteProgress &operator=(const ScopedDeleteProgress &) = delete;
+
+        private:
+            std::shared_ptr<DeleteProgressRegistry> registry_;
+            std::string id_;
+        };
+
         bool TrySetRequestStatus(
             const std::shared_ptr<PendingRequestManager> &manager,
             uint64_t request_id,
@@ -167,15 +214,51 @@ namespace file_operations_plugin
             OutputDebugStringW(line.c_str());
         }
 
+        std::string WideToUtf8(const std::wstring &wide)
+        {
+            const int size = WideCharToMultiByte(CP_UTF8, 0, wide.data(),
+                static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+            std::string utf8(static_cast<size_t>(size), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, wide.data(),
+                static_cast<int>(wide.size()), utf8.data(), size, nullptr, nullptr);
+            return utf8;
+        }
+
+        // Null once the delete has finished, or for an unknown id.
+        flutter::EncodableValue ReadDeleteProgress(
+            DeleteProgressRegistry &registry, const std::string &id)
+        {
+            std::shared_ptr<DeleteProgress> progress;
+            {
+                std::lock_guard<std::mutex> lock(registry.mutex);
+                const auto it = registry.running.find(id);
+                if (it == registry.running.end()) return flutter::EncodableValue();
+                progress = it->second;
+            }
+            std::lock_guard<std::mutex> lock(progress->mutex);
+            return flutter::EncodableValue(flutter::EncodableMap{
+                {flutter::EncodableValue("ticks"), flutter::EncodableValue(progress->ticks)},
+                {flutter::EncodableValue("total"), flutter::EncodableValue(progress->total)},
+                {flutter::EncodableValue("done"), flutter::EncodableValue(progress->done)},
+                {flutter::EncodableValue("completed"), flutter::EncodableValue(progress->completed)},
+                {flutter::EncodableValue("current"), flutter::EncodableValue(WideToUtf8(progress->current))}});
+        }
+
+        std::wstring FileSystemPath(IShellItem *item)
+        {
+            LPWSTR name = nullptr;
+            if (!item || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &name)) || !name)
+                return std::wstring();
+            std::wstring path(name);
+            CoTaskMemFree(name);
+            return path;
+        }
+
         void RecordDeleteFailure(const std::wstring &source, HRESULT hr,
                                  flutter::EncodableList *errors)
         {
             if (!errors || SUCCEEDED(hr)) return;
-            const int size = WideCharToMultiByte(CP_UTF8, 0, source.data(),
-                static_cast<int>(source.size()), nullptr, 0, nullptr, nullptr);
-            std::string path(static_cast<size_t>(size), '\0');
-            WideCharToMultiByte(CP_UTF8, 0, source.data(),
-                static_cast<int>(source.size()), path.data(), size, nullptr, nullptr);
+            const std::string path = WideToUtf8(source);
             const int code = hr == COPYENGINE_E_ACCESS_DENIED_SRC ||
                              hr == COPYENGINE_E_ACCESS_DENIED_DEST
                 ? ERROR_ACCESS_DENIED
@@ -186,13 +269,20 @@ namespace file_operations_plugin
         }
 
         // One sink per approved target attributes child failures to that target.
+        // A second kind, advised on the whole operation with no target of its
+        // own, receives the Shell's work counts: only that one gets
+        // UpdateProgress.
         class DeleteProgressSink : public Microsoft::WRL::RuntimeClass<
             Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
             IFileOperationProgressSink>
         {
         public:
-            DeleteProgressSink(std::wstring source, flutter::EncodableList *errors)
-                : source_(std::move(source)), errors_(errors) {}
+            DeleteProgressSink(std::wstring source, flutter::EncodableList *errors,
+                               std::shared_ptr<DeleteProgress> progress = nullptr,
+                               std::wstring target = std::wstring(), int64_t position = 0)
+                : source_(std::move(source)), errors_(errors),
+                  progress_(std::move(progress)), target_(std::move(target)),
+                  position_(position) {}
             IFACEMETHODIMP StartOperations() override { return S_OK; }
             IFACEMETHODIMP FinishOperations(HRESULT) override { return S_OK; }
             IFACEMETHODIMP PreRenameItem(DWORD, IShellItem *, LPCWSTR) override { return S_OK; }
@@ -201,21 +291,55 @@ namespace file_operations_plugin
             IFACEMETHODIMP PostMoveItem(DWORD, IShellItem *, IShellItem *, LPCWSTR, HRESULT, IShellItem *) override { return S_OK; }
             IFACEMETHODIMP PreCopyItem(DWORD, IShellItem *, IShellItem *, LPCWSTR) override { return S_OK; }
             IFACEMETHODIMP PostCopyItem(DWORD, IShellItem *, IShellItem *, LPCWSTR, HRESULT, IShellItem *) override { return S_OK; }
-            IFACEMETHODIMP PreDeleteItem(DWORD, IShellItem *) override { return S_OK; }
-            IFACEMETHODIMP PostDeleteItem(DWORD, IShellItem *, HRESULT hr, IShellItem *) override
+            IFACEMETHODIMP PreDeleteItem(DWORD, IShellItem *item) override
+            {
+                if (progress_ && position_ > 0)
+                {
+                    std::wstring path = FileSystemPath(item);
+                    std::lock_guard<std::mutex> lock(progress_->mutex);
+                    ++progress_->ticks;
+                    if (!path.empty()) progress_->current = std::move(path);
+                }
+                return S_OK;
+            }
+            IFACEMETHODIMP PostDeleteItem(DWORD, IShellItem *item, HRESULT hr, IShellItem *) override
             {
                 RecordDeleteFailure(source_, hr, errors_);
+                if (progress_ && position_ > 0)
+                {
+                    // A folder too large for the bin is deleted child by
+                    // child, and each child is reported here as well.
+                    const bool finished =
+                        _wcsicmp(FileSystemPath(item).c_str(), target_.c_str()) == 0;
+                    std::lock_guard<std::mutex> lock(progress_->mutex);
+                    ++progress_->ticks;
+                    if (finished && position_ > progress_->completed)
+                        progress_->completed = position_;
+                }
                 return S_OK;
             }
             IFACEMETHODIMP PreNewItem(DWORD, IShellItem *, LPCWSTR) override { return S_OK; }
             IFACEMETHODIMP PostNewItem(DWORD, IShellItem *, LPCWSTR, LPCWSTR, DWORD, HRESULT, IShellItem *) override { return S_OK; }
-            IFACEMETHODIMP UpdateProgress(UINT, UINT) override { return S_OK; }
+            IFACEMETHODIMP UpdateProgress(UINT total, UINT done) override
+            {
+                if (progress_)
+                {
+                    std::lock_guard<std::mutex> lock(progress_->mutex);
+                    ++progress_->ticks;
+                    progress_->total = total;
+                    progress_->done = done;
+                }
+                return S_OK;
+            }
             IFACEMETHODIMP ResetTimer() override { return S_OK; }
             IFACEMETHODIMP PauseTimer() override { return S_OK; }
             IFACEMETHODIMP ResumeTimer() override { return S_OK; }
         private:
             std::wstring source_;
             flutter::EncodableList *errors_;
+            std::shared_ptr<DeleteProgress> progress_;
+            std::wstring target_;
+            int64_t position_;
         };
 
         // Send the given items to the Recycle Bin (or permanently delete
@@ -227,7 +351,8 @@ namespace file_operations_plugin
             const std::vector<std::wstring> &source_paths,
             bool permanent,
             bool silent,
-            flutter::EncodableList *errors = nullptr)
+            flutter::EncodableList *errors = nullptr,
+            const std::shared_ptr<DeleteProgress> &progress = nullptr)
         {
             if (source_paths.empty())
             {
@@ -305,9 +430,22 @@ namespace file_operations_plugin
                     // pfo->SetOwnerWindow(hwnd); // DISABLED TO PREVENT DEADLOCK
                 }
 
+                if (progress)
+                {
+                    // Progress is informative only: carry on without it if the
+                    // Shell refuses the sink. The operation holds the sink, so
+                    // it needs no Unadvise before both go out of scope.
+                    DWORD cookie = 0;
+                    auto overall = Microsoft::WRL::Make<DeleteProgressSink>(
+                        std::wstring(), nullptr, progress);
+                    if (overall) pfo->Advise(overall.Get(), &cookie);
+                }
+
                 size_t queued = 0;
+                int64_t position = 0;
                 for (const auto &source : source_paths)
                 {
+                    ++position;
                     Microsoft::WRL::ComPtr<IShellItem> psiSource;
                     hr = SHCreateItemFromParsingName(
                         source.c_str(),
@@ -322,8 +460,11 @@ namespace file_operations_plugin
                         continue;
                     }
 
-                    auto sink = errors
-                        ? Microsoft::WRL::Make<DeleteProgressSink>(source, errors)
+                    auto sink = errors || progress
+                        ? Microsoft::WRL::Make<DeleteProgressSink>(
+                              source, errors, progress,
+                              progress ? FileSystemPath(psiSource.Get()) : std::wstring(),
+                              position)
                         : Microsoft::WRL::ComPtr<DeleteProgressSink>();
                     hr = pfo->DeleteItem(psiSource.Get(), sink.Get());
                     if (SUCCEEDED(hr))
@@ -686,6 +827,8 @@ namespace file_operations_plugin
             std::atomic<uint64_t> next_request_id_{1};
             std::shared_ptr<PendingRequestManager> pending_request_manager_ =
                 std::make_shared<PendingRequestManager>();
+            std::shared_ptr<DeleteProgressRegistry> delete_progress_ =
+                std::make_shared<DeleteProgressRegistry>();
         };
 
         void FileOperationsPlugin::RegisterWithRegistrar(
@@ -760,6 +903,18 @@ namespace file_operations_plugin
         {
 
             const std::string &method = method_call.method_name();
+
+            if (method == "deleteProgress")
+            {
+                const auto *id = std::get_if<std::string>(method_call.arguments());
+                if (!id)
+                {
+                    result->Error("INVALID_ARGUMENTS", "Argument must be a progress id.");
+                    return;
+                }
+                result->Success(ReadDeleteProgress(*delete_progress_, *id));
+                return;
+            }
 
             if (method == "deleteItems")
             {
@@ -839,6 +994,21 @@ namespace file_operations_plugin
                     }
                 }
 
+                std::string progress_id;
+                std::shared_ptr<DeleteProgress> progress;
+                if (auto progress_it = arguments->find(flutter::EncodableValue("progressId"));
+                    progress_it != arguments->end())
+                {
+                    if (const auto *id = std::get_if<std::string>(&progress_it->second);
+                        id && !id->empty())
+                    {
+                        progress_id = *id;
+                        progress = std::make_shared<DeleteProgress>();
+                        std::lock_guard<std::mutex> lock(delete_progress_->mutex);
+                        delete_progress_->running[progress_id] = progress;
+                    }
+                }
+
                 HWND hwnd = silent ? nullptr : top_level_window_;
                 const uint64_t request_id = next_request_id_++;
                 LogOperationMessage(
@@ -899,8 +1069,9 @@ namespace file_operations_plugin
                 }
 
                 std::thread(
-                    [pending_delete_manager, request_id, hwnd, completion_window, source_paths = std::move(source_paths), permanent, silent, require_elevation, return_results]() mutable
+                    [pending_delete_manager, request_id, hwnd, completion_window, source_paths = std::move(source_paths), permanent, silent, require_elevation, return_results, progress, progress_id, registry = delete_progress_]() mutable
                     {
+                        const ScopedDeleteProgress listed(registry, progress_id);
                         LogOperationMessage(
                             L"deleteItems worker started | requestId=" +
                             std::to_wstring(request_id) + L" | first=" +
@@ -913,7 +1084,7 @@ namespace file_operations_plugin
                                 ? PerformElevatedDeleteOperation(source_paths, permanent, silent,
                                     return_results ? &errors : nullptr)
                                 : PerformDeleteOperation(hwnd, source_paths, permanent, silent,
-                                    return_results ? &errors : nullptr);
+                                    return_results ? &errors : nullptr, progress);
                         }
                         catch (...)
                         {

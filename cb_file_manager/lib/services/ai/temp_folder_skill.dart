@@ -43,6 +43,7 @@ Workflow for "what in temp can I delete / which apps still use temp":
    - unchanged_7d: unchanged for 7+ days and nothing open → CLEAN. It says nothing about the app by itself: read app_running.
    - owner_unknown: no app could be identified, so whether it is running is unknown. Say "app unknown", never "app not running".
    - processes_unknown / no_time / partial → REVIEW: evidence is missing.
+   Before answering, call web_search once with the largest owners or folder names you cannot explain (up to 5), and name the site you relied on. The evidence codes decide the verdict; the web only explains what the folder is for.
 4. Be honest about limits: no evidence proves a file is unused. Never call an entry "unused" or "no longer used". Say what was observed: "not changed for 23 days, nothing open, Flutter is running but only uses its newest folder". app_last_opened is an estimate and unknown means unknown. installed:false is never claimed; a missing installed flag only means the app was not matched.
 5. Deleting: only when the user asks.
    - A few large CLEAN folders or files: list them with {"verdict":"CLEAN","min_size_mb":100}, then call delete_file with those exact paths; the user approves the list. delete_file moves them to the Recycle Bin, so the space returns only after it is emptied: say so.

@@ -173,8 +173,10 @@ class TorrentService extends ChangeNotifier {
     List<String> roots,
     String destination,
   ) async {
-    await _prefs.setStringList('torrent.qbittorrentSources', roots);
-    await _prefs.setString('torrent.qbittorrentImportDirectory', destination);
+    await _persist(_prefs.setStringList('torrent.qbittorrentSources', roots));
+    await _persist(
+      _prefs.setString('torrent.qbittorrentImportDirectory', destination),
+    );
   }
 
   QbittorrentBackupImporter qbittorrentImporter({
@@ -403,6 +405,8 @@ class TorrentService extends ChangeNotifier {
     );
     await Directory(_stateDirectory).create(recursive: true);
     if (!_prefs.containsKey('torrent.scanRoots')) {
+      // A failed first-run seed must not stop the library from opening; the
+      // folders are discovered again next time.
       await _prefs.setStringList(
         'torrent.scanRoots',
         await discoverScanRoots(),
@@ -423,7 +427,18 @@ class TorrentService extends ChangeNotifier {
     }
   }
 
-  void _autoScan() {
+  void _autoScan() => unawaited(_autoScanWithFreshSettings());
+
+  /// Every app window runs this timer. Re-read settings first, so a window
+  /// does not keep importing after another one turned auto-import off or
+  /// changed where .torrent files are kept.
+  Future<void> _autoScanWithFreshSettings() async {
+    if (_importRefresh != null || scan.running) return;
+    try {
+      await reloadPreferences();
+    } catch (_) {
+      // Keep the cached settings; the next tick tries again.
+    }
     if (_importRefresh == null &&
         autoImport &&
         (storageMode == 'index' || libraryDirectory != null) &&
@@ -480,7 +495,7 @@ class TorrentService extends ChangeNotifier {
         ? await _requireMoveApproval(approvedMove, destination)
         : null;
     await Directory(destination).create(recursive: true);
-    await _prefs.setString('torrent.libraryDirectory', destination);
+    await _persist(_prefs.setString('torrent.libraryDirectory', destination));
     notifyListeners();
     if (move != null) {
       await _moveApproved(move);
@@ -507,9 +522,11 @@ class TorrentService extends ChangeNotifier {
       }
       move = await _requireMoveApproval(approvedMove, destination);
       await Directory(move.destination).create(recursive: true);
-      await _prefs.setString('torrent.libraryDirectory', move.destination);
+      await _persist(
+        _prefs.setString('torrent.libraryDirectory', move.destination),
+      );
     }
-    await _prefs.setString('torrent.storageMode', value);
+    await _persist(_prefs.setString('torrent.storageMode', value));
     notifyListeners();
     if (move != null) {
       await _moveApproved(move);
@@ -603,17 +620,23 @@ class TorrentService extends ChangeNotifier {
     approvedMove: plan,
   );
 
+  /// Settings writes report failure through their result, not an exception.
+  /// Surface it, so a Save that reached nothing on disk never looks done.
+  static Future<void> _persist(Future<bool> write) async {
+    if (!await write) throw const TorrentSettingsWriteFailed();
+  }
+
   Future<void> setExecutable(String value) async {
     if (_engine.running) {
       throw StateError('Restart the app before changing the running engine');
     }
-    await _prefs.setString('torrent.executable', value);
+    await _persist(_prefs.setString('torrent.executable', value));
     lastError = null;
     notifyListeners();
   }
 
   Future<void> setAutoImport(bool enabled) async {
-    await _prefs.setBool('torrent.autoImport', enabled);
+    await _persist(_prefs.setBool('torrent.autoImport', enabled));
     notifyListeners();
     if (enabled) {
       _autoScan();
@@ -623,13 +646,19 @@ class TorrentService extends ChangeNotifier {
   }
 
   Future<void> setShowDownloadDialog(bool enabled) async {
-    await _prefs.setBool('torrent.showDownloadDialog', enabled);
+    await _persist(_prefs.setBool('torrent.showDownloadDialog', enabled));
     notifyListeners();
   }
 
   Future<void> setReceiveInBackground(bool enabled) async {
-    await _prefs.setBool('torrent.receiveInBackground', enabled);
+    await _persist(_prefs.setBool('torrent.receiveInBackground', enabled));
     notifyListeners();
+  }
+
+  /// Re-reads torrent settings another app window may have saved since this
+  /// process cached them, so opening a torrent follows the latest choices.
+  Future<void> reloadPreferences() async {
+    if (_initialized) await reloadTorrentPreferences(_prefs);
   }
 
   Future<bool> shouldReceiveInBackground() async {
@@ -717,35 +746,39 @@ class TorrentService extends ChangeNotifier {
   }
 
   Future<void> setFetchMagnetMetadata(bool enabled) async {
-    await _prefs.setBool('torrent.fetchMagnetMetadata', enabled);
+    await _persist(_prefs.setBool('torrent.fetchMagnetMetadata', enabled));
     notifyListeners();
   }
 
   Future<void> setStartDownloadsImmediately(bool enabled) async {
-    await _prefs.setBool('torrent.startImmediately', enabled);
+    await _persist(_prefs.setBool('torrent.startImmediately', enabled));
     notifyListeners();
   }
 
   Future<void> setDefaultDownloadDirectory(String value) async {
     final directory = value.trim();
     if (directory.isEmpty) {
-      await _prefs.remove('torrent.lastDownloadDirectory');
+      await _persist(_prefs.remove('torrent.lastDownloadDirectory'));
     } else {
       if (!p.isAbsolute(directory) || directory.contains('\x00')) {
         throw const FormatException(
           'An absolute download directory is required',
         );
       }
-      await _prefs.setString(
-        'torrent.lastDownloadDirectory',
-        p.normalize(directory),
+      await _persist(
+        _prefs.setString(
+          'torrent.lastDownloadDirectory',
+          p.normalize(directory),
+        ),
       );
     }
     notifyListeners();
   }
 
   Future<void> setScanRoots(List<String> roots) async {
-    await _prefs.setStringList('torrent.scanRoots', roots.toSet().toList());
+    await _persist(
+      _prefs.setStringList('torrent.scanRoots', roots.toSet().toList()),
+    );
     notifyListeners();
   }
 
@@ -1975,4 +2008,11 @@ class TorrentService extends ChangeNotifier {
     unawaited(_engine.dispose());
     super.dispose();
   }
+}
+
+/// A torrent setting could not be written to the settings file.
+class TorrentSettingsWriteFailed implements Exception {
+  const TorrentSettingsWriteFailed();
+  @override
+  String toString() => 'Could not save torrent settings';
 }

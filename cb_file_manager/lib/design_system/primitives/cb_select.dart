@@ -34,6 +34,12 @@ class CbSelectItem<T> {
   /// alias, a translation, a code. Never shown.
   final String? keywords;
 
+  /// Detail drawn on the row's trailing edge in the menu only — a rating, a
+  /// size. Laid out [trailingWidth] wide so the trailing column lines up
+  /// across rows and the popover can make room for it.
+  final Widget? trailing;
+  final double trailingWidth;
+
   const CbSelectItem({
     required this.value,
     required this.label,
@@ -41,6 +47,8 @@ class CbSelectItem<T> {
     this.icon,
     this.enabled = true,
     this.keywords,
+    this.trailing,
+    this.trailingWidth = 0,
   });
 }
 
@@ -320,7 +328,10 @@ class _CbSelectState<T> extends State<CbSelect<T>> {
         textDirection: Directionality.of(context),
         textScaler: scaler,
       )..layout();
-      widest = math.max(widest, painter.width);
+      final double trailing = item.trailing == null
+          ? 0
+          : CbSpacing.md + item.trailingWidth;
+      widest = math.max(widest, painter.width + trailing);
       painter.dispose();
     }
 
@@ -943,6 +954,10 @@ class _CbSelectMenuState<T> extends State<_CbSelectMenu<T>> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (item.trailing != null) ...[
+                const SizedBox(width: CbSpacing.md),
+                SizedBox(width: item.trailingWidth, child: item.trailing),
+              ],
             ],
           ),
         ),

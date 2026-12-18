@@ -49,6 +49,10 @@ fetch-llama:
 fetch-aria2:
     bash scripts/fetch_aria2_runtime.sh
 
+# Textures and sky photos (CC0, Poly Haven) for PC VR mode's surroundings.
+fetch-vr-textures:
+    bash scripts/fetch_vr_textures.sh
+
 # Build the smaller Windows FFmpeg runtime (Linux cross compiler; WSL on Windows).
 build-windows-ffmpeg:
     {{if os() == "windows" { "wsl.exe -- bash scripts/build_windows_ffmpeg.sh" } else { "bash scripts/build_windows_ffmpeg.sh" }}}
@@ -203,7 +207,22 @@ e2e-file file suite="": kill-cb
 
 # Run the app on a device with the local .env applied (default: windows)
 run device="windows": deps
+    @if [ "{{device}}" = "windows" ]; then bash scripts/fetch_vr_textures.sh; fi
     cd {{project_dir}} && {{flutter}} run -d {{device}} {{dart_env}}
+
+# The app gets the simulator through this run's XR_RUNTIME_JSON. Starting the simulator can still turn on its
+# "XR Simulator runtime enabled" switch, which makes it the system OpenXR runtime instead of Meta Horizon Link:
+# switch it off (or set Link active again) before using Link. Override the install folder with XRSIM_DIR.
+# A script file, not a shebang recipe: just needs cygpath for those on Windows, which PowerShell lacks.
+# Run the Windows app in VR mode with Meta XR Simulator as its headset (the whole app shows in the simulator window)
+run-xrsim: deps fetch-vr-textures
+    bash scripts/run_xrsim.sh "{{project_dir}}" "{{flutter}}" {{dart_env}}
+
+# Picks the only adb device, or lists them; pass the serial to skip that: `just run-quest emulator-5554`.
+# Run the Quest build (CB_QUEST=true: VR player, OpenXR) with hot reload on a headset or the Meta Spatial Simulator
+run-quest device="": deps
+    serial=$(bash scripts/pick_adb_device.sh "{{device}}") \
+        && cd {{project_dir}} && {{flutter}} run -d "$serial" --dart-define=CB_QUEST=true {{dart_env}}
 
 # Run the macOS debug app with its own privacy permissions (not the terminal's)
 # and attach for hot reload. Use instead of `just run macos` when the app needs
@@ -219,7 +238,7 @@ macos-dev: deps
 windows: windows-portable-test
 
 # Build the unpacked Windows release for testing and print the executable path
-windows-portable-test: deps fetch-llama fetch-aria2
+windows-portable-test: deps fetch-llama fetch-aria2 fetch-vr-textures
     cd {{project_dir}} && {{flutter}} build windows --release --no-pub {{dart_env}}
     @cd {{build_dir}}/windows/x64/runner/Release && \
         for file in cb_file_hub.exe flutter_windows.dll data/app.so llama/llama-server.exe aria2/aria2c.exe; do \
@@ -245,6 +264,43 @@ android: clean deps
 # Build Android AAB
 android-aab: clean deps
     cd {{project_dir}} && {{flutter}} build appbundle --release {{dart_env}}
+
+# Docs: docs/features/13-meta-quest.md
+# Build the Meta Quest 3/3S Horizon Store APK (arm64, VR player, store manifest check)
+android-quest: clean deps
+    cd {{project_dir}} && {{flutter}} build apk --release --target-platform android-arm64 --dart-define=CB_QUEST=true {{dart_env}}
+    node scripts/check_quest_manifest.mjs "$(find {{build_dir}}/app/intermediates/merged_manifest/release -name AndroidManifest.xml | head -n 1)"
+    cd {{build_dir}}/app/outputs/flutter-apk && cp app-release.apk "CBFileHub-quest-$(grep '^version:' ../../../../pubspec.yaml | sed 's/version: *//; s/+.*//').apk" && ls -1 CBFileHub-quest-*.apk
+
+# With several adb devices attached you get a numbered list, or pass the serial: `just android-quest-debug 2G0YC5ZF9P08C5`.
+# The device is picked before the build, so a missing headset fails early.
+# The ABI follows the device: arm64 on a headset, x64 on the Meta Spatial Simulator.
+# Build the debug Meta Quest APK, install it on the headset or simulator (developer mode, USB debugging allowed) and launch it.
+android-quest-debug device="": deps
+    serial=$(bash scripts/pick_adb_device.sh "{{device}}") \
+        && abi=$(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r') \
+        && case "$abi" in x86_64) platform=android-x64 ;; *) platform=android-arm64 ;; esac \
+        && echo "Device ABI $abi -> $platform" \
+        && (cd {{project_dir}} && {{flutter}} build apk --debug --target-platform "$platform" --dart-define=CB_QUEST=true {{dart_env}}) \
+        && adb -s "$serial" install -r {{build_dir}}/app/outputs/flutter-apk/app-debug.apk \
+        && adb -s "$serial" shell monkey -p "${ANDROID_APPLICATION_ID:-com.cbv.filehub}" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1 \
+        && echo "Launched on $serial"
+
+# Upload the built Quest APK to a Horizon Store release channel (needs META_APP_ID + META_APP_SECRET or META_TOKEN; see store/horizon/README.md)
+android-quest-upload channel="alpha":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    apk=$(ls -1t {{build_dir}}/app/outputs/flutter-apk/CBFileHub-quest-*.apk 2>/dev/null | head -n 1)
+    [ -n "$apk" ] || { echo "No Quest APK: run 'just android-quest' first" >&2; exit 1; }
+    [ -n "${META_APP_ID:-}" ] || { echo "META_APP_ID is not set" >&2; exit 1; }
+    auth=()
+    if [ -n "${META_APP_SECRET:-}" ]; then auth=(--app-secret "$META_APP_SECRET");
+    elif [ -n "${META_TOKEN:-}" ]; then auth=(--token "$META_TOKEN");
+    else echo "Set META_APP_SECRET or META_TOKEN" >&2; exit 1; fi
+    age=()
+    if [ -n "${META_AGE_GROUP:-}" ]; then age=(--age-group "$META_AGE_GROUP");
+    else echo "META_AGE_GROUP unset: Meta keeps this upload as a draft"; fi
+    ovr-platform-util upload-quest-build --app-id "$META_APP_ID" "${auth[@]}" "${age[@]}" --apk "$apk" --channel "{{channel}}" --notes "CB File Hub $(basename "$apk" .apk)"
 
 # Build Linux portable tar.gz and .deb (Debian/Ubuntu; .deb needs dpkg-deb)
 linux:

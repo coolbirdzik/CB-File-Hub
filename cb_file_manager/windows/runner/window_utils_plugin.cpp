@@ -2234,6 +2234,16 @@ void WindowUtilsPlugin::EnsureWindowProcDelegateRegistered()
           RemoveTorrentNotification();
           return 0;
         }
+        if (message == WM_COPYDATA && ::GetPropW(hwnd, kTorrentLaunchPriority) &&
+            lparam != 0 &&
+            reinterpret_cast<COPYDATASTRUCT*>(lparam)->dwData == kEnterVrMessage)
+        {
+          // Started from Meta Horizon Link's app list: show this window in
+          // the headset (LinkVrPanel on the Dart side).
+          ::ShowWindow(hwnd, ::IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+          channel_->InvokeMethod("onEnterVrMode", nullptr);
+          return TRUE;
+        }
         if (message == WM_COPYDATA && ::GetPropW(hwnd, kTorrentLaunchPriority))
         {
           std::vector<std::string> sources;

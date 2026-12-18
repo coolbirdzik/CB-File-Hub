@@ -466,6 +466,7 @@ build_windows_portable() {
     print_info "Fetching llama.cpp runtime for Local AI..."
     bash "$SCRIPT_DIR/fetch_llama_runtime.sh"
     bash "$SCRIPT_DIR/fetch_aria2_runtime.sh"
+    bash "$SCRIPT_DIR/fetch_vr_textures.sh"
     
     cd "$PROJECT_DIR"
     

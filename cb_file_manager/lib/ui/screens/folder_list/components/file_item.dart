@@ -39,7 +39,7 @@ import 'package:cb_file_manager/ui/widgets/file_preview_pane.dart';
 import '../../../utils/item_interaction_style.dart';
 import 'package:cb_file_manager/helpers/network/streaming_helper.dart';
 import 'package:cb_file_manager/services/network_browsing/webdav_service.dart';
-import 'package:cb_file_manager/services/network_browsing/ftp_service.dart';
+import 'package:cb_file_manager/services/network_browsing/ui_path_meta.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/ui/controllers/inline_rename_controller.dart';
 import 'package:cb_file_manager/ui/widgets/inline_rename_field.dart';
@@ -867,9 +867,9 @@ class _FileItemContentState extends State<_FileItemContent> {
             );
           }
         }
-      } else if (service is FTPService) {
-        // For FTP, we keyed meta by UI path directly
-        final meta = service.getMeta(widget.file.path);
+      } else if (usesUiPathAsRemotePath(service)) {
+        // For FTP and PC Link, we keyed meta by UI path directly
+        final meta = uiPathMeta(service, widget.file.path);
         if (meta != null) {
           final sizeText = meta.size >= 0
               ? FileUtils.formatFileSize(meta.size)

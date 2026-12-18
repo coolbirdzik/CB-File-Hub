@@ -21,6 +21,7 @@ NativeDirRecord directory(int id, [List<int> children = const []]) =>
       foldedFiles: 0,
       foldedJunkBytes: 0,
       foldedEntries: 0,
+      foldedNewestWriteFileTime: 0,
       ownBytes: 0,
       ownFiles: 0,
       newestActivityFileTime: 0,

@@ -113,6 +113,22 @@ abstract class AppLocalizations {
   String get aiSubtitleReady;
   String get aiSubtitleOff;
   String get aiModelAll;
+  String get installAgentModels;
+  String get installSubtitleModels;
+  String get agentModelsScopeHint;
+  String get subtitleModelsScopeHint;
+  String get subtitleSpeechStep;
+  String get subtitleSpeechStepHint;
+  String get subtitleTranslateStep;
+  String get subtitleTranslateStepHint;
+  String get localAiAgentSummary;
+  String get sharedModelSettingsHint;
+  String get enableAiSubtitles;
+  String get aiModelSpeed;
+  String get aiModelQuality;
+
+  /// Under subtitle model ratings: they are relative, and RAM is estimated.
+  String get aiModelPerformanceHint;
   String get aiModelRemoveFailed;
 
   String get sshProxy;
@@ -173,6 +189,10 @@ abstract class AppLocalizations {
   String get torrentDefaultApps;
   String get torrentDefaultAppsHint;
   String get torrentOrganize;
+  String get torrentOrganizeRun;
+  String get torrentStorageLocation;
+  String get torrentStorageInPlace;
+  String get torrentChangeFolder;
   String torrentStorageMode(String mode);
   String get torrentSubtitle;
   String get torrentStorage;
@@ -261,6 +281,31 @@ abstract class AppLocalizations {
   }
 
   String get sshWorkspace;
+  String get pcLinkTitle;
+  String get pcLinkSearching;
+  String get pcLinkNotFound;
+  String get pcLinkEnterPin;
+  String get pcLinkWrongPin;
+  String get pcLinkLocked;
+  String get pcLinkConnectFailed;
+  String get pcLinkSettingsTitle;
+  String get pcLinkDescription;
+  String get pcLinkEnable;
+  String get pcLinkSharedFolders;
+  String get pcLinkNoFolders;
+  String get pcLinkAddFolder;
+  String get pcLinkPin;
+  String get pcLinkNewPin;
+  String get pcLinkAdbMissing;
+  String get pcLinkDevices;
+  String get pcLinkNoDevices;
+  String get pcLinkDeviceLinked;
+  String get pcLinkDeviceUnauthorized;
+  String get pcLinkViaUsb;
+  String pcLinkViaWifi(String address);
+  String get pcLinkWifi;
+  String get pcLinkWifiHint;
+  String pcLinkWifiAddresses(String addresses);
   String get sshHosts;
   String get sshKeys;
   String get sshKnownHosts;
@@ -2055,6 +2100,7 @@ abstract class AppLocalizations {
   String get diskCleanerReviewByAgent;
   String get diskCleanerPermanentlyDeleting;
   String get diskCleanerMovingToRecycleBin;
+  String get diskCleanerUpdatingResults;
   String get diskCleanerWaitingDecision;
   String get diskCleanerFileInUse;
   String get diskCleanerRetryInUseHint;
@@ -2251,6 +2297,7 @@ abstract class AppLocalizations {
   String get cleanerOldFilesDescription;
   String cleanerOldFilesCount(int count);
   String cleanerOldFilesModified(String date);
+  String cleanerNewestFileInside(String date);
   String get cleanerOldFilesShowMore;
   String get cleanerReviewSectionsTitle;
   String cleanerScanWarnings(int count);
@@ -2593,6 +2640,72 @@ abstract class AppLocalizations {
   String get vpVrModeActive;
   String get vpVrResetView;
   String get vpVrDragHint;
+  // Meta Quest immersive player (docs/features/13-meta-quest.md)
+  String get questPlayInVr;
+  String get questOpenInHeadset;
+  String get questVrLayout;
+  String get questVrFlat2d;
+  String get questVrFlatSbs;
+  String get questVrFlatTb;
+  String get questVrControlsHint;
+  String get questVrUnsupportedSource;
+  String get questVrLaunchFailed;
+  String get linkVrHint;
+  String get linkVrWaiting;
+  String get linkVrPlaying;
+  String get linkVrNoRuntime;
+  String get linkVrNoHeadset;
+  String get linkVrVideoFailed;
+  String get linkVrStartFailed;
+  String get linkVrMode;
+  String get linkVrModeStop;
+  String get linkVrSettings;
+  String get linkVrEnvironment;
+  String get linkVrSurroundingsPicker;
+  String get linkVrEnvNone;
+  String get linkVrEnvCinema;
+  String get linkVrEnvSpace;
+  String get linkVrEnvSunset;
+  String get linkVrEnvStudio;
+  String get linkVrEnvAurora;
+  String get linkVrEnvCity;
+  String get linkVrEnvBeach;
+  String get linkVrEnvLight;
+  String get linkVrEnvPassthrough;
+  String get linkVrPassthroughUnavailable;
+  String get linkVrRecenter;
+
+  /// Title of the floating menu in the headset (PC VR mode).
+  String get linkVrMenu;
+
+  /// Footer of that menu: how the controller's menu button works.
+  String get linkVrMenuHint;
+
+  /// VR mode button menu: open the floating menu in the headset.
+  String get linkVrMenuOpenInHeadset;
+  String get linkVrBrowseScreen;
+  String get linkVrVideoScreen;
+  String get linkVrScreenSize;
+  String get linkVrScreenDistance;
+  String get linkVrScreenHeight;
+  String get linkVrScreenCurved;
+  String get linkVrScreenReset;
+  String get linkVrScreenHint;
+  String get linkVrShape;
+  String get linkVrShapeFlat;
+  String get linkVr3d;
+  String get linkVr3dOff;
+  String get linkVr3dSideBySide;
+  String get linkVr3dTopBottom;
+  String get linkVrSwapEyes;
+  String get linkVr3dFrame;
+  String get linkVrAuto;
+  String get linkVr3dHalf;
+  String get linkVr3dFull;
+  String get linkVrAspect;
+  String get linkVrBackToFiles;
+  String get linkVrRemoteTitle;
+  String get linkVrRemoteHint;
   String get vpSleepTimer;
   String get vpSleepTimerActive;
   String get vpVideoSettings;

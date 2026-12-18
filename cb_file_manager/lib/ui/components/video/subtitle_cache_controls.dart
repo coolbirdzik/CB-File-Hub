@@ -9,7 +9,11 @@ import '../../../../services/media/subtitle_cache.dart';
 /// Shared in subtitle settings and the CB Agent/model manager.
 class SubtitleCacheControls extends StatefulWidget {
   final SubtitleCache? cache;
-  const SubtitleCacheControls({super.key, this.cache});
+
+  /// Off when the controls sit in a column of their own, beside other
+  /// settings rather than under them.
+  final bool divider;
+  const SubtitleCacheControls({super.key, this.cache, this.divider = true});
   @override
   State<SubtitleCacheControls> createState() => _SubtitleCacheControlsState();
 }
@@ -58,7 +62,7 @@ class _SubtitleCacheControlsState extends State<SubtitleCacheControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(),
+        if (widget.divider) const Divider(),
         Text(l.aiSubtitleCache, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
         Text(l.aiSubtitleCacheHint),

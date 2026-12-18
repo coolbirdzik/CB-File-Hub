@@ -433,8 +433,8 @@ void main() {
           final directory = keyed('torrent-default-download-directory');
           await tester.ensureVisible(directory);
           await tester.enterText(directory, f.payload);
-          await tap(tester, 'torrent-default-download-save');
           await tap(tester, 'torrent-default-start-immediately');
+          await tap(tester, 'torrent-settings-save');
           await waitForTorrentCondition(
             tester,
             () =>
@@ -443,8 +443,6 @@ void main() {
             reason: 'Settings should persist both opening choices',
           );
           expect(f.service.defaultDownloadDirectory, f.payload);
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-          await tester.pump(const Duration(milliseconds: 250));
           const hash = '2222222222222222222222222222222222222222';
           await f.launch(tester, 'magnet:?xt=urn:btih:$hash&dn=Silent');
           final deadline = DateTime.now().add(const Duration(seconds: 20));
@@ -476,15 +474,17 @@ void main() {
           await f.service.importFile(source.path);
           final entry = await f.entry(source);
           await f.start(tester);
-          await tap(tester, 'torrent-settings-action');
           final l = AppLocalizations.of(
             tester.element(find.byType(TorrentScreen)),
           )!;
           Future<void> chooseMove() async {
+            await tap(tester, 'torrent-organize-action');
             await tap(tester, 'torrent-storage-mode');
             final move = find.text(l.torrentStorageMode('move'));
             await waitForTorrentWidget(tester, move);
             await tester.tap(move.last);
+            await tester.pump(const Duration(milliseconds: 250));
+            await tap(tester, 'torrent-organize-apply');
             await waitForTorrentWidget(
               tester,
               keyed('torrent-move-confirmation'),

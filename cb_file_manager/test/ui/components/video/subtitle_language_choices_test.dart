@@ -111,7 +111,7 @@ void main() {
       await tester.pumpAndSettle();
       final audio = field(tester, 'Ngôn ngữ audio:auto');
       expect(audio.items.length, 100); // Auto + all 99 Base/Small languages.
-      expect(labels(audio).first, 'Auto detect');
+      expect(labels(audio).first, 'Tự nhận diện');
       expectAlphabeticalEnglish(labels(audio).skip(1).toList());
       expect(
         audio.items.map((item) => item.value),
@@ -127,7 +127,7 @@ void main() {
   ) async {
     await showPanel(tester);
     final target = field(tester, 'Ngôn ngữ phụ đề:app');
-    expect(labels(target).first, 'Follow app language');
+    expect(labels(target).first, 'Theo ngôn ngữ ứng dụng');
     expectAlphabeticalEnglish(labels(target).skip(1).toList());
     expect(
       labels(target),
@@ -225,7 +225,10 @@ void main() {
       await preferences.setSpeechModel('whisper/small');
       await tester.pumpAndSettle();
       expect(preferences.resolvedSourceLanguage, 'auto');
-      expect(labels(field(tester, 'Ngôn ngữ audio:auto')).first, 'Auto detect');
+      expect(
+        labels(field(tester, 'Ngôn ngữ audio:auto')).first,
+        'Tự nhận diện',
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -326,7 +329,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('open model menus list every model with its size', (
+  testWidgets('open model menus list every model with its size and ratings', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(520, 1600);
@@ -345,6 +348,11 @@ void main() {
         expect(
           find.textContaining(entry.displayName),
           findsWidgets,
+          reason: entry.id,
+        );
+        expect(
+          find.byKey(ValueKey('subtitle-model-performance-inline:${entry.id}')),
+          findsOneWidget,
           reason: entry.id,
         );
       }

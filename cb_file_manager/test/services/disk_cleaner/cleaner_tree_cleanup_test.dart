@@ -14,6 +14,7 @@ void main() {
         isFile: true,
         sizeBytes: 100,
         fileCount: 1,
+        newestFileModifiedMs: 2000,
         junkCategoryId: 'windows_temp',
         isSelectedForDeletion: true,
       );
@@ -23,6 +24,7 @@ void main() {
         isFile: true,
         sizeBytes: 50,
         fileCount: 1,
+        newestFileModifiedMs: 1000,
         junkCategoryId: 'windows_temp',
         isSelectedForDeletion: true,
       );
@@ -31,6 +33,7 @@ void main() {
         fullPath: r'C:\Cache',
         sizeBytes: 150,
         fileCount: 2,
+        newestFileModifiedMs: 2000,
         children: [removed, kept],
       );
       final root = DiskTreeNode(
@@ -39,6 +42,7 @@ void main() {
         // 70 bytes and 4 files are measured but absent from displayed rows.
         sizeBytes: 220,
         fileCount: 6,
+        newestFileModifiedMs: 2000,
         children: [cache],
       );
       expect(root.junkBytes, 150);
@@ -51,6 +55,8 @@ void main() {
       expect(cache.sizeBytes, 50);
       expect(cache.fileCount, 1);
       expect(cache.children, [same(kept)]);
+      expect(cache.newestFileModifiedMs, 1000);
+      expect(root.newestFileModifiedMs, 1000);
       expect(totals, (junkBytes: 50, cleanableCount: 1));
       expect(root.junkBytes, 50);
       expect(root.hasJunkChildren, isTrue);

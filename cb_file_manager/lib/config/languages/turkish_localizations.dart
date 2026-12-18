@@ -155,7 +155,7 @@ class TurkishLocalizations implements AppLocalizations {
       '$start – $end işleniyor';
 
   @override
-  String get aiModels => 'AI modelleri · CB Agent ve altyazılar';
+  String get aiModels => 'Yerel AI modelleri · CB Agent';
   @override
   String get aiModelChat => 'CB Agent';
   @override
@@ -244,6 +244,41 @@ class TurkishLocalizations implements AppLocalizations {
   String get aiSubtitleOff => 'AI altyazıları kapalı';
   @override
   String get aiModelAll => 'Tüm modeller';
+  @override
+  String get installAgentModels => 'CB Agent için model yükle';
+  @override
+  String get installSubtitleModels => 'AI altyazılar için model yükle';
+  @override
+  String get agentModelsScopeHint =>
+      'CB Agent\'ın sohbet edip dosyalarınızla çalışması için bu cihazda çalışan sohbet modelleri. Tek model yeterlidir. Video altyazıları ayrı modeller kullanır.';
+  @override
+  String get subtitleModelsScopeHint =>
+      'Yalnızca video altyazısı oluşturmak için kullanılır; CB Agent bu modelleri kullanmaz. Bir konuşma tanıma modeli gerekir; çeviri modeli yalnızca altyazı sesten farklı bir dilde olacaksa gerekir.';
+  @override
+  String get subtitleSpeechStep => 'Adım 1 · Konuşma tanıma';
+  @override
+  String get subtitleSpeechStepHint =>
+      'Gerekli. Videodaki konuşmayı metne dönüştürür.';
+  @override
+  String get subtitleTranslateStep => 'Adım 2 · Çeviri';
+  @override
+  String get subtitleTranslateStepHint =>
+      'İsteğe bağlı. Yalnızca altyazı dili sesten farklıysa gerekir.';
+  @override
+  String get localAiAgentSummary =>
+      'CB Agent için bu cihazda çalışan sohbet modelleri';
+  @override
+  String get sharedModelSettingsHint =>
+      'CB Agent ve altyazı modelleri için ortak';
+  @override
+  String get enableAiSubtitles => 'AI altyazıları aç';
+  @override
+  String get aiModelSpeed => 'Hız';
+  @override
+  String get aiModelQuality => 'Kalite';
+  @override
+  String get aiModelPerformanceHint =>
+      'Hız ve kalite aynı adımdaki modelleri karşılaştırır. Gerçek hız CPU ve GPU\'nuza bağlıdır; RAM tahminidir.';
   @override
   String get aiModelRemoveFailed =>
       'Model silinemedi. Modeli kullanan uygulamaları kapatıp tekrar deneyin.';
@@ -376,7 +411,7 @@ class TurkishLocalizations implements AppLocalizations {
       'Açılan torrentleri arka planda ekle';
   @override
   String get torrentReceiveInBackgroundHint =>
-      'İletişim kutusu göstermez ve pencereyi öne getirmez. Görev çubuğunu yanıp söndürür ve bildirim gönderir. Kayıtlı indirme klasörünü (ayarlanmamışsa Downloads) ve hemen başlat tercihini kullanır; mevcut görevleri değiştirmez.';
+      'İletişim kutusu yok; görev çubuğu yanıp söner ve bildirim gelir. Varsayılan indirme klasörü kullanılır.';
   @override
   String get torrentBackgroundAdded => 'Torrent alındı';
   @override
@@ -393,7 +428,7 @@ class TurkishLocalizations implements AppLocalizations {
       'Torrent açarken indirme seçeneklerini göster';
   @override
   String get torrentShowDownloadDialogHint =>
-      'Kapalıyken kayıtlı indirme klasörü ve hemen başlatma tercihi kullanılır. Klasör kaydedilmemişse seçim istenir.';
+      'Kapalıyken aşağıdaki varsayılan indirme klasörü kullanılır.';
   @override
   String get torrentImportMenu => 'İçe aktar';
   @override
@@ -525,15 +560,23 @@ class TurkishLocalizations implements AppLocalizations {
   String get torrentDefaultApps => 'Windows varsayılanlarını seç';
   @override
   String get torrentDefaultAppsHint =>
-      'Windows Varsayılan uygulamalar bölümünde .torrent dosyaları ve MAGNET bağlantıları için CB File Hub\'ı seçin.';
+      '.torrent dosyalarını ve magnet bağlantılarını CB File Hub ile açın.';
   @override
   String get torrentOrganize => 'Torrent dosyalarını düzenle';
   @override
+  String get torrentOrganizeRun => 'Düzenle';
+  @override
+  String get torrentStorageLocation => '.torrent dosyaları';
+  @override
+  String get torrentStorageInPlace => 'Bulundukları yerde';
+  @override
+  String get torrentChangeFolder => 'Klasörü değiştir';
+  @override
   String torrentStorageMode(String mode) =>
       const {
-        'index': 'Yalnızca dizinle, orijinalleri koru',
-        'copy': 'Seçilen depolama klasörüne kopyala',
-        'move': 'Seçilen depolama klasörüne taşı',
+        'index': 'Yerinde bırak',
+        'copy': 'Klasöre kopyala',
+        'move': 'Klasöre taşı',
       }[mode] ??
       mode;
   @override
@@ -543,7 +586,7 @@ class TurkishLocalizations implements AppLocalizations {
   String get torrentStorage => 'Torrent depolama klasörü';
   @override
   String get torrentStorageHint =>
-      'Kopyalama, dizindeki torrentleri karma değerine göre düzenler. Taşıma, doğrulanmış kopyası bulunan mevcut orijinalleri temizlemeden önce onay ister. Sonraki içe aktarmalar seçilen modu kullanır. İndirme hedefleri ayrıca seçilir.';
+      'Kopyala/Taşı .torrent dosyalarını tek klasörde toplar. Taşı, onayınızdan sonra orijinalleri siler.';
   @override
   String get torrentMoveConfirmTitle =>
       'Torrentler taşınsın ve kaynaklar temizlensin mi?';
@@ -634,8 +677,7 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get torrentScanLog => 'Tarama hata günlüğünü aç';
   @override
-  String get torrentNoStorage =>
-      'İçe aktarmadan önce torrent meta bilgilerinin saklanacağı yeri seçin.';
+  String get torrentNoStorage => 'Klasör seçilmedi';
   @override
   String get torrentOpenFolder => 'İndirme klasörünü aç';
   @override
@@ -667,7 +709,7 @@ class TurkishLocalizations implements AppLocalizations {
       'Eklenen magnet bağlantılarının dosya listesini hemen al';
   @override
   String get torrentFetchMagnetMetadataHint =>
-      'İndirme duraklatılmış olsa bile eşlere yalnızca torrent adı ve dosya listesi için bağlanır. Siz başlatana kadar içerik indirilmez.';
+      'Yalnızca ad ve dosya listesi alınır; içerik indirilmez.';
   @override
   String torrentStatus(String status) =>
       const {
@@ -802,6 +844,64 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get sshWorkspace => 'SSH çalışma alanı';
+  @override
+  String get pcLinkTitle => 'Bilgisayar (PC Link)';
+  @override
+  String get pcLinkSearching => 'Bilgisayar aranıyor…';
+  @override
+  String get pcLinkNotFound =>
+      'Bilgisayar bulunamadı. Bilgisayarda CB File Hub içinde Ayarlar › PC Link\'i açın, ardından USB kablosunu takın veya Wi‑Fi paylaşımını açın.';
+  @override
+  String get pcLinkEnterPin => 'Bilgisayarda gösterilen PIN\'i girin';
+  @override
+  String get pcLinkWrongPin => 'Yanlış PIN';
+  @override
+  String get pcLinkLocked =>
+      'Çok fazla yanlış PIN. 30 saniye bekleyip yeniden deneyin.';
+  @override
+  String get pcLinkConnectFailed => 'Bilgisayara bağlanılamadı';
+  @override
+  String get pcLinkSettingsTitle => 'PC Link (Quest ve Android)';
+  @override
+  String get pcLinkDescription =>
+      'Klasörleri bir Meta Quest veya Android cihazla paylaşın; VR video oynatıcıların bilgisayar istemcisi gibi. USB ile cihazda geliştirici modu açık ve USB hata ayıklamaya izin verilmiş olmalı; Wi‑Fi ile aynı ağda olmak yeterli. Paylaşılan klasörler salt okunurdur.';
+  @override
+  String get pcLinkEnable => 'Klasörleri paylaş';
+  @override
+  String get pcLinkSharedFolders => 'Paylaşılan klasörler';
+  @override
+  String get pcLinkNoFolders => 'Henüz paylaşılan klasör yok.';
+  @override
+  String get pcLinkAddFolder => 'Klasör ekle';
+  @override
+  String get pcLinkPin => 'PIN';
+  @override
+  String get pcLinkNewPin => 'Yeni PIN';
+  @override
+  String get pcLinkAdbMissing =>
+      'adb bulunamadı. Android SDK Platform-Tools\'u kurun veya adb\'nin bulunduğu klasörü PATH\'e ekleyin.';
+  @override
+  String get pcLinkDevices => 'Cihazlar';
+  @override
+  String get pcLinkNoDevices =>
+      'Bağlı cihaz yok. Gözlüğü takın ve USB hata ayıklamaya izin verin.';
+  @override
+  String get pcLinkDeviceLinked =>
+      'Bağlandı: cihazda Ağ › Bilgisayar (PC Link)\'i açın';
+  @override
+  String get pcLinkDeviceUnauthorized =>
+      'Cihazda USB hata ayıklamaya izin verin';
+  @override
+  String get pcLinkViaUsb => 'USB kablosu';
+  @override
+  String pcLinkViaWifi(String address) => 'Wi‑Fi · $address';
+  @override
+  String get pcLinkWifi => 'Wi‑Fi üzerinden de paylaş';
+  @override
+  String get pcLinkWifiHint =>
+      'Aynı ağdaki cihazlar bu bilgisayarı geliştirici modu olmadan kendiliğinden bulur. Windows ağ erişimine izin vermenizi isteyebilir.';
+  @override
+  String pcLinkWifiAddresses(String addresses) => 'Adres: $addresses';
   @override
   String get sshHosts => 'Ana bilgisayarlar';
   @override
@@ -4915,6 +5015,8 @@ class TurkishLocalizations implements AppLocalizations {
   String get diskCleanerMovingToRecycleBin =>
       'Geri Dönüşüm Kutusu\'na taşınıyor...';
   @override
+  String get diskCleanerUpdatingResults => 'Sonuçlar güncelleniyor...';
+  @override
   String get diskCleanerWaitingDecision => 'Kararınız bekleniyor...';
   @override
   String get diskCleanerFileInUse =>
@@ -5398,6 +5500,9 @@ class TurkishLocalizations implements AppLocalizations {
   String cleanerOldFilesCount(int count) => 'İncelenecek $count dosya';
   @override
   String cleanerOldFilesModified(String date) => 'Son değişiklik: $date';
+  @override
+  String cleanerNewestFileInside(String date) =>
+      'İçindeki en yeni dosya: $date';
   @override
   String get cleanerOldFilesShowMore => 'Daha fazla dosya göster';
   @override
@@ -6158,6 +6263,135 @@ class TurkishLocalizations implements AppLocalizations {
   String get vpVrResetView => 'VR Görünümünü Sıfırla';
   @override
   String get vpVrDragHint => 'Bakmak için sürükleyin · FOV için kaydırın';
+  @override
+  String get questPlayInVr => 'VR\'de oynat';
+  @override
+  String get questOpenInHeadset => 'Gözlükte aç';
+  @override
+  String get questVrLayout => 'Video düzeni';
+  @override
+  String get questVrFlat2d => 'Düz ekran (2D)';
+  @override
+  String get questVrFlatSbs => '3D ekran, yan yana (SBS)';
+  @override
+  String get questVrFlatTb => '3D ekran, üst-alt (OU)';
+  @override
+  String get questVrControlsHint =>
+      'A/X oynat/duraklat · Çubuk ileri/geri sarar · Çubuğa basmak 3D modunu değiştirir · B/Y buraya döner';
+  @override
+  String get questVrUnsupportedSource =>
+      'VR oynatma yalnızca bu gözlükte kayıtlı dosyalarla çalışır';
+  @override
+  String get questVrLaunchFailed => 'VR oynatıcı açılamadı';
+  @override
+  String get linkVrHint =>
+      'Bilgisayara bağlı VR gözlükte oynatır: Quest\'i takın ve Quest Link ya da Air Link\'i açın. A/X oynat/duraklat · Çubuk ileri/geri sarar · Çubuğa basmak 3D modunu değiştirir · B/Y durdurur';
+  @override
+  String get linkVrWaiting =>
+      'Gözlük bekleniyor. Quest\'i takın ve Quest Link ya da Air Link\'i başlatın.';
+  @override
+  String get linkVrPlaying =>
+      'Gözlükte oynatılıyor. A/X oynat/duraklat · Çubuk sarar · B/Y durdurur. Burada: Boşluk, ←/→, Esc.';
+  @override
+  String get linkVrNoRuntime =>
+      'PC VR çalışma zamanı bulunamadı. Meta Horizon Link\'i kurun ve OpenXR çalışma zamanı yapın.';
+  @override
+  String get linkVrNoHeadset =>
+      'Gözlük bağlanmadı. Quest Link ya da Air Link\'i başlatıp yeniden deneyin.';
+  @override
+  String get linkVrVideoFailed => 'Bu video VR\'de açılamadı';
+  @override
+  String get linkVrStartFailed => 'VR modu başlatılamadı';
+  @override
+  String get linkVrMode => 'CB File Hub\'ı VR gözlükte göster (Quest Link)';
+  @override
+  String get linkVrModeStop => 'VR modundan çık';
+  @override
+  String get linkVrSettings => 'VR ayarları';
+  @override
+  String get linkVrEnvironment => 'Ortam';
+  @override
+  String get linkVrSurroundingsPicker => 'Ortam seç';
+  @override
+  String get linkVrEnvNone => 'Siyah';
+  @override
+  String get linkVrEnvCinema => 'Sinema';
+  @override
+  String get linkVrEnvSpace => 'Yıldızlı gece';
+  @override
+  String get linkVrEnvSunset => 'Gün batımı gölü';
+  @override
+  String get linkVrEnvStudio => 'Çatı katı';
+  @override
+  String get linkVrEnvAurora => 'Karlı göl';
+  @override
+  String get linkVrEnvCity => 'Gece şehri';
+  @override
+  String get linkVrEnvBeach => 'Plaj';
+  @override
+  String get linkVrEnvLight => 'Aydınlık';
+  @override
+  String get linkVrEnvPassthrough => 'Passthrough';
+  @override
+  String get linkVrPassthroughUnavailable =>
+      'Passthrough kullanılamıyor, bu yüzden arka plan siyah kalır. Quest Link ile bu bilgisayardaki Meta Horizon Link uygulamasında passthrough özelliğini açın (Settings > Developer), sonra VR modunu yeniden başlatın.';
+  @override
+  String get linkVrRecenter => 'Yeniden ortala';
+  @override
+  String get linkVrMenu => 'VR menüsü';
+  @override
+  String get linkVrMenuHint =>
+      'Sol menü düğmesi: bu menüyü aç veya kapat · basılı tut: yeniden ortala';
+  @override
+  String get linkVrMenuOpenInHeadset => 'Başlıktaki menü';
+  @override
+  String get linkVrBrowseScreen => 'Dosya tarayıcı ekranı';
+  @override
+  String get linkVrVideoScreen => 'Video ekranı';
+  @override
+  String get linkVrScreenSize => 'Boyut';
+  @override
+  String get linkVrScreenDistance => 'Uzaklık';
+  @override
+  String get linkVrScreenHeight => 'Yükseklik';
+  @override
+  String get linkVrScreenCurved => 'Kavisli ekran';
+  @override
+  String get linkVrScreenReset => 'Sıfırla';
+  @override
+  String get linkVrScreenHint =>
+      'Gözlükte, ekranın altındaki çubukta tetiği basılı tutun; kumandayı kendinize çekerek ekranı yaklaştırın ya da iterek uzaklaştırın, yukarı veya aşağı doğrultarak yükseltin veya alçaltın. Boyutu değiştirmek için bir köşeyi sürükleyin. Diğer elin çubuğu da boyutu değiştirir (sol/sağ) ve ekranı yaklaştırır/uzaklaştırır (yukarı/aşağı). Menü düğmesi (☰) yeniden ortalar. A/X işaret ettiğiniz öğeyi açar.';
+  @override
+  String get linkVrShape => 'Biçim';
+  @override
+  String get linkVrShapeFlat => 'Düz';
+  @override
+  String get linkVr3d => '3D';
+  @override
+  String get linkVr3dOff => 'Kapalı';
+  @override
+  String get linkVr3dSideBySide => 'Yan yana (SBS)';
+  @override
+  String get linkVr3dTopBottom => 'Üst / alt (TB)';
+  @override
+  String get linkVrSwapEyes => 'Gözleri değiştir';
+  @override
+  String get linkVr3dFrame => '3D kare';
+  @override
+  String get linkVrAuto => 'Otomatik';
+  @override
+  String get linkVr3dHalf => 'Yarım';
+  @override
+  String get linkVr3dFull => 'Tam';
+  @override
+  String get linkVrAspect => 'En boy oranı';
+  @override
+  String get linkVrBackToFiles => 'Dosyalara dön';
+  @override
+  String get linkVrRemoteTitle => 'Gözlükte oynatılıyor';
+  @override
+  String get linkVrRemoteHint =>
+      'Bu panelin dışında tetiğe basarak gizleyin veya gösterin. A/X oynat/duraklat · B/Y dosyalara dön · çubuğa basmak 3D\'yi değiştirir · menü düğmesi (☰) yeniden ortalar.';
   @override
   String get vpSleepTimer => 'Uyku zamanlayıcısı';
   @override

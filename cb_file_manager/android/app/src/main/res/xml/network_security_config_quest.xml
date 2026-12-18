@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Quest build only (src/quest/AndroidManifest.xml points at it). The immersive
+  player streams PC Link videos with Media3, which obeys this policy, from a
+  PC on the local network at an address that cannot be listed in advance.
+  PC Link is plain HTTP with a PIN; see docs/features/13-meta-quest.md.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

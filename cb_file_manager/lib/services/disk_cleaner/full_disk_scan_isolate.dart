@@ -453,6 +453,14 @@ int _fileTimeTicks(int low, int high) =>
 DateTime? _fileTimeFromTicks(int ticks) =>
     _fileTimePartsToDateTime(ticks & 0xffffffff, ticks >> 32);
 
+int? _newestMs(int? a, int? b) => a == null || (b != null && b > a) ? b : a;
+
+/// Milliseconds since the Unix epoch, or null for an unset FILETIME.
+int? _fileTimeTicksToMs(int ticks) {
+  final ms = (ticks - 116444736000000000) ~/ 10000;
+  return ms > 0 ? ms : null;
+}
+
 DateTime? _fileTimePartsToDateTime(int low, int high) {
   final ticks = (high << 32) | (low & 0xffffffff);
   const windowsToUnixEpochTicks = 116444736000000000;
@@ -485,6 +493,7 @@ DiskTreeNode cloneDiskTreePreview(
         isFile: source.isFile,
         sizeBytes: source.sizeBytes,
         fileCount: source.fileCount,
+        newestFileModifiedMs: source.newestFileModifiedMs,
         fileReferenceNumber: source.fileReferenceNumber,
         junkCategoryId: source.junkCategoryId,
         isExpanded: source.isExpanded,
@@ -502,6 +511,7 @@ DiskTreeNode cloneDiskTreePreview(
       isFile: source.isFile,
       sizeBytes: source.sizeBytes,
       fileCount: source.fileCount,
+      newestFileModifiedMs: source.newestFileModifiedMs,
       fileReferenceNumber: source.fileReferenceNumber,
       junkCategoryId: source.junkCategoryId,
       isExpanded: source.isExpanded,
@@ -752,6 +762,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
       node.replaceChildren(const <DiskTreeNode>[]);
       node.sizeBytes = 0;
       node.fileCount = 0;
+      node.newestFileModifiedMs = null;
     }
     if (inheritedJunkCategory != null) {
       node.junkCategoryId = inheritedJunkCategory;
@@ -788,8 +799,10 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
     var foldedFileCount = 0;
     var foldedJunkBytes = 0;
     var foldedFileEntries = 0;
+    int? foldedNewestMs;
 
     void foldFile(DiskTreeNode file) {
+      foldedNewestMs = _newestMs(foldedNewestMs, file.newestFileModifiedMs);
       foldedFileBytes += file.sizeBytes;
       foldedFileCount += file.fileCount;
       foldedJunkBytes += file.junkBytes;
@@ -917,13 +930,15 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
             final sizeHigh = findData.ref.nFileSizeHigh;
             final sizeLow = findData.ref.nFileSizeLow;
             final fileSize = (sizeHigh << 32) | sizeLow;
+            final fileWrite = _fileTimeTicks(
+              findData.ref.ftLastWriteTime.dwLowDateTime,
+              findData.ref.ftLastWriteTime.dwHighDateTime,
+            );
+            final fileModifiedMs = _fileTimeTicksToMs(fileWrite);
             newestActivity = math.max(
               newestActivity,
               math.max(
-                _fileTimeTicks(
-                  findData.ref.ftLastWriteTime.dwLowDateTime,
-                  findData.ref.ftLastWriteTime.dwHighDateTime,
-                ),
+                fileWrite,
                 _fileTimeTicks(
                   findData.ref.ftLastAccessTime.dwLowDateTime,
                   findData.ref.ftLastAccessTime.dwHighDateTime,
@@ -966,6 +981,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
               foldedFileCount++;
               if (fileJunkCategory != null) foldedJunkBytes += fileSize;
               foldedFileEntries++;
+              foldedNewestMs = _newestMs(foldedNewestMs, fileModifiedMs);
             } else {
               final file = DiskTreeNode(
                 name: fileName,
@@ -973,6 +989,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
                 isFile: true,
                 sizeBytes: fileSize,
                 fileCount: 1,
+                newestFileModifiedMs: fileModifiedMs,
                 junkCategoryId: fileJunkCategory,
               );
               file.cacheJunkMetadata(
@@ -1013,6 +1030,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
           isFile: true,
           sizeBytes: foldedFileBytes,
           fileCount: foldedFileCount,
+          newestFileModifiedMs: foldedNewestMs,
           aggregatedItemCount: foldedFileEntries,
         );
         aggregate.cacheJunkMetadata(
@@ -1024,6 +1042,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
       // Children are sorted only after the bounded file set is complete. This
       // avoids repeated sorting while FindNextFile is still producing rows.
       node.sortBySize(recursive: false);
+      node.updateNewestFileFromChildren();
       cacheDirectJunkMetadata(node);
     }
   }
@@ -1061,6 +1080,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
       node.replaceChildren(const <DiskTreeNode>[]);
       node.sizeBytes = 0;
       node.fileCount = 0;
+      node.newestFileModifiedMs = null;
     }
     if (inheritedJunkCategory != null) {
       node.junkCategoryId = inheritedJunkCategory;
@@ -1160,6 +1180,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
             isFile: true,
             sizeBytes: file.size,
             fileCount: 1,
+            newestFileModifiedMs: _fileTimeTicksToMs(file.lastWriteFileTime),
             junkCategoryId: junkCategory,
           )..cacheJunkMetadata(
             junkBytes: junkCategory == null ? 0 : file.size,
@@ -1175,6 +1196,9 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
             isFile: true,
             sizeBytes: record.foldedBytes,
             fileCount: record.foldedFiles,
+            newestFileModifiedMs: _fileTimeTicksToMs(
+              record.foldedNewestWriteFileTime,
+            ),
             aggregatedItemCount: record.foldedEntries,
           )..cacheJunkMetadata(
             junkBytes: record.foldedJunkBytes,
@@ -1222,6 +1246,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
       node.replaceChildren(const <DiskTreeNode>[]);
       node.sizeBytes = 0;
       node.fileCount = 0;
+      node.newestFileModifiedMs = null;
       totalDirs = baseDirs;
       totalFiles = baseFiles;
       totalBytes = baseBytes;
@@ -1255,6 +1280,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
         }
       }
       directory.sortBySize(recursive: false);
+      directory.updateNewestFileFromChildren();
       cacheDirectJunkMetadata(directory);
       if (subdirs[id] case final subdir?
           when directory.sizeBytes >= defaultOldLargeDirectoryBytes) {
@@ -1288,6 +1314,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
       node.replaceChildren(const []);
       node.sizeBytes = 0;
       node.fileCount = 0;
+      node.newestFileModifiedMs = null;
     }
     node.junkCategoryId = inherited ?? wholeDirCategory(node.fullPath);
     totalDirs++;
@@ -1305,8 +1332,10 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
     var foldedBytes = 0;
     var foldedFiles = 0;
     var foldedJunk = 0;
+    int? foldedNewestMs;
     var newestTicks = 0;
     void fold(DiskTreeNode file) {
+      foldedNewestMs = _newestMs(foldedNewestMs, file.newestFileModifiedMs);
       foldedBytes += file.sizeBytes;
       foldedFiles += file.fileCount;
       foldedJunk += file.junkBytes;
@@ -1384,6 +1413,10 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
               isFile: true,
               sizeBytes: stat.size,
               fileCount: 1,
+              newestFileModifiedMs: _fileTimeTicksToMs(
+                stat.modified.millisecondsSinceEpoch * 10000 +
+                    116444736000000000,
+              ),
               junkCategoryId: category,
             );
             node.sizeBytes += stat.size;
@@ -1454,6 +1487,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
         isFile: true,
         sizeBytes: foldedBytes,
         fileCount: foldedFiles,
+        newestFileModifiedMs: foldedNewestMs,
         aggregatedItemCount: foldedFiles,
       );
       aggregate.cacheJunkMetadata(
@@ -1463,6 +1497,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
       node.addChild(aggregate);
     }
     node.sortBySize(recursive: false);
+    node.updateNewestFileFromChildren();
     cacheDirectJunkMetadata(node);
     subtreeActivity[node] = newestTicks;
   }
@@ -1505,6 +1540,7 @@ Future<void> _fullDiskScanWorker(_FullScanArgs args) async {
     }
     node.sizeBytes = bytes;
     node.fileCount = files;
+    node.updateNewestFileFromChildren();
     cacheDirectJunkMetadata(node);
   }
 
@@ -1830,6 +1866,7 @@ void foldDirectoryForDisplay(
   var foldedFiles = 0;
   var foldedJunkBytes = 0;
   var foldedEntries = 0;
+  int? foldedNewestMs;
 
   for (final child in children) {
     final isFile = child.isFile;
@@ -1840,6 +1877,7 @@ void foldDirectoryForDisplay(
       foldedFiles += child.fileCount;
       foldedJunkBytes += child.junkBytes;
       foldedEntries += child.isAggregate ? child.aggregatedItemCount : 1;
+      foldedNewestMs = _newestMs(foldedNewestMs, child.newestFileModifiedMs);
       continue;
     }
     kept.add(child);
@@ -1857,6 +1895,7 @@ void foldDirectoryForDisplay(
     isFile: true,
     sizeBytes: foldedBytes,
     fileCount: foldedFiles,
+    newestFileModifiedMs: foldedNewestMs,
     aggregatedItemCount: foldedEntries,
   );
   aggregate.cacheJunkMetadata(
@@ -1975,6 +2014,7 @@ class _FinalTreeNodeRecord {
   final bool isFile;
   final int sizeBytes;
   final int fileCount;
+  final int? newestFileModifiedMs;
   final int? fileReferenceNumber;
   final String? junkCategoryId;
   final bool isSelectedForDeletion;
@@ -1990,6 +2030,7 @@ class _FinalTreeNodeRecord {
     required this.isFile,
     required this.sizeBytes,
     required this.fileCount,
+    required this.newestFileModifiedMs,
     required this.fileReferenceNumber,
     required this.junkCategoryId,
     required this.isSelectedForDeletion,
@@ -2010,6 +2051,7 @@ class _FinalTreeNodeRecord {
       isFile: node.isFile,
       sizeBytes: node.sizeBytes,
       fileCount: node.fileCount,
+      newestFileModifiedMs: node.newestFileModifiedMs,
       fileReferenceNumber: node.fileReferenceNumber,
       junkCategoryId: node.junkCategoryId,
       isSelectedForDeletion: node.isSelectedForDeletion,
@@ -2027,6 +2069,7 @@ class _FinalTreeNodeRecord {
       isFile: isFile,
       sizeBytes: sizeBytes,
       fileCount: fileCount,
+      newestFileModifiedMs: newestFileModifiedMs,
       fileReferenceNumber: fileReferenceNumber,
       junkCategoryId: junkCategoryId,
       isSelectedForDeletion: isSelectedForDeletion,
@@ -2249,11 +2292,13 @@ void _replaceWithAggregate(
   var foldedFiles = 0;
   var foldedJunkBytes = 0;
   var foldedEntries = 0;
+  int? foldedNewestMs;
   for (final child in foldedList) {
     foldedBytes += child.sizeBytes;
     foldedFiles += child.fileCount;
     foldedJunkBytes += child.junkBytes;
     foldedEntries += child.isAggregate ? child.aggregatedItemCount : 1;
+    foldedNewestMs = _newestMs(foldedNewestMs, child.newestFileModifiedMs);
   }
   final aggregate = DiskTreeNode(
     name: '',
@@ -2261,6 +2306,7 @@ void _replaceWithAggregate(
     isFile: true,
     sizeBytes: foldedBytes,
     fileCount: foldedFiles,
+    newestFileModifiedMs: foldedNewestMs,
     aggregatedItemCount: foldedEntries,
   );
   aggregate.cacheJunkMetadata(

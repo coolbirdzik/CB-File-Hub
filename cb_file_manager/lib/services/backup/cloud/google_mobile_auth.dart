@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../quest/quest_platform.dart';
 import 'cloud_backup_provider.dart';
 import 'cloud_oauth_config.dart';
 
@@ -25,9 +26,13 @@ class GoogleMobileAuth {
   String? _lastAccessToken;
 
   /// True on the platforms that must go through the SDK instead of the
-  /// loopback flow.
+  /// loopback flow. The Meta Quest build is excluded: Horizon OS has no Google
+  /// Mobile Services, so Credential Manager cannot sign in there and Google
+  /// Drive uses the loopback PKCE flow like Dropbox and OneDrive.
   static bool get isSupportedPlatform =>
-      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+      !kIsWeb &&
+      (Platform.isAndroid || Platform.isIOS) &&
+      !QuestPlatform.isQuestBuild;
 
   /// Android authenticates against the *web* client id ("server client id"),
   /// without which the SDK cannot start. iOS reads its own client id from

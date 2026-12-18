@@ -45,4 +45,40 @@ void main() {
     await prefs.keepLegacySpeechDefault(const ['whisper/small']);
     expect(prefs.speechModel, 'whisper/base');
   });
+
+  test('new installs translate with Hy-MT3 1.8B', () async {
+    final prefs = await load();
+    await prefs.keepLegacyDefaults(const []);
+    expect(prefs.translationModel, 'tencent/Hy-MT3-1.8B-GGUF');
+  });
+
+  test(
+    'keeps an installed Hy-MT2 1.8B when no translator was chosen',
+    () async {
+      final prefs = await load();
+      await prefs.keepLegacyDefaults(const [
+        'whisper/small',
+        'tencent/Hy-MT2-1.8B-GGUF',
+      ]);
+      expect(prefs.speechModel, 'whisper/small');
+      expect(prefs.translationModel, 'tencent/Hy-MT2-1.8B-GGUF');
+    },
+  );
+
+  test('uses Hy-MT3 when it is installed alongside Hy-MT2', () async {
+    final prefs = await load();
+    await prefs.keepLegacyDefaults(const [
+      'tencent/Hy-MT2-1.8B-GGUF',
+      'tencent/Hy-MT3-1.8B-GGUF',
+    ]);
+    expect(prefs.translationModel, 'tencent/Hy-MT3-1.8B-GGUF');
+  });
+
+  test('never overrides an explicit translator', () async {
+    final prefs = await load({
+      'ai_subtitles_translation': 'IndexTeam/Index-Translate-2B-GGUF',
+    });
+    await prefs.keepLegacyDefaults(const ['tencent/Hy-MT2-1.8B-GGUF']);
+    expect(prefs.translationModel, 'IndexTeam/Index-Translate-2B-GGUF');
+  });
 }

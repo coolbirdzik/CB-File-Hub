@@ -90,6 +90,7 @@ class MainActivity : FlutterActivity() {
         // Register MemoryManagementPlugin
         flutterEngine.plugins.add(MemoryManagementPlugin())
         flutterEngine.plugins.add(StorageVolumesPlugin())
+        QuestBridge(this).register(flutterEngine.dartExecutor.binaryMessenger)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cb_file_manager/local_ai")
             .setMethodCallHandler { call, result ->

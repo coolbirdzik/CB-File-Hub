@@ -47,8 +47,36 @@ class SubtitlePreferences extends ChangeNotifier {
     await setSpeechModel(legacyDefaultSpeechModel);
   }
 
+  static const defaultTranslationModel = 'tencent/Hy-MT3-1.8B-GGUF';
+
+  /// The default before [defaultTranslationModel], kept the same way as
+  /// [legacyDefaultSpeechModel].
+  static const legacyDefaultTranslationModel = 'tencent/Hy-MT2-1.8B-GGUF';
+  static const _translationKey = 'ai_subtitles_translation';
+
+  /// Keeps users on an installed old default of either step: see
+  /// [keepLegacySpeechDefault] and [keepLegacyTranslationDefault].
+  Future<void> keepLegacyDefaults(Iterable<String> installedIds) async {
+    final installed = installedIds.toSet();
+    await keepLegacySpeechDefault(installed);
+    await keepLegacyTranslationDefault(installed);
+  }
+
+  /// Like [keepLegacySpeechDefault], for [legacyDefaultTranslationModel].
+  Future<void> keepLegacyTranslationDefault(
+    Iterable<String> installedIds,
+  ) async {
+    if (prefs.containsKey(_translationKey)) return;
+    final installed = installedIds.toSet();
+    if (!installed.contains(legacyDefaultTranslationModel) ||
+        installed.contains(defaultTranslationModel)) {
+      return;
+    }
+    await setTranslationModel(legacyDefaultTranslationModel);
+  }
+
   String get translationModel =>
-      prefs.getString('ai_subtitles_translation') ?? 'tencent/Hy-MT2-1.8B-GGUF';
+      prefs.getString(_translationKey) ?? defaultTranslationModel;
   String get sourceLanguage => prefs.getString('ai_subtitles_source') ?? 'auto';
   String get resolvedSourceLanguage {
     final supported = subtitleSourceLanguagesFor(speechModel);

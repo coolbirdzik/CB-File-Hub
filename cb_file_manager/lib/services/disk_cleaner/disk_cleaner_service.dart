@@ -23,6 +23,7 @@ import 'cleaner_safety.dart';
 import 'cleaner_system_protection.dart';
 import 'cleaner_paths.dart';
 import 'cleaner_xcode_cache.dart';
+import 'cleaner_trash_progress.dart';
 import 'cleaner_audited_rules.dart';
 import 'cleaner_quick_clean.dart';
 import 'macos_cleaner_platform.dart';
@@ -954,11 +955,18 @@ class DiskCleanerService {
   /// out of the bytes of every target that reaches a delete call. It moves
   /// while a large folder is being deleted, and is always called just before
   /// the [onProgress] call of the same update.
+  ///
+  /// [onShellProgress], called just before it, follows the Windows Recycle
+  /// Bin, which moves a whole folder at once and so cannot report its bytes
+  /// part by part. It receives how far the cleanup is, including the folder
+  /// being moved (null while nothing is known), and how many entries the
+  /// Shell has counted in the running batch, zero when it is not counting.
   Future<CleanReport> cleanJunk({
     required List<JunkItem> items,
     required bool permanent,
     void Function(int done, int total, String? currentPath)? onProgress,
     void Function(int doneBytes, int totalBytes)? onBytesProgress,
+    void Function(double? fraction, int counted)? onShellProgress,
     Future<CleanFailureAction> Function(CleanFailureDetails details)?
     onDeleteFailure,
   }) async {
@@ -968,7 +976,10 @@ class DiskCleanerService {
       String? currentPath,
       int doneBytes,
       int totalBytes,
+      double? fraction,
+      int counted,
     ) {
+      onShellProgress?.call(fraction, counted);
       onBytesProgress?.call(doneBytes, totalBytes);
       onProgress?.call(done, total, currentPath);
     }
@@ -1014,6 +1025,8 @@ class DiskCleanerService {
             msg.currentPath,
             msg.doneBytes,
             msg.totalBytes,
+            msg.fraction,
+            msg.counted,
           );
         } catch (e, st) {
           AppLogger.warning(
@@ -1123,6 +1136,11 @@ class DiskCleanerService {
     var bytesSettled = 0;
     var bytesInFlight = 0;
     var bytesReported = 0;
+    // The Recycle Bin batch running now: how much of it the Shell has worked
+    // through, which is more than the bytes that already left their folder.
+    var shellBytes = 0.0;
+    var shellCounted = 0;
+    var fractionReported = 0.0;
     void report(int done, int total, String? currentPath) {
       if (onProgress == null) return;
       final bytes = math.min(bytesTotal, bytesSettled + bytesInFlight);
@@ -1138,7 +1156,21 @@ class DiskCleanerService {
         // to an item already counted, so showing it walks the label back.
         return;
       }
-      onProgress(reportedDone, total, currentPath, bytesReported, bytesTotal);
+      if (total > 0 && bytesTotal > 0) {
+        fractionReported = math.max(
+          fractionReported,
+          math.max(bytesReported, bytesSettled + shellBytes) / bytesTotal,
+        );
+      }
+      onProgress(
+        reportedDone,
+        total,
+        currentPath,
+        bytesReported,
+        bytesTotal,
+        bytesTotal > 0 ? math.min(1, fractionReported) : null,
+        shellCounted,
+      );
     }
 
     void settleBytes(Iterable<JunkItem> finished) {
@@ -1314,6 +1346,8 @@ class DiskCleanerService {
               paths,
               chunkSize: 1,
               onError: onError,
+              // Followed, so a large folder is not given up on midway.
+              onProgress: (_) => report(reportedDone, reportedTotal, item.path),
             );
       return ok.contains(item.path);
     }
@@ -1577,11 +1611,14 @@ class DiskCleanerService {
 
         try {
           Set<String> ok;
-          // Same fast-skip rationale as the guarded single path above:
-          // once the user chose Skip all, do not let each failed batch
-          // burn the full native timeout.
+          // Once the user chose Skip all, do not let each stuck batch burn
+          // the full native timeout. For the Recycle Bin this limits silence,
+          // not duration: at 200 ms every healthy folder was reported as
+          // skipped while the Shell went on moving it.
           final fastSkipTimeout = skipAllRemainingDeletes
-              ? const Duration(milliseconds: 200)
+              ? (permanent
+                    ? const Duration(milliseconds: 200)
+                    : const Duration(seconds: 5))
               : null;
           final deleteErrors = <String, Object>{};
           if (permanent) {
@@ -1596,6 +1633,10 @@ class DiskCleanerService {
               onError: (path, error) => deleteErrors[path] = error,
             );
           } else {
+            final clock = Stopwatch()..start();
+            final shell = CleanerTrashProgress([
+              for (final item in batchedDeletes) item.fileCount,
+            ]);
             ok = await trash.moveMultipleToTrashBatched(
               paths,
               // macOS trashes one item at a time behind a platform-channel
@@ -1609,6 +1650,17 @@ class DiskCleanerService {
               onError: (path, error) => deleteErrors[path] = error,
               onChunkStart: (path, completed, _) =>
                   report(done + completed, total, path),
+              onProgress: (progress) {
+                shellBytes = batchBytes * shell.update(progress, clock.elapsed);
+                shellCounted = shell.counted;
+                final finished = progress.completed.clamp(0, paths.length);
+                batchProgress(prefixBytes[finished]);
+                report(
+                  done + finished,
+                  total,
+                  progress.currentPath.isEmpty ? null : progress.currentPath,
+                );
+              },
               // Trash chunks finish in order.
               onChunkDone: (completed, _) {
                 final finished = completed.clamp(0, paths.length);
@@ -1623,6 +1675,8 @@ class DiskCleanerService {
           }
           // Every target of the batch has an outcome now.
           bytesInFlight = 0;
+          shellBytes = 0;
+          shellCounted = 0;
           bytesSettled += batchBytes;
 
           var batchSuccessCount = 0;
@@ -1652,6 +1706,8 @@ class DiskCleanerService {
           }
         } catch (e) {
           bytesInFlight = 0;
+          shellBytes = 0;
+          shellCounted = 0;
           bytesSettled += batchBytes;
           for (var i = 0; i < batchedDeletes.length; i++) {
             final item = batchedDeletes[i];
@@ -1800,6 +1856,7 @@ class DiskCleanerService {
               JunkItem(
                 path: entry.path,
                 sizeBytes: entry.size,
+                fileCount: 1,
                 lastModified: DateTime.fromMillisecondsSinceEpoch(
                   entry.modifiedMs,
                 ),
@@ -1839,6 +1896,7 @@ class DiskCleanerService {
               JunkItem(
                 path: entity.path,
                 sizeBytes: size,
+                fileCount: 1,
                 lastModified: modified,
                 categoryId: item.categoryId,
               ),
@@ -2866,6 +2924,8 @@ typedef _CleanProgressSink =
       String? currentPath,
       int doneBytes,
       int totalBytes,
+      double? fraction,
+      int counted,
     );
 
 class _CleanProgressMessage {
@@ -2874,6 +2934,8 @@ class _CleanProgressMessage {
   final String? currentPath;
   final int doneBytes;
   final int totalBytes;
+  final double? fraction;
+  final int counted;
 
   const _CleanProgressMessage(
     this.done,
@@ -2881,6 +2943,8 @@ class _CleanProgressMessage {
     this.currentPath,
     this.doneBytes,
     this.totalBytes,
+    this.fraction,
+    this.counted,
   );
 }
 
@@ -2946,6 +3010,8 @@ void _cleanWorkerEntry(_CleanWorkerArgs args) async {
     String? currentPath,
     int doneBytes,
     int totalBytes,
+    double? fraction,
+    int counted,
   ) {
     // Native batch I/O can finish before its outcomes are classified below.
     // Do not replay a lower count while that bookkeeping catches up.
@@ -2963,6 +3029,8 @@ void _cleanWorkerEntry(_CleanWorkerArgs args) async {
       currentPath,
       furthestBytes,
       totalBytes,
+      fraction,
+      counted,
     );
     final isFinal = total > 0 && done >= total;
     final elapsed = DateTime.now().difference(lastProgressSentAt);

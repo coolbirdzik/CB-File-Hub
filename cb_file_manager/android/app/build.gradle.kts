@@ -1,4 +1,5 @@
 import java.io.FileInputStream
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -28,6 +29,26 @@ val hasReleaseSigningConfig = listOf(
     releaseKeyAlias,
     releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
+
+// Meta Quest (Horizon OS) build: `--dart-define=CB_QUEST=true` switches both
+// Dart and Gradle. Flutter forwards dart-defines as one comma-separated,
+// base64-per-entry project property. A product flavor would rename the
+// app-release.apk/.aab outputs the Play pipeline consumes, so the Quest build
+// is a switch instead. See docs/features/13-meta-quest.md.
+val cbDartDefines: Map<String, String> = (findProperty("dart-defines") as? String)
+    ?.split(',')
+    ?.mapNotNull { encoded ->
+        runCatching {
+            String(Base64.getDecoder().decode(encoded.trim()), Charsets.UTF_8)
+        }.getOrNull()
+    }
+    ?.mapNotNull { entry ->
+        val parts = entry.split('=', limit = 2)
+        if (parts.size == 2) parts[0] to parts[1] else null
+    }
+    ?.toMap()
+    ?: emptyMap()
+val isQuestBuild = cbDartDefines["CB_QUEST"].equals("true", ignoreCase = true)
 
 // Flutter's target-platform chooses Dart/engine artifacts, but plugin JARs and
 // generated JNI executables can otherwise still package other architectures.
@@ -61,8 +82,10 @@ android {
             ?: "com.cbv.filehub"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        // Horizon Store: min 29-34 (32 recommended); apps that are not 2D-only,
+        // like this hybrid app with an immersive player, must target 34.
+        minSdk = if (isQuestBuild) maxOf(32, flutter.minSdkVersion) else flutter.minSdkVersion
+        targetSdk = if (isQuestBuild) 34 else flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         externalNativeBuild {
@@ -75,6 +98,12 @@ android {
                     "-DCB_LLAMA_PACKAGE_ROOT=${layout.buildDirectory.dir("generated/llamaJniLibs").get().asFile.invariantSeparatorsPath}",
                 )
                 targets += "llama-server"
+                // Only the Quest build changes the CMake configuration, so the
+                // standard build keeps its existing .cxx cache.
+                if (isQuestBuild) {
+                    arguments += "-DCB_QUEST=ON"
+                    targets += "cb_vr_player"
+                }
             }
         }
     }
@@ -85,7 +114,13 @@ android {
             version = "3.22.1"
         }
     }
+    if (isQuestBuild) {
+        // The OpenXR loader AAR ships its headers and library as a prefab package.
+        buildFeatures { prefab = true }
+    }
+
     sourceSets {
+        if (isQuestBuild) getByName("main").java.srcDir("src/quest/kotlin")
         getByName("debug").jniLibs.srcDir(layout.buildDirectory.dir("generated/llamaJniLibs/debug").get().asFile)
         getByName("profile").jniLibs.srcDir(layout.buildDirectory.dir("generated/llamaJniLibs/profile").get().asFile)
         getByName("release").jniLibs.srcDir(layout.buildDirectory.dir("generated/llamaJniLibs/release").get().asFile)
@@ -144,7 +179,21 @@ flutter {
 }
 
 dependencies {
-    // Native player for PiP (Media3 ExoPlayer)
+    // Native player for PiP (Media3 ExoPlayer); the Quest VR player reuses it.
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-ui:1.3.1")
+    if (isQuestBuild) {
+        implementation("org.khronos.openxr:openxr_loader_for_android:1.1.65")
+    }
+}
+
+// Store-specific manifest entries (prohibited permissions removed, Horizon OS
+// metadata, the immersive VR activity) overlay the main manifest only in the
+// Quest build, the way a flavor manifest would.
+if (isQuestBuild) {
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.manifests.addStaticManifestFile("src/quest/AndroidManifest.xml")
+        }
+    }
 }

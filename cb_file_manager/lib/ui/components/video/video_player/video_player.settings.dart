@@ -169,6 +169,46 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
         VrProjectionMode.vr360Ou => 'VR 360° Over-Under (OU)',
       };
 
+  /// Meta Quest: hands the video to the immersive player (180/360/3D).
+  /// See docs/features/13-meta-quest.md.
+  void _openInQuestHeadset(VrProjectionMode mode) {
+    final player = _player;
+    final linkSource = _linkVrSource;
+    if (!QuestPlatform.vrPlayerAvailable && linkSource != null) {
+      unawaited(
+        QuestVrLaunchDialog.showForLink(
+          context,
+          source: linkSource,
+          fileName: widget.fileName,
+          initialMode: mode,
+          position: player?.state.position ?? Duration.zero,
+          beforeLaunch: () => unawaited(player?.pause()),
+        ),
+      );
+      return;
+    }
+    unawaited(
+      QuestVrLaunchDialog.show(
+        context,
+        source: QuestVrSource.from(file: widget.file, uri: widget.streamingUrl),
+        fileName: widget.fileName,
+        initialMode: mode,
+        position: player?.state.position ?? Duration.zero,
+        beforeLaunch: () => unawaited(player?.pause()),
+      ),
+    );
+  }
+
+  /// Windows with a PC VR runtime: what VR mode should open. The
+  /// app stays open, so its streaming URLs keep working.
+  String? get _linkVrSource {
+    if (!LinkVrPlayer.available) return null;
+    final path = widget.file?.path;
+    if (path != null && path.isNotEmpty) return path;
+    final url = widget.streamingUrl;
+    return url != null && url.isNotEmpty ? url : null;
+  }
+
   void _showVrModeDialog() {
     final hint = VrVideoShader.detectHintFromFileName(widget.fileName);
     RouteUtils.showAcrylicDialog(
@@ -183,6 +223,22 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (QuestPlatform.vrPlayerAvailable ||
+                      _linkVrSource != null) ...[
+                    FilledButton.icon(
+                      onPressed: () {
+                        RouteUtils.safePopDialog(context);
+                        _openInQuestHeadset(
+                          current.mode != VrProjectionMode.off
+                              ? current.mode
+                              : hint,
+                        );
+                      },
+                      icon: const Icon(PhosphorIconsLight.goggles, size: 18),
+                      label: Text(context.tr.questOpenInHeadset),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (hint != VrProjectionMode.off &&
                       current.mode == VrProjectionMode.off) ...[
                     FilledButton.tonalIcon(

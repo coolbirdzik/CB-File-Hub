@@ -63,6 +63,7 @@ class AiChatHistoryService {
   Future<List<AiMessage>> loadConversation(String id) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       final jsonStr = prefs.getString('$_convPrefix$id');
       if (jsonStr == null) return [];
       final list = jsonDecode(jsonStr) as List<dynamic>;
@@ -160,9 +161,12 @@ class AiChatHistoryService {
   // Helpers
   // ---------------------------------------------------------------------------
 
+  /// Each app window caches preferences separately. Read the index from disk
+  /// so one window neither misses nor, on save, drops another's chats.
   Future<List<AiConversationSummary>> _loadIndex(
     SharedPreferences prefs,
   ) async {
+    await prefs.reload();
     final jsonStr = prefs.getString(_indexKey);
     if (jsonStr == null) return [];
     try {

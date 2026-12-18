@@ -11,6 +11,9 @@ import 'package:cb_file_manager/design_system/primitives/cb_decorations.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_pressable.dart';
 import 'package:cb_file_manager/design_system/tokens/cb_type_tokens.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:cb_file_manager/services/quest/link_vr_player.dart';
+import 'package:cb_file_manager/services/quest/quest_platform.dart';
+import 'package:cb_file_manager/ui/components/video/quest_vr_launch_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import '../../controllers/file_operations_handler.dart';
@@ -27,7 +30,8 @@ import 'package:path/path.dart' as pathlib;
 import '../../tab_manager/components/tag_dialogs.dart' as tag_dialogs;
 import '../../../services/network_browsing/webdav_service.dart';
 import '../../../helpers/network/streaming_helper.dart';
-import '../../../services/network_browsing/ftp_service.dart';
+import '../../../services/network_browsing/ui_path_meta.dart';
+import '../../../services/network_browsing/pc_link_service.dart';
 import '../../../config/languages/app_localizations.dart';
 import 'package:cb_file_manager/bloc/selection/selection.dart';
 import '../../../helpers/media/folder_thumbnail_service.dart';
@@ -1763,11 +1767,11 @@ class SharedFileContextMenu extends StatelessWidget {
           webDavModified = meta.modified.toString().split('.').first;
         }
       }
-    } else if (currentService is FTPService) {
-      // For FTP, UI path is used as key
+    } else if (usesUiPathAsRemotePath(currentService)) {
+      // For FTP and PC Link, UI path is used as key
       remotePath = file.path;
       remoteFileName = pathlib.basename(file.path);
-      final meta = currentService.getMeta(file.path);
+      final meta = uiPathMeta(currentService, file.path);
       if (meta != null) {
         if (meta.size >= 0) {
           webDavSize = _formatSize(meta.size);
@@ -1967,7 +1971,8 @@ List<ContextMenuSection> _buildFileContextMenuSections({
   // paths on the UI isolate just to decide whether to show More options.
   final canShowShellMenu = Platform.isWindows && file.path.isNotEmpty;
   final canDownloadRemote =
-      (currentService is WebDAVService || currentService is FTPService) &&
+      (currentService is WebDAVService ||
+          usesUiPathAsRemotePath(currentService)) &&
       remotePath != null;
   final isArchive = FileTypeUtils.isArchiveFile(file.path);
   final isTextOrPdf =
@@ -2019,6 +2024,37 @@ List<ContextMenuSection> _buildFileContextMenuSections({
             label: l10n.playVideo,
             icon: PhosphorIconsLight.playCircle,
             onSelected: (_) => _openVideoWithUserPreference(context, file),
+          ),
+        // Meta Quest immersive player: local files, and PC Link files, which
+        // the PC serves by itself (see QuestVrSource).
+        if (isVideo &&
+            (remotePath == null || currentService is PcLinkService) &&
+            QuestPlatform.vrPlayerAvailable)
+          ContextMenuAction(
+            id: 'play_in_vr',
+            label: l10n.questPlayInVr,
+            icon: PhosphorIconsLight.goggles,
+            onSelected: (_) => QuestVrLaunchDialog.show(
+              context,
+              source: currentService is PcLinkService
+                  ? QuestVrSource.from(
+                      uri: currentService.streamUrl(file.path).toString(),
+                    )
+                  : QuestVrSource.from(file: file),
+              fileName: pathlib.basename(file.path),
+            ),
+          ),
+        // Windows: PC VR headset through Quest Link / Air Link.
+        if (isVideo && remotePath == null && LinkVrPlayer.available)
+          ContextMenuAction(
+            id: 'play_in_vr_link',
+            label: l10n.questPlayInVr,
+            icon: PhosphorIconsLight.goggles,
+            onSelected: (_) => QuestVrLaunchDialog.showForLink(
+              context,
+              source: file.path,
+              fileName: pathlib.basename(file.path),
+            ),
           ),
         if (isImage)
           ContextMenuAction(
@@ -2351,7 +2387,7 @@ void showFileContextMenu({
     if (remotePath != null) {
       remoteFileName = pathlib.basename(remotePath);
     }
-  } else if (currentService is FTPService) {
+  } else if (usesUiPathAsRemotePath(currentService)) {
     remotePath = file.path;
     remoteFileName = pathlib.basename(file.path);
   }

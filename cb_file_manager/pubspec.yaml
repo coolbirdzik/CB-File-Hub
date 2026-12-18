@@ -170,6 +170,8 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/images/logo.png
+    # PC VR surroundings picker previews (scripts/make_vr_surroundings_previews.ps1).
+    - assets/images/vr_surroundings/
     # Bundled so registerCbFontLicenses() can surface them in the app's
     # licence page — the OFL requires the licence to ship with the font.
     - assets/fonts/Inter-OFL.txt

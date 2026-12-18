@@ -52,12 +52,15 @@ import 'core/service_locator.dart';
 import 'e2e/cb_e2e_config.dart';
 import 'services/app_update/app_update_models.dart';
 import 'services/app_update/app_update_service.dart';
+import 'services/pc_link/pc_link_host.dart';
 import 'services/media/subtitle_batch/subtitle_batch_queue.dart';
 import 'ui/components/app_update/app_update_dialog.dart';
 import 'ui/components/common/app_toast.dart';
 import 'config/languages/app_localizations.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/services/album_service.dart';
+import 'package:cb_file_manager/services/quest/link_vr_panel.dart';
+import 'package:cb_file_manager/services/quest/quest_platform.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_display_preferences.dart';
 import 'package:cb_file_manager/ui/screens/media_gallery/video_player_full_screen.dart';
 import 'package:cb_file_manager/ui/screens/media_gallery/video_window_app.dart';
@@ -201,6 +204,10 @@ Future<bool> _resolveInitialNativeBackdropDarkMode() async {
 
 void main(List<String> args) {
   _launchPaths = List.from(args);
+  // Started from Meta Horizon Link's app list (windows/runner/main.cpp).
+  if (_launchPaths.remove(LinkVrPanel.enterVrArgument)) {
+    LinkVrPanel.instance.requestEnter();
+  }
   runZonedGuarded(
     () async {
       await runCbFileApp();
@@ -862,6 +869,11 @@ Future<void> runCbFileApp() async {
   if (!isSecondaryWindow && !kCbE2E && !backgroundTorrentLaunch) {
     AppUpdateService.instance.scheduleStartupCheck(_announceAppUpdate);
   }
+  if (!isSecondaryWindow && !kCbE2E && PcLinkHost.supported) {
+    // Sharing with a USB headset, when the user left it on. Started from the
+    // main window only: it owns the adb reverse for every connected device.
+    Timer(const Duration(seconds: 3), PcLinkHost.instance.startIfEnabled);
+  }
   if (!isSecondaryWindow && !kCbE2E && SubtitleBatchQueue.supported) {
     // The main window runs the AI subtitle queue and resumes it when it was
     // left running. A paused queue costs one small query per tick.
@@ -1173,6 +1185,8 @@ class _CBFileAppState extends State<CBFileApp>
       });
     }
     if (Platform.isAndroid) {
+      // Meta Quest: detect Horizon OS and the immersive VR player.
+      unawaited(QuestPlatform.init());
       SchedulerBinding.instance.addPostFrameCallback((_) {
         _handleAndroidLaunchVideo();
       });
