@@ -394,14 +394,22 @@ class SubtitleBatchQueue extends ChangeNotifier {
     if (_recoverRunning && _slots.isNotEmpty) return;
     final hadSlots = _slots.isNotEmpty;
     final lease = await store.tryLease(owner, leaseTtl);
+    // A worker's own renewal can acquire the lease while this pass waits. The
+    // lease then only looks renewed here, so treat it as lost as well.
+    final lost = _slots.values.any(
+      (slot) => slot.abort.reason == SubtitleBatchAbortReason.lease,
+    );
     if (lease == SubtitleBatchLease.denied ||
+        lost ||
         (lease == SubtitleBatchLease.acquired &&
             (hadSlots || _slots.isNotEmpty))) {
       _holdsLease = false;
-      if (lease == SubtitleBatchLease.acquired) await store.releaseLease(owner);
+      // Abort before the first await: a worker renewing now would otherwise
+      // see our own acquisition as a renewal and write its old result.
       for (final slot in _slots.values) {
         slot.abort.abort(SubtitleBatchAbortReason.lease);
       }
+      if (lease == SubtitleBatchLease.acquired) await store.releaseLease(owner);
       _set(SubtitleBatchQueueState.otherWindow);
       return;
     }
@@ -719,13 +727,16 @@ class SubtitleBatchQueue extends ChangeNotifier {
   /// means an intervening runner could already have reset and claimed its row.
   Future<bool> _renewLease(SubtitleBatchAbort abort) async {
     final lease = await store.tryLease(owner, leaseTtl);
-    if (lease == SubtitleBatchLease.renewed) {
+    // A scheduling pass may have acquired the lease while this call waited, so
+    // `renewed` is only valid if no pass already declared the lease lost.
+    if (lease == SubtitleBatchLease.renewed &&
+        abort.reason != SubtitleBatchAbortReason.lease) {
       _holdsLease = true;
       return true;
     }
     _holdsLease = false;
-    if (lease == SubtitleBatchLease.acquired) await store.releaseLease(owner);
     abort.abort(SubtitleBatchAbortReason.lease);
+    if (lease == SubtitleBatchLease.acquired) await store.releaseLease(owner);
     return false;
   }
 

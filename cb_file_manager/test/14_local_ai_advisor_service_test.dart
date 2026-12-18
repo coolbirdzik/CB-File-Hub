@@ -48,7 +48,7 @@ void main() {
           catalog.map((entry) => entry.id).toSet(),
           hasLength(catalog.length),
         );
-        expect(catalog, hasLength(9));
+        expect(catalog, hasLength(10));
         expect(catalog.every((entry) => entry.compatible), isTrue);
         expect(
           catalog.take(3).every((entry) => entry.sizeBytes! < 2800000000),
