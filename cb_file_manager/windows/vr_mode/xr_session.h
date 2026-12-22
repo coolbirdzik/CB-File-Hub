@@ -58,24 +58,27 @@ struct PanelPointer {
 
 // Resize handles and the move bar of a screen: how they look this frame.
 // kGrabbed: a corner is held; kMoving: the bar is held.
-enum class Handles { kNone, kShown, kGrabbed, kMoving };
+enum class Handles { kNone, kShown, kGrabbed, kMoving, kRemote, kRemoteMoving };
 
 // Controller state for one frame. The "pointer hand" is the one whose
 // trigger was pulled last; its stick scrolls and seeks. The other hand's
 // stick moves and resizes the screen.
 struct XrInput {
   bool toggle_play = false;   // A/X
-  bool exit = false;          // B/Y
+  bool back = false;          // B goes back one level
+  bool exit = false;          // Y
   bool menu = false;          // the menu button (left controller) pressed this frame
   bool menu_held = false;     // ... held
   bool cycle_stereo = false;  // a stick click
   int seek = 0;               // pointer stick flick: -1 back, +1 forward
+  int volume = 0;             // pointer stick up/down during video
   float scroll = 0.0f;        // pointer stick up/down, -1..1
   float resize = 0.0f;        // other stick left/right, -1..1
   float move = 0.0f;          // other stick up/down, -1..1
   bool trigger = false;       // pointer hand trigger held
   bool trigger_pressed = false;  // ... pulled this frame
   bool grip = false;          // pointer hand grip held
+  bool grip_pressed = false;  // either grip, for the full video remote
   bool has_ray = false;
   float ray_origin[3] = {0, 0, 0};
   float ray_direction[3] = {0, 0, -1};
@@ -124,6 +127,7 @@ class XrPlayer {
   XrInput ReadInput();
   // The surroundings, behind everything else.
   void AddEnvironment(EnvironmentRenderer& renderer, SceneInfo scene);
+  bool UpdateVideo(MpvVideo& video, const VideoMode& mode) const;
   // Copies the video frame into the layer images when it changed.
   void AddVideo(const MpvVideo& video, bool video_changed, const VideoMode& mode,
                 const Placement& placement);
@@ -131,17 +135,17 @@ class XrPlayer {
   // and, unless kNone, resize handles at its corners.
   PanelPointer AddPanel(WindowCapture& capture, bool capture_changed,
                         const Placement& placement, const XrInput& input,
-                        Handles handles = Handles::kNone);
+                        Handles handles = Handles::kNone, const XrPosef* floating = nullptr);
   void EndFrame();
 
   // An image over every other layer, [pixels] BGRA premultiplied, top row
   // first: the floating menu (slot 0), its button (slot 1) or the cursor on
-  // either (slot 2, after them). Uploaded when
+  // either (slot 2), video controls (3), captions (4) or seek feedback (5). Uploaded when
   // [changed] or new; [width_m] x [height_m] metres at [pose] in the session
   // space. Call after AddVideo and AddPanel.
-  static constexpr int kOverlaySlots = 3;
+  static constexpr int kOverlaySlots = 6;
   void AddOverlay(int slot, const uint32_t* pixels, int width, int height, bool changed,
-                  const XrPosef& pose, float width_m, float height_m);
+                  const XrPosef& pose, float width_m, float height_m, bool view_locked = false);
   // The head this frame, in the space the layers are in; false when unknown.
   bool HeadPose(XrPosef* pose);
 
@@ -270,6 +274,7 @@ class XrPlayer {
   // Input.
   XrActionSet action_set_ = XR_NULL_HANDLE;
   XrAction toggle_play_ = XR_NULL_HANDLE;
+  XrAction back_ = XR_NULL_HANDLE;
   XrAction exit_ = XR_NULL_HANDLE;
   XrAction recenter_ = XR_NULL_HANDLE;
   XrAction stick_ = XR_NULL_HANDLE;  // per hand
@@ -280,8 +285,8 @@ class XrPlayer {
   XrPath hands_[2] = {XR_NULL_PATH, XR_NULL_PATH};
   XrSpace aim_spaces_[2] = {XR_NULL_HANDLE, XR_NULL_HANDLE};
   int active_hand_ = 1;  // right
-  bool seek_held_ = false;
-  std::chrono::steady_clock::time_point last_seek_{};
+  int stick_direction_ = 0;
+  std::chrono::steady_clock::time_point next_repeat_{};
 
   // Panel.
   EyeSwapchain panel_;
@@ -302,6 +307,7 @@ class XrPlayer {
     XrCompositionLayerQuad quad{};
   };
   Overlay overlays_[kOverlaySlots];
+  std::vector<uint32_t> overlay_rows_;
 };
 
 }  // namespace cbvr

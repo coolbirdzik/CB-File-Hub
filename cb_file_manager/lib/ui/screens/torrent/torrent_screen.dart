@@ -52,6 +52,7 @@ import '../../tab_manager/core/tabbed_folder/tabbed_folder_drag_selection_contro
 import '../../tab_manager/core/tabbed_folder/tabbed_folder_keyboard_controller.dart';
 import '../../widgets/file_list_view_builder.dart';
 import '../../widgets/selection_summary_tooltip.dart';
+import '../../widgets/slim_progress_bar.dart';
 import '../../controllers/file_operations_handler.dart';
 import '../../components/common/shared_action_bar.dart';
 import '../../utils/grid_zoom_constraints.dart';
@@ -2004,26 +2005,39 @@ class _TorrentScreenState extends State<TorrentScreen> {
                                 ),
                               ),
                             ),
-                          if (_loading ||
-                              _importing ||
-                              (_ready && _service.scan.running))
-                            const LinearProgressIndicator(minHeight: 2),
                           Expanded(
-                            child: !_ready
-                                ? const SizedBox.shrink()
-                                : _data.entries.isEmpty
-                                ? Center(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (!_ready)
+                                  const SizedBox.shrink()
+                                else if (_data.entries.isEmpty)
+                                  Center(
                                     child: Padding(
                                       padding: const EdgeInsets.all(24),
                                       child: Text(l.torrentEmpty),
                                     ),
                                   )
-                                : _fileBrowser(
+                                else
+                                  _fileBrowser(
                                     context,
                                     state,
                                     selection,
                                     keyboard,
                                   ),
+                                if (_loading ||
+                                    _importing ||
+                                    (_ready && _service.scan.running))
+                                  const Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: IgnorePointer(
+                                      child: SlimProgressBar(),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                           if (_ready && _filesPaneVisible)
                             TorrentFilesPane(

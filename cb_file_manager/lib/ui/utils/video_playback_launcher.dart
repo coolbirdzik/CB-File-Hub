@@ -6,9 +6,8 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../core/service_locator.dart';
 import '../../helpers/core/user_preferences.dart';
-import '../../services/media/vr_video_shader.dart';
+import '../../services/quest/link_vr_detection.dart';
 import '../../services/quest/link_vr_panel.dart';
-import '../../services/quest/quest_platform.dart';
 import '../../services/windowing/video_window_service.dart';
 import '../screens/media_gallery/video_player_full_screen.dart';
 import 'app_busy_cursor.dart';
@@ -36,11 +35,12 @@ class VideoPlaybackLauncher {
     // the user is looking, instead of in a window they cannot see.
     if (file != null && LinkVrPanel.instance.isActive) {
       final name = p.basename(file.path);
+      final detected = await LinkVrDetection.forPlayback(file.path, name);
+      if (!context.mounted) return;
       if (LinkVrPanel.instance.play(
         source: file.path,
-        layout: QuestVrLayout.fromProjectionMode(
-          VrVideoShader.detectHintFromFileName(name),
-        ),
+        layout: detected.layout,
+        detection: detected,
         title: name,
       )) {
         onClosed?.call();

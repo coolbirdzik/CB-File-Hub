@@ -180,7 +180,27 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
           context,
           source: linkSource,
           fileName: widget.fileName,
-          initialMode: mode,
+          onReturn: (position) {
+            if (mounted &&
+                player != null &&
+                identical(_player, player) &&
+                _linkVrSource == linkSource &&
+                !player.state.playing) {
+              unawaited(player.seek(position));
+            }
+          },
+          playback: LinkVrPlayback(
+            volume: _isMuted ? _lastVolume : _savedVolume,
+            muted: _isMuted,
+            speed: _playbackSpeed,
+            loop: widget.looping,
+            audioId: player?.state.track.audio.id,
+            brightness: _brightness,
+            contrast: _contrast,
+            saturation: _saturation,
+          ),
+          // Only a preset selected by the user overrides Link's Auto mode.
+          initialMode: _vrView.isActive ? _vrView.mode : null,
           position: player?.state.position ?? Duration.zero,
           beforeLaunch: () => unawaited(player?.pause()),
         ),

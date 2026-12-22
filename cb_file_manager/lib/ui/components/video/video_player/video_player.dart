@@ -82,6 +82,7 @@ class VideoPlayer extends StatefulWidget {
 
   // Playback configuration
   final bool autoPlay;
+  final Duration initialPosition;
   final bool looping;
   final bool showControls;
   final bool allowFullScreen;
@@ -129,6 +130,7 @@ class VideoPlayer extends StatefulWidget {
     required this.fileName,
     this.fileType,
     this.autoPlay = true,
+    this.initialPosition = Duration.zero,
     this.looping = false,
     this.showControls = true,
     this.allowFullScreen = true,
@@ -163,6 +165,7 @@ class VideoPlayer extends StatefulWidget {
   VideoPlayer.file({
     Key? key,
     required File file,
+    Duration initialPosition = Duration.zero,
     bool autoPlay = true,
     bool looping = false,
     bool showControls = true,
@@ -188,6 +191,7 @@ class VideoPlayer extends StatefulWidget {
   }) : this._(
          key: key,
          file: file,
+         initialPosition: initialPosition,
          fileName: pathlib.basename(file.path),
          fileType: FileTypeRegistry.getCategory(
            VideoPlayerUtils.extensionFromPath(file.path),
@@ -435,11 +439,11 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
 
   // Video filters
   @override
-  double _brightness = 0.0; // -1.0 to 1.0
+  double _brightness = 1.0; // The filter sliders use 100% as neutral.
   @override
-  double _contrast = 0.0; // -1.0 to 1.0
+  double _contrast = 1.0;
   @override
-  double _saturation = 0.0; // -1.0 to 1.0
+  double _saturation = 1.0;
 
   // Sleep timer
   Timer? _sleepTimer;
@@ -887,6 +891,10 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
       // Open media based on source type
       await _openMediaSource();
       if (!mounted) return;
+      if (widget.initialPosition > Duration.zero) {
+        await _player?.seek(widget.initialPosition);
+        if (!mounted) return;
+      }
 
       // Apply saved volume preferences with multiple attempts
       await _applyVolumeSettings();

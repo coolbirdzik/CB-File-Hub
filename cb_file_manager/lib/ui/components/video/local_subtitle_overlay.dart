@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../services/media/local_subtitle_session.dart';
 import '../../../../services/media/media_kit_playback.dart';
 import '../../../../services/media/subtitle_services.dart';
+import '../../../../services/quest/link_vr_subtitles.dart';
 import 'subtitle_srt_export.dart';
 import 'subtitle_status_overlay.dart';
 
@@ -63,12 +64,33 @@ class _LocalSubtitleOverlayState extends State<LocalSubtitleOverlay> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    LinkVrSubtitles.activeSource.addListener(_syncVr);
+    _syncVr();
+  }
+
+  int _loadId = 0;
+  bool get _inVr {
+    final source = LinkVrSubtitles.activeSource.value;
+    return source != null &&
+        (source == widget.player.subtitleSource ||
+            source == widget.player.subtitleCacheSource);
+  }
+
+  void _syncVr() {
+    if (_inVr) {
+      _loadId++;
+      _session?.removeListener(_announceExports);
+      _session?.dispose();
+      if (_session != null) setState(() => _session = null);
+    } else if (_session == null) {
+      unawaited(_load());
+    }
   }
 
   Future<void> _load() async {
+    final id = ++_loadId;
     final services = await SubtitleServices.load();
-    if (!mounted) return;
+    if (!mounted || id != _loadId || _inVr) return;
     _session = LocalSubtitleSession(
       player: widget.player,
       preferences: services.preferences,
@@ -87,6 +109,7 @@ class _LocalSubtitleOverlayState extends State<LocalSubtitleOverlay> {
 
   @override
   void dispose() {
+    LinkVrSubtitles.activeSource.removeListener(_syncVr);
     _session?.removeListener(_announceExports);
     for (final snackBar in _snackBars) {
       try {
@@ -151,6 +174,7 @@ class LocalSubtitleControls extends StatelessWidget {
     final session = LocalSubtitleScope.of(context);
     return SubtitleControlButton(
       progress: session?.progress,
+      displayDelayMs: session?.displayDelayMs,
       onEnabledChanged: session?.preferences.setEnabled,
       onSettings: onSettings,
       onRetry: session?.restart ?? onSettings,

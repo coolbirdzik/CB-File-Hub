@@ -15,12 +15,11 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-// Widest picture kept, in pixels. A material tile is 1 to 3 m wide, so 1K is
-// about as fine as the surroundings are rendered (kSceneScale, xr_frame.cpp);
-// the 2K files would take four times the video memory. A sky goes all round:
-// 4096 is 11 pixels per degree.
-constexpr int kMaterialWidth = 1024;
-constexpr int kSkyWidth = 4096;
+// Keep the source detail: 2K albedo and up to 16K across 360 degrees.
+// DecodeSceneImage only shrinks oversized inputs, so the 1K normal maps
+// and the cinema's 8K bakes stay at their original resolution.
+constexpr int kMaterialWidth = 2048;
+constexpr int kSkyWidth = 16384;
 
 struct SceneFiles {
   const wchar_t* sky;                        // sky_<name>.jpg, or none
@@ -33,13 +32,13 @@ struct SceneFiles {
 const SceneFiles kScenes[kEnvCount] = {
     {nullptr, 0.5f, {}},  // black
     {nullptr, 0.5f, {}},  // cinema: its own pictures, see SceneImageFiles
-    {nullptr, 0.5f, {L"moon_01"}},
+    {L"space", 0.465f, {L"moon_01"}},
     {L"sunset", 0.58f, {L"weathered_planks"}},
-    {nullptr, 0.5f,
+    {L"beach", 0.075f,  // the headland through the loft's west window
      {L"oak_wood_planks", L"plastered_wall_02", L"brick_wall_02", L"fabric_pattern_05"}},
     {nullptr, 0.5f, {L"snow_02"}},
     {L"city", 0.62f, {L"large_grey_tiles"}},
-    {L"beach", 0.02f, {L"sand_01", L"damp_beach_sand"}},
+    {L"cove", 0.487f, {L"sand_01", L"damp_beach_sand"}},  // face away from the glare
     {nullptr, 0.5f, {L"marble_01"}},
     {nullptr, 0.5f, {}},  // passthrough
 };
@@ -82,7 +81,16 @@ std::vector<SceneImageFile> SceneImageFiles(int environment) {
     files.push_back({folder + L"cinema_chair_depth.png", NormalSlot(0), false, kSkyWidth});
   }
   if (scene.sky != nullptr) {
-    files.push_back({folder + L"sky_" + scene.sky + L".jpg", kSkySlot, true, kSkyWidth});
+    const std::wstring sky = folder + L"sky_" + scene.sky + L".jpg";
+    // These photos include the floor. Use the original procedural materials
+    // only on installations that do not have the new panoramas yet.
+    if (environment == kEnvSpace || environment == kEnvBeach) {
+      if (GetFileAttributesW(sky.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        return {{sky, kSkySlot, true, kSkyWidth}};
+      }
+    } else {
+      files.push_back({sky, kSkySlot, true, kSkyWidth});
+    }
   }
   for (int i = 0; i < kMaterialSlots; i++) {
     if (scene.materials[i] == nullptr) continue;
@@ -99,7 +107,8 @@ float SkyFront(int environment) {
   return kScenes[environment].sky_front;
 }
 
-bool DecodeSceneImage(const std::wstring& path, int max_width, SceneImage* image) {
+bool DecodeSceneImage(const std::wstring& path, int max_width, size_t budget,
+                      SceneImage& image, const std::function<bool()>& publish) {
   ComScope com;
   ComPtr<IWICImagingFactory> factory;
   ComPtr<IWICBitmapDecoder> decoder;
@@ -142,16 +151,23 @@ bool DecodeSceneImage(const std::wstring& path, int max_width, SceneImage* image
     Log("surroundings: %s is %ux%u", Utf8(path).c_str(), width, height);
     return false;
   }
-  image->width = static_cast<int>(width);
-  image->height = static_cast<int>(height);
-  image->pixels.resize(static_cast<size_t>(width) * height * 4);
-  hr = converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(image->pixels.size()),
-                             image->pixels.data());
-  if (FAILED(hr)) {
-    Log("surroundings: cannot decode %s (0x%08lx)", Utf8(path).c_str(),
-        static_cast<unsigned long>(hr));
-    image->pixels.clear();
-    return false;
+  const UINT stride = width * 4;
+  const int strip = std::max(1, static_cast<int>(budget / stride));
+  for (int row = 0; row < static_cast<int>(height); row += strip) {
+    image.width = static_cast<int>(width);
+    image.height = static_cast<int>(height);
+    image.row = row;
+    image.rows = std::min(strip, image.height - row);
+    WICRect rect{0, row, image.width, image.rows};
+    const UINT bytes = stride * image.rows;
+    if (image.pixels.size() < bytes) image.pixels.resize(bytes);
+    hr = converter->CopyPixels(&rect, stride, bytes, image.pixels.data());
+    if (FAILED(hr)) {
+      Log("surroundings: cannot decode %s (0x%08lx)", Utf8(path).c_str(),
+          static_cast<unsigned long>(hr));
+      return false;
+    }
+    if (!publish()) return false;
   }
   return true;
 }

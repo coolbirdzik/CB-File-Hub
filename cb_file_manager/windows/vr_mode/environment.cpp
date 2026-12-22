@@ -23,9 +23,9 @@ namespace {
 
 typedef char GLchar;
 
-// Bytes of pictures uploaded per frame: a scene's few textures (or an 8K
-// sky photo) arrive over a few frames instead of one long stall.
-constexpr size_t kUploadBytes = 8u << 20;
+// One strip per stereo frame, formerly 8 MiB per eye. The decoder overlaps
+// the next strip with the upload instead of holding a 512 MiB panorama.
+constexpr size_t kUploadBytes = 16u << 20;
 
 constexpr char kVertexShader[] = R"(#version 330
 out vec2 vUv;
@@ -36,12 +36,11 @@ void main() {
 }
 )";
 
-// The scenes' shapes are original and procedural; their surfaces use real
-// material photographs (scene_textures.h), looked up with ray differentials
+// The scenes use full panoramas or procedural shapes with real material
+// photographs (scene_textures.h), looked up with ray differentials
 // so mip levels and anisotropic filtering work in every branch. Distances in
 // metres, LOCAL space. Procedural fine detail (stars, seams, grid lines) is
-// filtered by the pixel size, gPix, so it does not shimmer at the reduced
-// scene resolution.
+// filtered by the pixel size, gPix, so it does not shimmer in the headset.
 constexpr char kFragmentShader[] = R"(
 #version 330
 in vec2 vUv;
@@ -240,13 +239,64 @@ vec3 invAces(vec3 y) {
   vec3 c = 0.14 * y;
   return (-b - sqrt(max(b * b - 4.0 * a * c, 0.0))) / (2.0 * a);
 }
+// A panorama spans a full turn. Select its mip by the larger of the two
+// pixel steps. gPix includes both axes for edge smoothing and would blur
+// the image, especially when the viewer tilts their head.
+float panoramaLod() {
+  float stepRad = max(length(gDx), length(gDy));
+  return log2(max(stepRad * float(textureSize(uSky, 0).x) / 6.2831853, 1.0));
+}
+// Keep fractional mip filtering with a small bias for fine edges. All
+// cinema layers have the same angular resolution as the room panorama.
+vec3 photoDetail(sampler2D photo, vec2 uv) {
+  float lod = max(0.0, panoramaLod() - 0.4);
+  vec3 c = textureLod(photo, uv, lod).rgb;
+  vec3 coarse = textureLod(photo, uv, lod + 1.0).rgb;
+  // Limit local contrast at bright stars and neon signs to prevent halos.
+  vec3 limit = min(c, 1.0 - c) * 0.22;
+  return c + clamp((c - coarse) * 0.42, -limit, limit);
+}
+
+// Ground-project the lower hemisphere of a 360 photo. The two eyes and a
+// leaning head sample the same point on the floor. Distant terrain and sky
+// stay at infinity. Do not slide the horizon when the viewer sits down.
+vec3 landscape(vec3 ro, vec3 rd, out float hitT) {
+  vec3 d = rd;
+  hitT = 1e6;
+  if (rd.y < -0.0005) {
+    hitT = max(0.2, ro.y - uFloor) / -rd.y;
+    vec3 p = ro + hitT * rd;
+    vec3 ground = normalize(vec3(p.x, -1.6, p.z));
+    d = normalize(mix(rd, ground, smoothstep(0.025, 0.35, -rd.y)));
+  }
+  vec2 uv = vec2(uSkyFront + atan(d.x, -d.z) / 6.2831853,
+                 acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
+  vec3 c = photoDetail(uSky, uv);
+  if (uEnv == 2) {
+    // Cool the desert sky, keep the rocky foreground visible and give the
+    // brighter star clouds separation from the sky background.
+    float sky = smoothstep(-0.04, 0.18, d.y);
+    c *= mix(vec3(1.26, 1.52, 2.14), vec3(0.36, 0.56, 1.00), sky);
+    c *= 1.0 + 0.82 * sky * smoothstep(0.06, 0.24, c.b);
+  } else {
+    // Cool open shade. Roll off the sun and its reflections together,
+    // leaving detail in the darker rocks, trees and sand.
+    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = c * vec3(0.87, 1.04, 1.19) / (1.0 + 0.84 * luma);
+    c += vec3(0.003, 0.008, 0.014) * (1.0 - smoothstep(0.0, 0.30, luma));
+    // Bring out blue-green water without tinting sunlit sand or the sky.
+    float water = smoothstep(0.0, 0.075, c.b - c.r) *
+                  smoothstep(0.0, 0.12, -d.y) * smoothstep(0.03, 0.16, luma);
+    c *= mix(vec3(1.0), vec3(0.75, 1.19, 1.06), water);
+  }
+  return invAces(min(c, vec3(0.99))) / gExposure;
+}
 // The sky photo in direction [d]: the top half of a panorama, its horizon on
 // the bottom row. Comes out of main()'s exposure and tone curve as shot.
 vec3 skyPhoto(vec3 d) {
   float u = uSkyFront + atan(d.x, -d.z) / 6.2831853;
   float v = acos(clamp(d.y, 0.0, 1.0)) / 1.5707963;
-  float lod = log2(max(gPix * float(textureSize(uSky, 0).x) / 6.2831853, 1e-3));
-  vec3 c = textureLod(uSky, vec2(u, v), lod).rgb;
+  vec3 c = textureLod(uSky, vec2(u, v), panoramaLod()).rgb;
   return invAces(min(c, vec3(0.97))) / gExposure;
 }
 
@@ -286,7 +336,6 @@ vec3 cinema(vec3 ro, vec3 rd, out float hitT) {
   if (uHasSky == 0) return vec3(0.0);
   // The pictures lack what is hidden from the origin: lean, not walk.
   vec3 o = ro * min(1.0, 0.6 / max(length(ro), 1e-3));
-  float lod = log2(max(gPix * float(textureSize(uSky, 0).x) / 6.2831853, 1e-3));
 
   // The room: a box, its floor dropping by steps in front of the chair.
   vec3 n;
@@ -299,8 +348,8 @@ vec3 cinema(vec3 ro, vec3 rd, out float hitT) {
   float seen = 1.82 * p.y / 1.2;
   if (p.y < -1.21 && p.z > seen) p.z = 2.0 * seen - p.z;
   vec2 uv = roundUv(normalize(p));
-  vec3 lamps = textureLod(uSky, uv, lod).rgb;
-  vec3 screen = textureLod(uAlb0, uv, lod).rgb;
+  vec3 lamps = photoDetail(uSky, uv);
+  vec3 screen = photoDetail(uAlb0, uv);
 
   // The chair: walk the ray through the box around it to where it goes
   // behind the surface, then close in on that point.
@@ -330,8 +379,8 @@ vec3 cinema(vec3 ro, vec3 rd, out float hitT) {
       vec2 cu = chairUv(o + rd * b);
       float there = smoothstep(0.2, 0.8, textureLod(uNor0, cu, 0.0).g);
       if (there <= 0.0) continue;  // past the edge
-      lamps = mix(lamps, textureLod(uAlb1, cu, lod).rgb, there);
-      screen = mix(screen, textureLod(uAlb2, cu, lod).rgb, there);
+      lamps = mix(lamps, photoDetail(uAlb1, cu), there);
+      screen = mix(screen, photoDetail(uAlb2, cu), there);
       t = b;
       break;
     }
@@ -339,6 +388,54 @@ vec3 cinema(vec3 ro, vec3 rd, out float hitT) {
   hitT = t;
   return (invAces(min(lamps, vec3(0.97))) + invAces(min(screen, vec3(0.97))) * uScreenLight) /
          gExposure;
+}
+
+)"
+R"(
+// Distant relief shared by the lunar basin and the frozen lake. Sample a
+// circle, not a strip, so there is no seam behind the viewer. The two slopes
+// have different distances and parallax. Below the crest the same noise
+// bends down the face, forming gullies lit from one side.
+float mountain(vec2 p) {
+  return 0.55 * noise2(p) + 0.26 * noise2(p * 2.7 + 5.1) +
+         0.13 * noise2(p * 7.1) + 0.06 * noise2(p * 19.3);
+}
+
+vec3 ridges(vec3 ro, vec3 rd, vec3 sky, bool snow) {
+  if (rd.y > 0.26) return sky;
+  vec3 col = sky;
+  for (int i = 0; i < 2; ++i) {
+    bool far = i == 0;
+    float radius = far ? 420.0 : 85.0;
+    vec2 dir = normalize(rd.xz + ro.xz / radius);
+    vec2 side = vec2(-dir.y, dir.x);
+    vec2 p = dir * (far ? 4.8 : 7.3) + (far ? 3.2 : 18.5);
+    float y = rd.y + (ro.y - uFloor) / radius;
+    float h = mountain(p) * (far ? 0.25 : 0.105);
+    h *= 0.42 + 0.72 * noise2(dir * 2.2 + (far ? 7.4 : 2.6));
+    h += (noise2(p * 33.0) - 0.5) * 0.009;
+    if (!snow) h *= 0.68;
+    float depth = h - y;
+    if (depth < -gPix) continue;
+    vec2 face = p + side * (depth * 2.3) + dir * (depth * 3.0);
+    float slope = mountain(face + side * 0.045) - mountain(face - side * 0.045);
+    vec2 rockUv = vec2(dot(dir, vec2(0.77, 0.63)), y) * 65.0;
+    float grain = noise2(face * 21.0) * 0.5 + noise2(rockUv + 3.0 * slope) * 0.5;
+    slope += (grain - 0.5) * 0.32;
+    vec2 light = snow ? vec2(-0.55, -0.74) : vec2(0.8, 0.3);
+    float sun = smoothstep(-0.08, 0.14, dot(side, light) * slope + 0.11 * (grain - 0.5));
+    vec3 rock;
+    if (snow) {
+      float cap = smoothstep(0.015, 0.08, y + 0.035 * grain - 0.42 * abs(slope));
+      rock = mix(vec3(0.007, 0.014, 0.029), vec3(0.10, 0.15, 0.22), cap * sun);
+      rock += far ? vec3(0.016, 0.030, 0.055) : vec3(0.003, 0.009, 0.013);
+    } else {
+      rock = mix(vec3(0.009, 0.012, 0.021), vec3(0.27, 0.25, 0.23), sun * sun);
+      rock *= (far ? 0.58 : 0.85) * (0.65 + 0.7 * grain);
+    }
+    col = mix(col, rock, smoothstep(-gPix, gPix, depth));
+  }
+  return col;
 }
 
 // ---------------------------------------------------------------- 2: space
@@ -352,7 +449,8 @@ vec3 moonGround(vec3 ro, vec3 rd, float t) {
   vec3 ua = vec3(1, 0, 0);
   vec3 va = vec3(0, 0, 1);
   Tex tx = planeTex(p, rd, t, up, ua, va, 3.0);
-  vec3 ground = albLarge(0, tx, p.xz) * 0.85;
+  vec3 ground = albLarge(0, tx, p.xz) * vec3(0.52, 0.56, 0.64);
+  ground *= 0.48 + 0.85 * fbm2(p.xz * 0.22);
   vec3 nn = bump(0, tx, up, ua, va, 1.6);
   return ground * (vec3(1.0, 0.95, 0.88) * max(dot(nn, sunDir), 0.0) * 2.2 +
                    vec3(0.010, 0.012, 0.020)) +
@@ -360,16 +458,17 @@ vec3 moonGround(vec3 ro, vec3 rd, float t) {
 }
 
 vec3 space(vec3 ro, vec3 rd, out float hitT) {
-  hitT = 1e6;
-  // Ground nearer than the planet and its rings hides the whole sky: no need
-  // to draw that first.
+  if (uHasSky == 1) return landscape(ro, rd, hitT);
+  // Let the mountains meet the ground before the mathematical horizon.
   float groundT = rd.y < 0.0 ? (uFloor - ro.y) / rd.y : 1e6;
-  if (groundT < 30.0) {
+  if (groundT < 85.0) {
     hitT = groundT;
-    return moonGround(ro, rd, groundT);
+    vec3 ground = moonGround(ro, rd, groundT);
+    if (groundT < 48.0) return ground;
+    return mix(ground, ridges(ro, rd, ground, false), smoothstep(48.0, 85.0, groundT));
   }
   vec3 col = vec3(0.004, 0.005, 0.010);
-  float band = exp(-pow(dot(rd, normalize(vec3(0.35, 0.55, -0.35))) * 2.0, 2.0));
+  float band = exp(-pow(abs(dot(rd, normalize(vec3(0.35, 0.55, -0.35)))) * 2.0, 2.0));
   if (band > 0.02) {
     col += vec3(0.20, 0.06, 0.30) * pow(fbm3(rd * 2.0), 3.0) * 1.8 * band;
     col += vec3(0.04, 0.12, 0.30) * pow(fbm3(rd * 3.5 + 7.0), 3.5) * 1.8 * band;
@@ -394,8 +493,9 @@ vec3 space(vec3 ro, vec3 rd, out float hitT) {
   float s = dot(rd, sunDir);
   col += vec3(1.0, 0.9, 0.75) * (smoothstep(0.9993, 0.9996, s) * 20.0 + pow(max(s, 0.0), 200.0) * 1.2);
   // A ringed planet to the front left.
-  vec3 pc = vec3(-30.0, -2.0, -62.0);
-  float r = 15.0;
+  // Celestial objects are effectively at infinity for stereo and head motion.
+  vec3 pc = ro + vec3(-33.0, 10.0, -62.0);
+  float r = 13.0;
   vec3 ringN = normalize(vec3(0.28, 1.0, 0.32));
   vec3 oc = ro - pc;
   float b = dot(oc, rd);
@@ -412,7 +512,6 @@ vec3 space(vec3 ro, vec3 rd, out float hitT) {
       float diff = max(dot(n, sunDir), 0.0);
       float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
       col = tone * (0.01 + diff * 1.0) + vec3(0.3, 0.55, 1.0) * rim * (0.15 + diff * 0.8);
-      hitT = t;
     }
   }
   if (planetT > 1e5 && b < 0.0) {
@@ -426,25 +525,43 @@ vec3 space(vec3 ro, vec3 rd, out float hitT) {
       float rr = length(ro + rd * tr - pc) / r;
       if (rr > 1.35 && rr < 2.3) {
         float bands = 0.55 + 0.45 * noise2(vec2(rr * 18.0, 0.5));
-        float edge = smoothstep(1.35, 1.45, rr) * smoothstep(2.3, 2.15, rr);
-        float gap = 1.0 - 0.8 * smoothstep(0.02, 0.0, abs(rr - 1.85));
+        float edge = smoothstep(1.35, 1.45, rr) * (1.0 - smoothstep(2.15, 2.3, rr));
+        float gap = 0.2 + 0.8 * smoothstep(0.0, 0.02, abs(rr - 1.85));
+        vec3 q = ro + rd * tr - pc;
+        float shadow = length(q - sunDir * min(dot(q, sunDir), 0.0)) / r;
+        bands *= 0.06 + 0.94 * smoothstep(0.97, 1.03, shadow);
         vec3 ring = vec3(0.85, 0.76, 0.62) * bands * 0.55;
         col = mix(col, ring, edge * gap * 0.75);
-        hitT = min(hitT, tr);
       }
     }
   }
-  // The ground farther away, up to the horizon.
-  if (groundT < hitT) {
-    hitT = groundT;
-    col = moonGround(ro, rd, groundT);
-  }
-  return col;
+  hitT = 1e6;
+  return ridges(ro, rd, col, false);
 }
 
 )"
 // MSVC limits one string literal to 16 KB: the shader is split.
-R"(// ---------------------------------------------------------------- 3: lake
+R"(
+// Analytic slope of smooth value noise. Use two crossing wave trains with
+// different speeds. Fade short waves first as the pixel footprint widens.
+vec2 waveSlope(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i), b = hash12(i + vec2(1, 0));
+  float c = hash12(i + vec2(0, 1)), d = hash12(i + vec2(1, 1));
+  return 6.0 * f * (1.0 - f) * vec2(mix(b-a, d-c, u.y), mix(c-a, d-b, u.x));
+}
+
+vec3 waterNormal(vec2 p, float pixel, float strength) {
+  mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  vec2 swell = waveSlope(p * vec2(0.75, 2.2) - vec2(0.06, 0.34) * uTime);
+  vec2 ripple = waveSlope(turn * p * vec2(3.0, 8.0) + vec2(0.3, 0.55) * uTime);
+  vec2 slope = swell * vec2(0.42, 1.0) / (1.0 + pixel * 1.6) +
+               (ripple * turn) * 0.65 / (1.0 + pixel * 6.0);
+  return normalize(vec3(strength * slope.x, 1.0, strength * slope.y));
+}
+
+// ---------------------------------------------------------------- 3: lake
 // Where the sun is in the sky photo (scene_textures.cpp turns it ahead).
 const vec3 kDuskSun = vec3(0.125, 0.079, -0.99);
 
@@ -481,7 +598,42 @@ vec3 duskView(vec3 rd) {
 
 // The sky photo where there is one, else the drawn sky and hills.
 vec3 lakeView(vec3 rd) {
-  return uHasSky == 1 ? skyPhoto(rd) : duskView(rd);
+  if (uHasSky == 0) return duskView(rd);
+  vec3 sky = skyPhoto(rd);
+  float glow = pow(max(dot(rd, normalize(kDuskSun)), 0.0), 4.0);
+  return sky * mix(vec3(0.66, 0.52, 0.51), vec3(1.25, 0.62, 0.32), glow);
+}
+
+// Four short mooring posts outside the planks, one at each corner.
+vec3 dockPosts(vec3 ro, vec3 rd, vec3 col, inout float hitT) {
+  const float radius = 0.105;
+  float top = uFloor + 0.48;
+  float a = dot(rd.xz, rd.xz);
+  for (int i = 0; i < 4; ++i) {
+    vec2 center = vec2(i < 2 ? 1.32 : -1.32, (i % 2 == 0) ? -3.0 : 4.8);
+    vec2 oc = ro.xz - center;
+    float b = dot(oc, rd.xz);
+    float disc = b*b - a * (dot(oc, oc) - radius*radius);
+    if (disc < 0.0 || a < 1e-6) continue;
+    float t = (-b - sqrt(disc)) / a;
+    if (t <= 0.0 || t >= hitT) continue;
+    vec3 p = ro + t * rd;
+    if (p.y > top) {
+      t = (top - ro.y) / rd.y;
+      p = ro + t * rd;
+      float r = length(p.xz - center);
+      if (r > radius || t <= 0.0 || t >= hitT) continue;
+      col = vec3(0.34, 0.18, 0.09) * (0.75 + 0.4 * noise2(vec2(r * 96.0, 0.0)));
+    } else {
+      vec2 n = (p.xz - center) / radius;
+      float grain = noise2(n * 13.0 + p.y);
+      float sun = max(dot(n, kDuskSun.xz), 0.0);
+      col = vec3(0.16, 0.076, 0.043) * (0.4 + sun) * (0.55 + 0.8 * grain);
+      col *= 0.35 + 0.65 * smoothstep(uFloor - 0.25, uFloor + 0.12, p.y);
+    }
+    hitT = t;
+  }
+  return col;
 }
 
 vec3 lake(vec3 ro, vec3 rd, out float hitT) {
@@ -495,35 +647,45 @@ vec3 lake(vec3 ro, vec3 rd, out float hitT) {
     hitT = tDeck;
     vec3 up = vec3(0, 1, 0);
     Tex tx = planeTex(pd, rd, tDeck, up, vec3(1, 0, 0), vec3(0, 0, 1), 1.6);
-    vec3 wood = alb(0, tx) * 3.0;
+    vec3 wood = alb(0, tx) * 1.95;
     vec3 nn = bump(0, tx, up, vec3(1, 0, 0), vec3(0, 0, 1), 1.0);
-    float edge = smoothstep(1.25, 1.15, abs(pd.x)) * smoothstep(-3.2, -3.1, pd.z);
+    float edge = (1.0 - smoothstep(1.18, 1.25, abs(pd.x))) * smoothstep(-3.2, -3.1, pd.z);
     // The low sun picks out the grain.
     float grazing = clamp(1.0 + 4.0 * (dot(nn, sunDir) - dot(up, sunDir)), 0.4, 1.8);
     vec3 light = vec3(0.30, 0.22, 0.30) + vec3(1.0, 0.62, 0.38) * 0.75 * grazing;
-    return wood * light * mix(0.5, 1.0, edge);
+    float shadow = abs(abs(pd.x - (pd.z + 3.0) * sunDir.x / sunDir.z) - 1.32);
+    light *= 1.0 - 0.62 * (1.0 - smoothstep(0.08, 0.15, shadow)) * smoothstep(-3.1, -2.9, pd.z);
+    return dockPosts(ro, rd, wood * light * mix(0.5, 1.0, edge), hitT);
   }
   // Water a little below the jetty.
   float t = (uFloor - 0.35 - ro.y) / rd.y;
   hitT = t;
   vec3 p = ro + rd * t;
-  vec2 w = p.xz * 0.6 + vec2(0.0, uTime * 0.12);
-  float hx = noise2(w + vec2(0.05, 0.0)) - noise2(w - vec2(0.05, 0.0));
-  float hz = noise2(w + vec2(0.0, 0.05)) - noise2(w - vec2(0.0, 0.05));
-  float calm = exp(-t * 0.02);  // ripples fade with distance: no shimmer
-  vec3 nrm = normalize(vec3(-hx * 0.6 * calm, 1.0, -hz * 0.6 * calm));
+  vec3 nrm = waterNormal(p.xz, footprint(t, rd.y), 0.065);
   vec3 refl = reflect(rd, nrm);
   refl.y = max(refl.y, 0.001);
   float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, nrm), 0.0), 5.0);
   vec3 col = mix(vec3(0.03, 0.025, 0.05), lakeView(normalize(refl)), 0.25 + 0.75 * fres);
-  float spec = pow(max(dot(refl, sunDir), 0.0), 120.0);
-  col += vec3(1.0, 0.65, 0.35) * spec * 2.5;
+  float spec = pow(max(dot(normalize(refl), sunDir), 0.0), 550.0);
+  col += vec3(1.0, 0.54, 0.23) * spec * 3.5;
+  vec2 delta = vec2(abs(p.x) - 1.32, min(abs(p.z + 3.0), abs(p.z - 4.8)));
+  col *= 1.0 - 0.7 * exp(-dot(delta, delta) * 4.0);
   vec3 horizon = lakeView(normalize(vec3(rd.x, 0.0005, rd.z)));
-  return mix(col, horizon * 0.8, 1.0 - exp(-t * 0.012));
+  col = mix(col, horizon, 1.0 - exp(-t * 0.006));
+  return dockPosts(ro, rd, col, hitT);
 }
 
 // ---------------------------------------------------------------- 4: loft
-vec3 loftOutside(vec3 rd) {
+vec3 loftOutside(vec3 ro, vec3 rd) {
+  if (uHasSky == 1) {
+    if (rd.y >= -0.0005) return skyPhoto(rd);
+    float t = (uFloor - 3.0 - ro.y) / rd.y;
+    vec2 water = ro.xz + rd.xz * t;
+    vec3 reflected = reflect(rd, waterNormal(water, footprint(t, rd.y), 0.13));
+    reflected.y = abs(reflected.y);
+    float depth = smoothstep(0.0, 0.23, -rd.y);
+    return mix(skyPhoto(reflected), vec3(0.013, 0.095, 0.12), 0.78 * depth);
+  }
   float e = rd.y;
   vec3 col = mix(vec3(0.95, 0.88, 0.78), vec3(0.45, 0.65, 0.95), smoothstep(-0.05, 0.6, e));
   float az = atan(rd.z, -rd.x);
@@ -531,6 +693,14 @@ vec3 loftOutside(vec3 rd) {
   if (e < skyline) col = mix(col, vec3(0.62, 0.66, 0.74), 0.7);
   if (e < -0.02) col = vec3(0.55, 0.6, 0.55);
   return col;
+}
+
+// The same window aperture drives the view, direct sun and the softened
+// reflection on the varnished floor.
+float loftWindow(vec2 w, vec2 halfSize, float aa) {
+  float mull = max(lines(w.x / 1.3, 0.05, aa / 1.3),
+                   lines(w.y / 1.2 + 0.5, 0.05, aa / 1.2));
+  return rectMask(w, halfSize, aa) * (1.0 - mull);
 }
 
 vec3 loft(vec3 ro, vec3 rd, out float hitT) {
@@ -546,9 +716,10 @@ vec3 loft(vec3 ro, vec3 rd, out float hitT) {
   // The window: most of the left wall.
   vec2 winC = vec2(-0.5, uFloor + 1.75);
   vec2 winH = vec2(2.6, 1.2);
-  vec3 sunL = normalize(vec3(-1.0, 0.85, 0.15));  // towards the window
+  vec3 sunL = normalize(vec3(-1.0, 0.48, 0.42));  // towards the window
   vec3 albedo;
   vec3 emit = vec3(0.0);
+  vec3 lamp = vec3(0.0);
   // Ambient occlusion from the nearest edges of the room.
   float dx = halfW - abs(p.x);
   float dyF = p.y - uFloor;
@@ -568,15 +739,22 @@ vec3 loft(vec3 ro, vec3 rd, out float hitT) {
     mat = 0;
     metres = 2.0;
     bumps = 1.0;
-    albedo = alb(0, planeTex(p, rd, t, n, ua, va, metres)) * 1.15;
+    albedo = alb(0, planeTex(p, rd, t, n, ua, va, metres)) * 0.86;
     // A rug in front of the viewer.
     vec2 rugP = vec2(p.x, p.z + 0.9);
     float rug = rectMask(rugP, vec2(1.7, 1.9), 0.02 + aa);
-    float border = rug * (1.0 - rectMask(rugP, vec2(1.5, 1.7), 0.02 + aa));
-    vec3 weave = alb(3, planeTex(p, rd, t, n, ua, va, 0.7)) * vec3(0.75, 0.95, 1.05);
-    albedo = mix(albedo, mix(weave, vec3(0.62, 0.55, 0.45), border), rug);
+    float border = 1.0 - rectMask(rugP, vec2(1.60, 1.80), aa);
+    vec3 weave = alb(3, planeTex(p, rd, t, n, ua, va, 0.7)) * vec3(0.19, 0.31, 0.39);
+    albedo = mix(albedo, weave * mix(vec3(1.0), vec3(2.25, 1.6, 1.2), border), rug);
     if (rug > 0.5) mat = 3;
-    ao = smoothstep(0.0, 0.7, min(min(dx, dzF), dzB)) * 0.4 + 0.6;
+    ao = 0.22 + 0.78 * smoothstep(0.0, 0.55, min(min(dx, dzF), dzB));
+    ao *= 1.0 - 0.42 * rectMask(rugP, vec2(1.73, 1.93), 0.035 + aa) * (1.0 - rug);
+    if (rd.x < -0.05) {
+      vec3 reflection = reflect(rd, n);
+      vec3 q = p + reflection * ((-halfW - p.x) / reflection.x);
+      emit += vec3(0.10, 0.13, 0.16) * loftWindow(q.zy - winC, winH, 0.36) *
+              (1.0 - rug) * (1.0 + rd.y);
+    }
   } else if (n.y < -0.5) {
     Tex ceiling = planeTex(p, rd, t, n, ua, va, metres);
     albedo = vec3(0.86, 0.84, 0.80) * detail(alb(1, ceiling), vec3(0.494, 0.446, 0.367));
@@ -587,25 +765,42 @@ vec3 loft(vec3 ro, vec3 rd, out float hitT) {
   } else {
     albedo = vec3(0.80, 0.76, 0.70) *
              detail(alb(1, planeTex(p, rd, t, n, ua, va, metres)), vec3(0.494, 0.446, 0.367));
-    if (dyF < 0.12) albedo = vec3(0.90, 0.88, 0.84);  // skirting
-    ao = (smoothstep(0.0, 0.6, dyF) * 0.35 + 0.65) * (smoothstep(0.0, 0.5, dyC) * 0.3 + 0.7);
+    if (dyF < 0.12) albedo = vec3(0.13, 0.082, 0.052);  // skirting
+    float corner = abs(n.x) > 0.5 ? min(dzF, dzB) : dx;
+    ao = (0.42 + 0.58 * smoothstep(0.0, 0.85, min(dyF, dyC))) *
+         (0.38 + 0.62 * smoothstep(0.0, 0.72, corner));
     if (n.x > 0.5) {
       vec2 w = vec2(p.z, p.y) - winC;
       float glass = rectMask(w, winH, 0.01 + aa);
       if (glass > 0.0) {
-        float mull = max(lines(w.x / 1.3, 0.05, aa / 1.3), lines(w.y / 1.2 + 0.5, 0.05, aa / 1.2));
-        vec3 view = loftOutside(normalize(vec3(-1.0, rd.y / max(abs(rd.x), 0.2), rd.z / max(abs(rd.x), 0.2))));
-        emit += view * 1.4 * glass * (1.0 - mull);
-        albedo = mix(albedo, vec3(0.15, 0.13, 0.12), glass * mull);
-        albedo *= 1.0 - glass * (1.0 - mull);
+        float pane = loftWindow(w, winH, 0.01 + aa);
+        emit += loftOutside(ro, rd) * 1.8 * pane;
+        albedo = mix(albedo, vec3(0.065, 0.052, 0.048), glass) * (1.0 - pane);
       }
     } else if (n.z > 0.5) {
-      // Behind the screen: bare brick.
+      // Recessed brick flanked by vertical oak slats and warm up/down lights.
       if (dyF >= 0.12) {
         mat = 2;
         metres = 2.0;
         bumps = 1.0;
-        albedo = alb(2, planeTex(p, rd, t, n, ua, va, metres)) * 0.85;
+        albedo = alb(2, planeTex(p, rd, t, n, ua, va, metres)) * vec3(0.68, 0.55, 0.48);
+        float edge = halfW * 0.64 - abs(p.x);
+        ao *= 1.0 - 0.65 * exp(-abs(edge) * 8.0);
+        if (edge < 0.0) {
+          mat = 0;
+          float gap = lines(edge / 0.095, 0.18, aa / 0.095);
+          albedo = alb(0, planeTex(p, rd, t, n, ua, va, metres)) *
+                   vec3(0.40, 0.33, 0.28) * (1.0 - 0.94 * gap);
+          vec2 q = vec2(abs(p.x) - halfW * 0.81, dyF - 1.83);
+          float housing = rectMask(q, vec2(0.10, 0.20), aa);
+          float height = abs(q.y) - 0.20;
+          float spread = max(0.0, height);
+          float cone = 1.0 - smoothstep(0.04 + spread * 0.22, 0.13 + spread * 0.50, abs(q.x));
+          vec3 warm = vec3(1.0, 0.52, 0.21);
+          lamp = warm * cone * smoothstep(-aa, aa, height) * 7.0 / (1.0 + 2.8 * height * height);
+          albedo = mix(albedo, vec3(0.022, 0.018, 0.015), housing);
+          emit += warm * rectMask(vec2(q.x, height), vec2(0.087, 0.012), aa) * 1.8;
+        }
       }
     } else if (n.x < -0.5) {
       // Two framed prints on the right wall.
@@ -621,29 +816,32 @@ vec3 loft(vec3 ro, vec3 rd, out float hitT) {
       }
     }
   }
+  bool windowWall = n.x > 0.5;
   n = bump(mat, planeTex(p, rd, t, n, ua, va, mat == 3 ? 0.7 : metres), n, ua, va, bumps);
-  // Sunlight through the window lands on the floor and the right wall.
-  float sun = 0.0;
-  if (n.x < 0.5) {
+  vec3 light = vec3(0.18, 0.145, 0.115) * ao + lamp;
+  if (!windowWall) {
     float s = (-halfW - p.x) / sunL.x;
     vec3 q = p + sunL * s;
-    sun = rectMask(vec2(q.z, q.y) - winC, winH * 0.97, 0.06) * max(dot(n, sunL), 0.0);
+    float sun = loftWindow(q.zy - winC, winH, aa + 0.007 * s) * max(dot(n, sunL), 0.0);
+    light += vec3(1.0, 0.76, 0.47) * sun * 3.0;
+    vec3 toWindow = vec3(-halfW, winC.y, winC.x) - p;
+    float sky = max(dot(n, normalize(toWindow)), 0.0) / (1.0 + 0.045 * dot(toWindow, toWindow));
+    light += vec3(0.46, 0.62, 0.85) * sky * ao;
   }
-  vec3 light = vec3(0.50, 0.50, 0.53) * ao + vec3(0.10, 0.07, 0.04);
-  light += vec3(1.0, 0.86, 0.66) * sun * 1.3;
-  light += vec3(0.6, 0.65, 0.75) * 0.25 * max(dot(n, vec3(1, 0, 0)), 0.0) * ao;  // window bounce
-  light += screenLight(p, n) * uScreenLight * 0.18;
+  light += screenLight(p, n) * uScreenLight * 0.25;
   return albedo * light + emit;
 }
 
+)"
+R"(
 // ---------------------------------------------------------------- 5: aurora
-vec3 auroraSky(vec3 rd) {
+vec3 auroraSky(vec3 rd, bool reflected) {
   float e = rd.y;
   vec3 col = mix(vec3(0.020, 0.040, 0.075), vec3(0.003, 0.006, 0.018), smoothstep(0.0, 0.6, e));
   // Sparse stars.
   vec3 c = floor(rd * 120.0);
   float h = hash13(c);
-  if (h > 0.982 && e > 0.03) {
+  if (!reflected && h > 0.982 && e > 0.03) {
     vec3 sp = normalize((c + hash33(c) * 0.8 + 0.1) / 120.0);
     float d = length(rd - sp);
     float size = max(gPix * 1.1, 0.0007);
@@ -652,37 +850,42 @@ vec3 auroraSky(vec3 rd) {
   vec3 moon = normalize(vec3(-0.55, 0.38, -0.74));
   float m = dot(rd, moon);
   col += vec3(0.9, 0.92, 1.0) * (smoothstep(0.99955, 0.99975, m) * 3.0 + pow(max(m, 0.0), 60.0) * 0.08);
-  float fade = smoothstep(0.03, 0.20, e) * smoothstep(0.98, 0.5, e);
+  float fade = smoothstep(0.03, 0.16, e) * (1.0 - smoothstep(0.6, 0.98, e));
   if (fade > 0.0) {
     vec3 acc = vec3(0.0);
+    float rays = 0.35 + 0.65 * noise2(vec2(rd.x * 52.0 + uTime * 0.12, rd.z * 18.0));
     for (int i = 0; i < 11; i++) {
       float layer = float(i) / 10.0;
       float h = 1.0 + layer * 0.9;
       vec2 q = rd.xz / (e + 0.04) * h;
       // A thin ribbon that winds across the sky, streaked by vertical rays.
-      float wind = q.y + 2.2 * sin(q.x * 0.22 + uTime * 0.03) + 1.6 * noise2(vec2(q.x * 0.15, 3.0));
-      float ribbon = exp(-pow((wind + 4.5) / 0.9, 2.0)) + 0.6 * exp(-pow((wind + 9.0) / 1.2, 2.0));
+      float drift = q.x + uTime * 0.045;
+      float wind = q.y + 1.15 * sin(drift * 1.1) + 0.9 * noise2(vec2(drift * 1.7, 3.0));
+      vec2 bands = (wind + vec2(3.6, 6.7)) / vec2(0.42, 0.68);
+      float ribbon = dot(exp(-bands * bands), vec2(1.0, 0.55));
       if (ribbon < 0.01) continue;
-      float rays = 0.45 + 0.55 * noise2(vec2(q.x * 2.4 + uTime * 0.05, layer * 0.5));
-      float band = ribbon * rays * (1.0 - layer) * (1.0 - layer);
-      vec3 tint = mix(vec3(0.15, 1.0, 0.55), vec3(0.60, 0.25, 1.0), smoothstep(0.35, 1.0, layer));
+      float band = ribbon * rays * (1.0 - layer);
+      vec3 tint = mix(vec3(0.08, 1.0, 0.51), vec3(0.56, 0.22, 1.0), smoothstep(0.12, 0.85, layer));
       acc += tint * band;
     }
-    col += acc * fade * 0.14;
+    col += acc * fade * 0.16;
   }
   return col;
 }
 
 vec3 aurora(vec3 ro, vec3 rd, out float hitT) {
   hitT = 1e6;
-  vec3 haze = vec3(0.035, 0.060, 0.095);
-  if (rd.y > 0.07) return auroraSky(rd);  // above the highest ridge
-  if (rd.y > -0.001) {
-    vec2 ring = normalize(vec2(-rd.z, rd.x));
-    float ridge = 0.008 + 0.06 * pow(fbm2(ring * 2.6 + 5.0), 1.5);
-    if (rd.y > ridge) return auroraSky(rd);
-    float snowCap = smoothstep(ridge - 0.012, ridge, rd.y);
-    return mix(vec3(0.020, 0.032, 0.055), vec3(0.10, 0.14, 0.20), snowCap) * 1.2 + haze * 0.5;
+  float bank = rd.y + (ro.y - uFloor) / 85.0;
+  if (bank >= 0.0) {
+    vec3 col = ridges(ro, rd, auroraSky(rd, false), true);
+    if (bank > 0.075) return col;
+    // Conifers at the waterline.
+    vec2 dir = normalize(rd.xz + ro.xz / 85.0);
+    float grove = noise2(dir * 14.0);
+    float tree = atan(dir.x, dir.y) * (704.0 / 6.2831853);
+    float h = 0.006 + grove * (0.018 + 0.048 * hash11(floor(tree)));
+    float tip = h * (1.0 - 1.6 * abs(fract(tree) - 0.5)) + 0.009 * noise2(dir * 110.0);
+    return mix(col, vec3(0.003, 0.009, 0.014), smoothstep(-gPix, gPix, tip - bank));
   }
   float t = (uFloor - ro.y) / rd.y;
   hitT = t;
@@ -695,7 +898,15 @@ vec3 aurora(vec3 ro, vec3 rd, out float hitT) {
   vec3 light = vec3(0.018, 0.028, 0.045) + vec3(0.10, 0.11, 0.14) * max(dot(nrm, moon), 0.0) +
                vec3(0.007, 0.035, 0.02);  // green glow from the sky
   vec3 col = snow * light + screenLight(p, nrm) * uScreenLight * 0.05;
-  return mix(col, haze, 1.0 - exp(-t * 0.03));
+  // Snow blown off the smoother lake ice in patches. Filter the shoreline
+  // and normal detail as they become subpixel at grazing angles.
+  if (length(p.xz) < 3.0) return col;
+  float coast = 4.8 + 3.5 * fbm2(p.xz * 0.35);
+  float ice = smoothstep(coast - 1.5, coast + 0.5, length(p.xz));
+  vec3 reflection = reflect(rd, normalize(mix(up, nrm, 0.12 * exp(-t * 0.025))));
+  vec3 lake = vec3(0.008, 0.018, 0.032) + 0.42 * auroraSky(reflection, true);
+  lake += vec3(0.013, 0.024, 0.034) * noise2(p.xz * vec2(0.5, 1.7)) * exp(-t * 0.055);
+  return mix(col, lake, ice) * (1.0 - 0.7 * smoothstep(54.0, 85.0, t));
 }
 
 )"
@@ -745,7 +956,13 @@ vec3 skyline(vec3 rd, float cell, float minH, float maxH, float shade, inout boo
 vec3 city(vec3 ro, vec3 rd, out float hitT) {
   hitT = 1e6;
   // The photo of a real skyline, where there is one.
-  if (uHasSky == 1 && rd.y > -0.0005) return skyPhoto(rd);
+  if (uHasSky == 1 && rd.y > -0.0005) {
+    // Sharpen only the skyline. The moving reflections below need the
+    // standard filter to avoid flickering as the water normal changes.
+    vec2 uv = vec2(uSkyFront + atan(rd.x, -rd.z) / 6.2831853,
+                   acos(clamp(rd.y, 0.0, 1.0)) / 1.5707963);
+    return invAces(min(photoDetail(uSky, uv), vec3(0.99))) / gExposure;
+  }
   vec3 sky = citySky(rd, 1.0);
   if (rd.y > -0.0005) {
     bool hit = false;
@@ -755,7 +972,7 @@ vec3 city(vec3 ro, vec3 rd, out float hitT) {
     if (hit) return mix(farB, sky, 0.45);
     return sky;
   }
-  // The terrace, then the city far below beyond its glass railing.
+  // The terrace, then the river below its glass railing.
   float t = (uFloor - ro.y) / rd.y;
   vec3 p = ro + rd * t;
   float r = length(p.xz);
@@ -765,7 +982,7 @@ vec3 city(vec3 ro, vec3 rd, out float hitT) {
     float aa = footprint(t, rd.y);
     vec3 up = vec3(0, 1, 0);
     Tex tx = planeTex(p, rd, t, up, vec3(1, 0, 0), vec3(0, 0, 1), 2.0);
-    vec3 col = alb(0, tx) * 0.16;
+    vec3 col = alb(0, tx) * vec3(0.075, 0.085, 0.13);
     // Polished stone: the city mirrored, a little blurred by the bumps.
     vec3 refl = reflect(rd, bump(0, tx, up, vec3(1, 0, 0), vec3(0, 0, 1), 0.25));
     bool hit = false;
@@ -777,24 +994,42 @@ vec3 city(vec3 ro, vec3 rd, out float hitT) {
       if (!hit) mirrored = citySky(refl, 0.0);
     }
     float fres = 0.05 + 0.6 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-    col += mirrored * fres * 0.6;
-    col += screenLight(p, vec3(0, 1, 0)) * uScreenLight * 0.10;
+    col += mirrored * fres * 0.85;
+    col += screenLight(p, up) * uScreenLight * 0.065;
     // A warm light strip along the foot of the railing.
-    col += vec3(1.0, 0.7, 0.4) * 0.6 * (1.0 - smoothstep(0.03, 0.03 + aa, abs(r - (kEdge - 0.1))));
+    float strip = abs(r - (kEdge - 0.1));
+    col += vec3(1.0, 0.57, 0.25) * (0.055 * exp(-strip * 4.0) +
+           0.75 * (1.0 - smoothstep(0.012, 0.012 + aa, strip)));
     return col;
   }
-  // Below the horizon beyond the edge: haze and street lights.
-  vec3 below = mix(vec3(0.09, 0.05, 0.05), vec3(0.015, 0.012, 0.02), smoothstep(0.0, 0.4, -rd.y));
-  // Streets: a soft, uneven glow rather than single lights, which would
-  // flicker at this distance.
-  float streets = fbm2(vec2(atan(rd.x, -rd.z) * 9.0, log(-rd.y + 0.01) * 4.0));
-  below += vec3(1.0, 0.55, 0.25) * 0.06 * smoothstep(0.5, 0.8, streets) * smoothstep(0.5, 0.02, -rd.y);
-  // The glass railing: a faint tint up to its top rail.
+  // Vertical streaks of light on the river come from the same skyline.
+  float waterT = (uFloor - 4.0 - ro.y) / rd.y;
+  vec2 water = ro.xz + rd.xz * waterT;
+  vec3 normal = waterNormal(water * 0.45, footprint(waterT, rd.y) * 0.45, 0.12);
+  vec3 mirror = reflect(rd, normal);
+  mirror.y = abs(mirror.y);
+  bool building = false;
+  vec3 lights = uHasSky == 1 ? skyPhoto(mirror) :
+                skyline(mirror, 0.055, 0.03, 0.20, 1.0, building) + sky * 0.2;
+  vec3 below = vec3(0.003, 0.007, 0.016) + lights * (0.16 + 0.62 * exp(rd.y * 21.0));
+
+  // Intersect the circular balustrade in world space so the cap and the
+  // joints between panes move consistently as the viewer leans.
   vec2 dir = normalize(rd.xz);
-  float tr = (kEdge - dot(ro.xz, dir)) / length(rd.xz);
-  float y = ro.y + rd.y * tr;
-  float glass = step(y, uFloor + 1.05);
-  return mix(below, below * 0.8 + vec3(0.01, 0.015, 0.02), glass);
+  float b = dot(ro.xz, dir);
+  float tr = (sqrt(max(0.0, b*b + kEdge*kEdge - dot(ro.xz, ro.xz))) - b) / length(rd.xz);
+  vec3 rail = ro + rd * tr;
+  float y = rail.y - uFloor;
+  float aa = gPix * tr;
+  if (y > 1.07 + aa) return below;
+  float panel = atan(rail.x, -rail.z) * (20.0 / 6.2831853);
+  float joint = 1.0 - smoothstep(0.004, 0.004 + aa * 0.53, abs(fract(panel) - 0.5));
+  float cap = 1.0 - smoothstep(0.02, 0.02 + aa, abs(y - 1.05));
+  vec3 metal = vec3(0.008, 0.011, 0.019) + vec3(0.13, 0.16, 0.23) *
+               smoothstep(1.05, 1.07, y);
+  vec3 glass = below * vec3(0.72, 0.86, 0.92) + vec3(0.004, 0.009, 0.014);
+  glass += vec3(0.15, 0.07, 0.025) * exp(-y * 9.0);
+  return mix(mix(below, glass, 1.0 - smoothstep(1.05, 1.07, y)), metal, max(cap, joint));
 }
 
 // ---------------------------------------------------------------- 7: beach
@@ -817,56 +1052,60 @@ vec3 daySky(vec3 rd) {
   return col;
 }
 
-// The sky photo where there is one, else the drawn sky.
-vec3 beachSky(vec3 rd) {
-  return uHasSky == 1 ? skyPhoto(rd) : daySky(rd);
-}
-
 vec3 beach(vec3 ro, vec3 rd, out float hitT) {
+  if (uHasSky == 1) return landscape(ro, rd, hitT);
+  // Fallback for installations with just the original sand materials.
   hitT = 1e6;
   vec3 sunDir = normalize(kDaySun);
-  if (rd.y > -0.0005) return beachSky(rd);
+  if (rd.y > -0.0005) return daySky(rd);
   float t = (uFloor - ro.y) / rd.y;
   hitT = t;
   vec3 p = ro + rd * t;
-  float shore = -9.0 + 1.2 * sin(p.x * 0.12) + 0.6 * sin(p.x * 0.31 + 1.0);
-  vec3 horizon = beachSky(normalize(vec3(rd.x, 0.0005, rd.z)));
-  if (p.z > shore) {
+  float shore = -6.3 + 1.3 * sin(p.x * 0.20) + 0.65 * sin(p.x * 0.47 + 1.0);
+  float pixel = footprint(t, rd.y);
+  float tide = 0.64 * sin(uTime * 0.64 + p.x * 0.21) + 0.38 * noise2(p.xz * 0.6);
+  float depth = shore + tide - p.z;
+  vec3 horizon = daySky(normalize(vec3(rd.x, 0.0005, rd.z)));
+  vec3 col = vec3(0.0);
+  float edge = 0.18 + min(pixel, 0.45);
+  if (depth < edge) {
     // Sand, darker where it is wet.
     vec3 up = vec3(0, 1, 0);
     Tex tx = planeTex(p, rd, t, up, vec3(1, 0, 0), vec3(0, 0, 1), 1.5);
-    float wet = smoothstep(shore + 1.8, shore + 0.2, p.z);
+    float wet = 1.0 - smoothstep(0.55, 2.25, p.z - shore + 0.65 * noise2(p.xz * 0.95));
     vec3 nrm = bump(wet > 0.5 ? 1 : 0, tx, up, vec3(1, 0, 0), vec3(0, 0, 1), 1.0);
-    vec3 sand = albLarge(0, tx, p.xz) * vec3(1.75, 1.65, 1.75);
-    sand = mix(sand, alb(1, tx) * 2.6, wet);
-    float swash = 0.5 + 0.5 * sin(uTime * 0.5 + p.x * 0.08);
-    float foam = smoothstep(shore + 0.9 * swash + 0.15, shore + 0.9 * swash, p.z) * (0.6 + 0.4 * noise2(p.xz * 3.0 + uTime * 0.3));
+    vec3 sand = albLarge(0, tx, p.xz) * vec3(1.43, 1.29, 1.22);
+    sand = mix(sand, alb(1, tx) * 1.3, wet);
     vec3 light = vec3(0.35, 0.42, 0.55) + vec3(1.0, 0.92, 0.80) * max(dot(nrm, sunDir), 0.0) * 1.1;
-    vec3 col = mix(sand, vec3(0.95), foam * 0.8) * light;
-    return mix(col, horizon, 1.0 - exp(-t * 0.003));
+    vec3 refl = reflect(rd, normalize(mix(vec3(0, 1, 0), nrm, 0.12)));
+    col = mix(sand * light, daySky(refl), 0.55 * wet * wet * pow(1.0 + rd.y, 3.0));
   }
-  // The sea.
-  vec2 w = p.xz * vec2(0.25, 0.5) + vec2(uTime * 0.05, uTime * 0.12);
-  float hx = noise2(w + vec2(0.05, 0.0)) - noise2(w - vec2(0.05, 0.0));
-  float hz = noise2(w + vec2(0.0, 0.05)) - noise2(w - vec2(0.0, 0.05));
-  float calm = exp(-t * 0.015);
-  vec3 nrm = normalize(vec3(-hx * 0.7 * calm, 1.0, -hz * 0.7 * calm));
-  vec3 refl = reflect(rd, nrm);
-  refl.y = max(refl.y, 0.001);
-  float fres = 0.03 + 0.97 * pow(1.0 - max(dot(-rd, nrm), 0.0), 5.0);
-  float depth = smoothstep(0.0, 25.0, shore - p.z);
-  vec3 water = mix(vec3(0.05, 0.50, 0.52), vec3(0.01, 0.12, 0.28), depth);
-  vec3 col = mix(water * (0.6 + 0.4 * max(dot(nrm, sunDir), 0.0)), beachSky(normalize(refl)), fres);
-  col += vec3(1.0, 0.95, 0.85) * pow(max(dot(refl, sunDir), 0.0), 180.0) * 3.0 * calm;
-  float breaker = smoothstep(1.2, 0.0, abs(shore - 3.0 + 0.6 * sin(uTime * 0.4 + p.x * 0.05) - p.z));
-  col = mix(col, vec3(0.92), breaker * 0.5 * (0.5 + 0.5 * noise2(p.xz * 2.0)));
-  return mix(col, horizon, 1.0 - exp(-t * 0.0025));
+  if (depth > -edge) {
+    vec3 nrm = waterNormal(p.xz, pixel, 0.16);
+    vec3 refl = reflect(rd, nrm);
+    refl.y = abs(refl.y);
+    float fres = 0.025 + 0.8 * pow(1.0 - clamp(dot(-rd, nrm), 0.0, 1.0), 5.0);
+    vec3 water = mix(vec3(0.055, 0.32, 0.30), vec3(0.006, 0.065, 0.15), smoothstep(0.0, 14.0, depth));
+    vec3 sea = mix(water * (0.55 + max(dot(nrm, sunDir), 0.0)), daySky(refl), fres);
+    sea += vec3(1.0, 0.95, 0.85) * pow(max(dot(refl, sunDir), 0.0), 210.0) * 3.0;
+    col = mix(col, sea, smoothstep(-edge, edge, depth));
+  }
+  if (depth > -0.5 && depth < 9.0) {
+    // Broken wave crests and foam carried back off the beach.
+    float wash = fbm2(p.xz * vec2(1.4, 2.6) - vec2(0.0, uTime * 0.45));
+    float crest = sin(depth * 1.7 + uTime * 1.1 + wash * 3.0 + p.x * 0.28);
+    float foam = 1.0 - smoothstep(0.02, 0.5, abs(depth + wash * 0.5 - 0.34));
+    foam += smoothstep(0.62, 1.0, crest) * (1.0 - smoothstep(2.0, 8.0, depth)) *
+            smoothstep(-0.15, 0.75, depth);
+    col = mix(col, vec3(1.12, 1.21, 1.22), min(foam, 1.0) * smoothstep(0.24, 0.72, wash));
+  }
+  return mix(col, horizon, 1.0 - exp(-t * 0.004));
 }
 
 // ---------------------------------------------------------------- 8: light
 vec3 lightScene(vec3 ro, vec3 rd, out float hitT) {
   hitT = 1e6;
-  vec3 sky = mix(vec3(0.96, 0.96, 0.97), vec3(0.78, 0.82, 0.88), smoothstep(0.0, 0.8, rd.y));
+  vec3 sky = mix(vec3(1.12, 1.12, 1.14), vec3(0.64, 0.81, 1.08), smoothstep(0.0, 0.8, rd.y));
   if (rd.y > -0.002) return sky;
   float t = (uFloor - ro.y) / rd.y;
   hitT = t;
@@ -874,10 +1113,14 @@ vec3 lightScene(vec3 ro, vec3 rd, out float hitT) {
   float aa = footprint(t, rd.y);
   float r = length(p.xz);
   Tex tx = planeTex(p, rd, t, vec3(0, 1, 0), vec3(1, 0, 0), vec3(0, 0, 1), 1.6);
+  vec3 normal = bump(0, tx, vec3(0, 1, 0), vec3(1, 0, 0), vec3(0, 0, 1), 0.45);
   vec3 col = vec3(0.80, 0.80, 0.82) * detail(alb(0, tx), vec3(0.442, 0.337, 0.193));
+  vec3 window = normalize(vec3(-0.9, 0.48, -0.45));
+  float sheen = pow(max(dot(reflect(rd, normal), window), 0.0), 12.0);
+  col += vec3(0.82, 0.72, 0.56) * sheen + screenLight(p, normal) * uScreenLight * 0.45;
   // Soft shadow under the screen and around the viewer.
   vec2 s = (p.xz - vec2(uScreenC.x, uScreenC.z)) / vec2(uScreenS.x * 0.6 + 0.3, 0.6);
-  col *= 1.0 - 0.18 * exp(-dot(s, s));
+  col *= 1.0 - 0.38 * exp(-dot(s, s));
   col *= 1.0 - 0.12 * exp(-r * r / 0.4);
   float rings = 1.0 - smoothstep(0.01, 0.01 + aa, abs(r - 2.2));
   col = mix(col, vec3(0.70, 0.72, 0.76), rings * 0.6);
@@ -943,6 +1186,12 @@ void main() {
 }  // namespace
 
 struct EnvironmentRenderer::Functions {
+  // Uniform locations and texture units stay fixed for this linked program.
+  struct Uniforms {
+    GLint rot, eye, tan, env, passthrough, floor, screenC, screenS, screenLight;
+    GLint beam, beamA, beamB, time, encode, hasSky, skyFront;
+  } uniforms{};
+
   GLuint(APIENTRY* CreateShader)(GLenum) = nullptr;
   void(APIENTRY* ShaderSource)(GLuint, GLsizei, const GLchar* const*, const GLint*) = nullptr;
   void(APIENTRY* CompileShader)(GLuint) = nullptr;
@@ -997,7 +1246,14 @@ struct EnvironmentRenderer::Functions {
 };
 
 EnvironmentRenderer::~EnvironmentRenderer() {
-  if (worker_.joinable()) worker_.join();
+  if (worker_.joinable()) {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      cancelled_ = true;
+    }
+    changed_.notify_one();
+    worker_.join();
+  }
   DropTextures(textures_);
   DropTextures(upload_);
   if (fallback_colour_ != 0) glDeleteTextures(1, &fallback_colour_);
@@ -1056,6 +1312,29 @@ bool EnvironmentRenderer::Init(const std::string& fragment_source) {
     return false;
   }
   program_ = program;
+  auto at = [&](const char* name) { return f_->GetUniformLocation(program_, name); };
+  auto& u = f_->uniforms;
+  u.rot = at("uRot");
+  u.eye = at("uEye");
+  u.tan = at("uTan");
+  u.env = at("uEnv");
+  u.passthrough = at("uPassthrough");
+  u.floor = at("uFloor");
+  u.screenC = at("uScreenC");
+  u.screenS = at("uScreenS");
+  u.screenLight = at("uScreenLight");
+  u.beam = at("uBeam");
+  u.beamA = at("uBeamA");
+  u.beamB = at("uBeamB");
+  u.time = at("uTime");
+  u.encode = at("uEncode");
+  u.hasSky = at("uHasSky");
+  u.skyFront = at("uSkyFront");
+  static const char* const kSamplers[kTextureSlots] = {
+      "uSky", "uAlb0", "uAlb1", "uAlb2", "uAlb3", "uNor0", "uNor1", "uNor2", "uNor3"};
+  f_->UseProgram(program_);
+  for (int i = 0; i < kTextureSlots; i++) f_->Uniform1i(at(kSamplers[i]), i);
+  f_->UseProgram(0);
   f_->GenVertexArrays(1, &vertex_array_);
   MakeFallbacks();
   Log("environment: ready");
@@ -1087,155 +1366,148 @@ void EnvironmentRenderer::DropTextures(GLuint* textures) {
 }
 
 void EnvironmentRenderer::StartDecode(int environment) {
-  decoding_ = environment;
-  decoded_ = false;
-  decode_ok_ = false;
   files_ = SceneImageFiles(environment);
-  images_.clear();
+  if (files_.empty()) return;
+  decoding_ = environment;
+  cancelled_ = decoded_ = decode_ok_ = false;
+  GLint max_texture = 0;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture);
+  if (max_texture > 0) {
+    for (auto& file : files_) file.max_width = std::min(file.max_width, max_texture);
+  }
   worker_ = std::thread([this] {
-    std::vector<SceneImage> images(files_.size());
+    SceneImage image;
     bool ok = true;
     for (size_t i = 0; i < files_.size() && ok; i++) {
-      ok = DecodeSceneImage(files_[i].path, files_[i].max_width, &images[i]);
+      ok = DecodeSceneImage(files_[i].path, files_[i].max_width, kUploadBytes, image, [&] {
+        std::unique_lock<std::mutex> lock(mutex_);
+        changed_.wait(lock, [this] { return cancelled_ || pending_.rows == 0; });
+        if (cancelled_) return false;
+        pending_file_ = i;
+        std::swap(image, pending_);
+        changed_.notify_one();
+        return true;
+      });
     }
-    images_ = std::move(images);
+    std::lock_guard<std::mutex> lock(mutex_);
     decode_ok_ = ok;
     decoded_ = true;
+    changed_.notify_one();
   });
 }
 
-bool EnvironmentRenderer::Upload(size_t budget) {
+void EnvironmentRenderer::Upload(const SceneImageFile& file, const SceneImage& image) {
   glPixelStorei(CBGL_UNPACK_ROW_LENGTH, 0);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-  while (upload_image_ < images_.size() && budget > 0) {
-    const SceneImage& image = images_[upload_image_];
-    const SceneImageFile& file = files_[upload_image_];
-    GLuint& texture = upload_[file.slot];
-    if (upload_row_ == 0) {
-      if (texture != 0) glDeleteTextures(1, &texture);
-      glGenTextures(1, &texture);
-      glBindTexture(GL_TEXTURE_2D, texture);
-      glTexImage2D(GL_TEXTURE_2D, 0, file.srgb ? CBGL_SRGB8_ALPHA8 : CBGL_RGBA8, image.width,
-                   image.height, 0, CBGL_BGRA, GL_UNSIGNED_BYTE, nullptr);
-    }
+  GLuint& texture = upload_[file.slot];
+  if (image.row == 0) {
+    glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
-    const size_t row_bytes = static_cast<size_t>(image.width) * 4;
-    const int rows = std::max(1, std::min(image.height - upload_row_,
-                                          static_cast<int>(budget / row_bytes)));
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, upload_row_, image.width, rows, CBGL_BGRA,
-                    GL_UNSIGNED_BYTE, image.pixels.data() + upload_row_ * row_bytes);
-    upload_row_ += rows;
-    budget -= std::min(budget, rows * row_bytes);
-    if (upload_row_ >= image.height) {
-      f_->GenerateMipmap(GL_TEXTURE_2D);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-      // The sky photo ends at the horizon and the zenith; materials tile.
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,
-                      file.slot == kSkySlot ? CBGL_CLAMP_TO_EDGE : GL_REPEAT);
-      // Sharp floors at a glancing angle. Not every driver has it; a refusal
-      // only sets an error flag, cleared.
-      glTexParameterf(GL_TEXTURE_2D, CBGL_TEXTURE_MAX_ANISOTROPY, 8.0f);
-      while (glGetError() != GL_NO_ERROR) {
-      }
-      upload_image_++;
-      upload_row_ = 0;
+    glTexImage2D(GL_TEXTURE_2D, 0, file.srgb ? CBGL_SRGB8_ALPHA8 : CBGL_RGBA8, image.width,
+                 image.height, 0, CBGL_BGRA, GL_UNSIGNED_BYTE, nullptr);
+    if (file.slot == kSkySlot) {
+      Log("surroundings %d: panorama %dx%d", decoding_, image.width, image.height);
+    }
+  } else {
+    glBindTexture(GL_TEXTURE_2D, texture);
+  }
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, image.row, image.width, image.rows, CBGL_BGRA,
+                  GL_UNSIGNED_BYTE, image.pixels.data());
+  if (image.row + image.rows == image.height) {
+    f_->GenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,
+                    file.slot == kSkySlot ? CBGL_CLAMP_TO_EDGE : GL_REPEAT);
+    glTexParameterf(GL_TEXTURE_2D, CBGL_TEXTURE_MAX_ANISOTROPY, 8.0f);
+    while (glGetError() != GL_NO_ERROR) {
     }
   }
   glBindTexture(GL_TEXTURE_2D, 0);
-  return upload_image_ >= images_.size();
 }
 
 void EnvironmentRenderer::Update(int environment) {
-  // The shown pictures go as soon as another scene is wanted: only one
-  // scene's are in video memory.
-  if (textures_for_ != environment) {
+  if (!ready() || textures_for_ == environment) return;
+  if (textures_for_ >= 0) {
     DropTextures(textures_);
     textures_for_ = -1;
   }
-  if (decoding_ >= 0 && decoded_) {
-    if (worker_.joinable()) worker_.join();
-    const int done = decoding_;
-    decoding_ = -1;
-    if (!decode_ok_) {
+  if (decoding_ >= 0) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (decoding_ != environment) cancelled_ = true;
+    if (pending_.rows != 0) {
+      if (!cancelled_) Upload(files_[pending_file_], pending_);
+      pending_.rows = 0;
+      changed_.notify_one();
+    }
+    if (!decoded_) return;
+    lock.unlock();
+    worker_.join();
+    pending_ = {};
+    const int done = std::exchange(decoding_, -1);
+    if (!cancelled_ && decode_ok_) {
+      for (int i = 0; i < kTextureSlots; i++) textures_[i] = std::exchange(upload_[i], 0);
+      textures_for_ = done;
+      Log("surroundings %d: pictures shown", done);
+      return;
+    }
+    DropTextures(upload_);
+    if (!cancelled_) {
       Log("surroundings %d: pictures missing, drawn without them", done);
       failed_ = done;
-      images_.clear();
-    } else if (done == environment) {
-      uploading_ = done;
-      upload_image_ = 0;
-      upload_row_ = 0;
-    } else {
-      images_.clear();
     }
   }
-  if (uploading_ >= 0) {
-    if (uploading_ != environment) {
-      DropTextures(upload_);
-      uploading_ = -1;
-      images_.clear();
-    } else if (Upload(kUploadBytes)) {
-      for (int i = 0; i < kTextureSlots; i++) textures_[i] = std::exchange(upload_[i], 0);
-      textures_for_ = std::exchange(uploading_, -1);
-      images_.clear();
-      Log("surroundings %d: pictures shown", textures_for_);
-    }
-  }
-  if (textures_for_ != environment && decoding_ < 0 && uploading_ < 0 &&
-      environment != failed_ && !SceneImageFiles(environment).empty()) {
+  if (environment > kEnvNone && environment < kEnvPassthrough && environment != failed_) {
     StartDecode(environment);
   }
 }
 
 void EnvironmentRenderer::Preload(int environment) {
-  if (program_ == 0) return;
   Update(environment);
-  if (decoding_ >= 0 && worker_.joinable()) worker_.join();
-  Update(environment);
-  while (uploading_ >= 0) Update(environment);
+  while (decoding_ >= 0) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    changed_.wait(lock, [this] { return pending_.rows != 0 || decoded_; });
+    lock.unlock();
+    Update(environment);
+  }
 }
 
 void EnvironmentRenderer::Render(int width, int height, const EyeView& eye,
                                  const SceneInfo& scene, bool srgb_target) {
   if (program_ == 0) return;
-  Update(scene.environment);
   // Still loading a scene's pictures: black (they arrive within a second).
-  const bool loading = textures_for_ != scene.environment &&
-                       (decoding_ == scene.environment || uploading_ == scene.environment);
+  const bool loading = decoding_ >= 0;
   glViewport(0, 0, width, height);
   glDisable(GL_SCISSOR_TEST);
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_BLEND);
   f_->UseProgram(program_);
   f_->BindVertexArray(vertex_array_);
-  auto at = [&](const char* name) { return f_->GetUniformLocation(program_, name); };
+  const auto& u = f_->uniforms;
   const bool have = textures_for_ == scene.environment;
-  static const char* const kSamplers[kTextureSlots] = {
-      "uSky", "uAlb0", "uAlb1", "uAlb2", "uAlb3", "uNor0", "uNor1", "uNor2", "uNor3"};
   for (int i = 0; i < kTextureSlots; i++) {
     GLuint texture = have ? textures_[i] : 0;
     if (texture == 0) texture = i >= NormalSlot(0) ? fallback_normal_ : fallback_colour_;
     f_->ActiveTexture(CBGL_TEXTURE0 + i);
     glBindTexture(GL_TEXTURE_2D, texture);
-    f_->Uniform1i(at(kSamplers[i]), i);
   }
-  f_->UniformMatrix3fv(at("uRot"), 1, GL_FALSE, eye.rotation);
-  f_->Uniform3fv(at("uEye"), 1, eye.position);
-  f_->Uniform4f(at("uTan"), eye.tan_left, eye.tan_right, eye.tan_down, eye.tan_up);
-  f_->Uniform1i(at("uEnv"), loading ? 0 : scene.environment);
-  f_->Uniform1i(at("uPassthrough"), scene.passthrough ? 1 : 0);
-  f_->Uniform1f(at("uFloor"), scene.floor_y);
-  f_->Uniform3fv(at("uScreenC"), 1, scene.screen_center);
-  f_->Uniform2f(at("uScreenS"), scene.screen_size[0], scene.screen_size[1]);
-  f_->Uniform1f(at("uScreenLight"), scene.screen_light);
-  f_->Uniform1i(at("uBeam"), scene.beam ? 1 : 0);
-  f_->Uniform3fv(at("uBeamA"), 1, scene.beam_from);
-  f_->Uniform3fv(at("uBeamB"), 1, scene.beam_to);
-  f_->Uniform1f(at("uTime"), scene.time);
-  f_->Uniform1i(at("uEncode"), srgb_target ? 0 : 1);
-  f_->Uniform1i(at("uHasSky"), have && textures_[kSkySlot] != 0 ? 1 : 0);
-  f_->Uniform1f(at("uSkyFront"), SkyFront(scene.environment));
+  f_->UniformMatrix3fv(u.rot, 1, GL_FALSE, eye.rotation);
+  f_->Uniform3fv(u.eye, 1, eye.position);
+  f_->Uniform4f(u.tan, eye.tan_left, eye.tan_right, eye.tan_down, eye.tan_up);
+  f_->Uniform1i(u.env, loading ? 0 : scene.environment);
+  f_->Uniform1i(u.passthrough, scene.passthrough ? 1 : 0);
+  f_->Uniform1f(u.floor, scene.floor_y);
+  f_->Uniform3fv(u.screenC, 1, scene.screen_center);
+  f_->Uniform2f(u.screenS, scene.screen_size[0], scene.screen_size[1]);
+  f_->Uniform1f(u.screenLight, scene.screen_light);
+  f_->Uniform1i(u.beam, scene.beam ? 1 : 0);
+  f_->Uniform3fv(u.beamA, 1, scene.beam_from);
+  f_->Uniform3fv(u.beamB, 1, scene.beam_to);
+  f_->Uniform1f(u.time, scene.time);
+  f_->Uniform1i(u.encode, srgb_target ? 0 : 1);
+  f_->Uniform1i(u.hasSky, have && textures_[kSkySlot] != 0 ? 1 : 0);
+  f_->Uniform1f(u.skyFront, SkyFront(scene.environment));
   glDrawArrays(GL_TRIANGLES, 0, 3);
   for (int i = kTextureSlots - 1; i >= 0; i--) {
     f_->ActiveTexture(CBGL_TEXTURE0 + i);

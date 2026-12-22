@@ -17,6 +17,40 @@ void main() {
   tearDown(() => db.close());
 
   test(
+    'window validation sees external writes and clears with equal counts',
+    () async {
+      final other = SubtitleCache(openDatabase: () async => db);
+      final empty = await cache.read('video', 0, 8000);
+      expect(empty.chunkCount, 0);
+      expect(await cache.isCurrent('video', empty.revision, 0), isTrue);
+      await other.save('video', empty.revision, 0, 8000, [
+        const LocalSubtitleCue(1000, 4000, 'one', 'một'),
+      ]);
+      await other.save('video', empty.revision, 8000, 16000, [
+        const LocalSubtitleCue(9000, 11000, 'two', 'hai'),
+      ]);
+      expect(await cache.isCurrent('video', empty.revision, 0), isFalse);
+      final saved = await cache.read('video', 0, 8000);
+      expect(saved.ranges, hasLength(1));
+      expect(saved.chunkCount, 2);
+      expect(await cache.isCurrent('video', saved.revision, 2), isTrue);
+      final window = await cache.readWindow(
+        'video',
+        saved.revision,
+        8000,
+        16000,
+      );
+      expect(window.single.text, 'hai');
+      await other.clear(key: 'video');
+      expect(await cache.isCurrent('video', empty.revision, 0), isFalse);
+      await other.save('video', await other.revision(), 0, 8000, [
+        const LocalSubtitleCue(1000, 4000, 'new', 'mới'),
+      ]);
+      expect(await cache.readWindow('video', saved.revision, 0, 8000), isEmpty);
+    },
+  );
+
+  test(
     'cache reads stay available during another connection\'s write',
     () async {
       final dir = await Directory.systemTemp.createTemp('subtitle-read-lock-');

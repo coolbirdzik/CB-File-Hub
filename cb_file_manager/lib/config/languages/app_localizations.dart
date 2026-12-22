@@ -83,6 +83,10 @@ abstract class AppLocalizations {
   String get aiSubtitleFollowApp;
   String get aiSubtitleAuto;
   String get aiSubtitleBilingual;
+  String get aiSubtitleTiming;
+  String get aiSubtitleEarlier;
+  String get aiSubtitleLater;
+  String get aiSubtitleResetTiming;
   String get aiSubtitleManage;
   String get aiSubtitleFilesSection;
   String get aiSubtitleFileAppOnly;
@@ -2706,6 +2710,7 @@ abstract class AppLocalizations {
   String get linkVrBackToFiles;
   String get linkVrRemoteTitle;
   String get linkVrRemoteHint;
+  String get linkVrFollowCaptions;
   String get vpSleepTimer;
   String get vpSleepTimerActive;
   String get vpVideoSettings;

@@ -25,9 +25,15 @@ class LocalSubtitleCue {
 
 class SubtitleCacheSnapshot {
   final int revision;
+  final int chunkCount;
   final List<SubtitleTimeRange> ranges;
   final List<LocalSubtitleCue> cues;
-  const SubtitleCacheSnapshot(this.revision, this.ranges, this.cues);
+  const SubtitleCacheSnapshot(
+    this.revision,
+    this.ranges,
+    this.cues, {
+    this.chunkCount = 0,
+  });
 }
 
 class SubtitleCacheStats {
@@ -140,14 +146,52 @@ class SubtitleCache {
       }
       final payload = row['cues'] as String?;
       if (payload != null) {
-        cues.addAll(
-          (jsonDecode(payload) as List).map(
-            (c) => LocalSubtitleCue.fromJson(c as List<dynamic>),
-          ),
-        );
+        cues.addAll(_decodeCues(payload));
       }
     }
-    return SubtitleCacheSnapshot(rows.first['revision'] as int, ranges, cues);
+    return SubtitleCacheSnapshot(
+      rows.first['revision'] as int,
+      ranges,
+      cues,
+      chunkCount: rows.first['start_ms'] == null ? 0 : rows.length,
+    );
+  }
+
+  static Iterable<LocalSubtitleCue> _decodeCues(String payload) =>
+      (jsonDecode(payload) as List).map(
+        (c) => LocalSubtitleCue.fromJson(c as List<dynamic>),
+      );
+
+  /// Seeks and overlap trimming need only nearby text. Check the revision in
+  /// the same query so a cleared cache cannot return another generation's cues.
+  Future<List<LocalSubtitleCue>> readWindow(
+    String key,
+    int revision,
+    int from,
+    int to,
+  ) async {
+    final db = await _database();
+    final rows = await db.rawQuery(
+      '''SELECT cues FROM subtitle_cache_chunks
+      WHERE cache_key = ? AND start_ms < ? AND end_ms > ?
+        AND (SELECT revision FROM subtitle_cache_meta WHERE id = 1) = ?
+      ORDER BY start_ms''',
+      [key, to, from, revision],
+    );
+    return [for (final row in rows) ..._decodeCues(row['cues'] as String)];
+  }
+
+  /// Chunks are append-only until a clear bumps the revision. Check both in
+  /// one snapshot so a second player adding chunks invalidates our window.
+  Future<bool> isCurrent(String key, int revision, int chunkCount) async {
+    final db = await _database();
+    final rows = await db.rawQuery(
+      '''SELECT revision FROM subtitle_cache_meta
+      WHERE id = 1 AND revision = ? AND
+        (SELECT COUNT(*) FROM subtitle_cache_chunks WHERE cache_key = ?) = ?''',
+      [revision, key, chunkCount],
+    );
+    return rows.isNotEmpty;
   }
 
   /// Revision checked inside the write transaction: a late worker, including

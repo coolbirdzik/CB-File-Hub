@@ -376,6 +376,7 @@ bool XrPlayer::CreateActions() {
   hands_[0] = Path("/user/hand/left");
   hands_[1] = Path("/user/hand/right");
   toggle_play_ = CreateAction("toggle_play", "Play or pause", XR_ACTION_TYPE_BOOLEAN_INPUT);
+  back_ = CreateAction("back", "Go back", XR_ACTION_TYPE_BOOLEAN_INPUT);
   exit_ = CreateAction("exit", "Exit", XR_ACTION_TYPE_BOOLEAN_INPUT);
   recenter_ = CreateAction("recenter", "Menu (hold: recenter)", XR_ACTION_TYPE_BOOLEAN_INPUT);
   cycle_stereo_ = CreateAction("cycle_stereo", "Change 3D mode", XR_ACTION_TYPE_BOOLEAN_INPUT);
@@ -397,7 +398,7 @@ bool XrPlayer::CreateActions() {
       {aim_, Path("/user/hand/right/input/aim/pose")},
       {toggle_play_, Path("/user/hand/right/input/a/click")},
       {toggle_play_, Path("/user/hand/left/input/x/click")},
-      {exit_, Path("/user/hand/right/input/b/click")},
+      {back_, Path("/user/hand/right/input/b/click")},
       {exit_, Path("/user/hand/left/input/y/click")},
       {recenter_, Path("/user/hand/left/input/menu/click")},
       {stick_, Path("/user/hand/right/input/thumbstick")},

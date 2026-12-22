@@ -101,6 +101,7 @@ class VrMenu {
 
   // From the `labels` line: [fields] from index [at] on, in MenuLabels order.
   void SetLabels(const std::vector<std::string>& fields, size_t at);
+  const std::wstring& SettingsLabel() const { return labels_.settings; }
 
   // Lays the menu out for [state] (open or closed, video or not) so that
   // items(), width() and height() match it before it is drawn.

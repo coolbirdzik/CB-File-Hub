@@ -3,6 +3,19 @@ import 'package:cb_file_manager/services/quest/quest_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('captions follow by default and keep a saved fixed mode', () {
+    final legacy = LinkVrSettings.decode('{"environment":"cinema"}');
+    expect(legacy.followCaptions, isTrue);
+    expect(legacy.captionFollowLine(), 'caption-follow\t1');
+    final fixed = legacy
+        .copyWith(followCaptions: false)
+        .withScreen(LinkVrScreenKind.video, LinkVrScreen.videoDefault);
+    final restored = LinkVrSettings.decode(fixed.encode());
+    expect(restored.environment, LinkVrEnvironment.cinema);
+    expect(restored.followCaptions, isFalse);
+    expect(restored.captionFollowLine(), 'caption-follow\t0');
+  });
+
   group('LinkVrScreen', () {
     test('writes the screen line the VR process reads', () {
       const screen = LinkVrScreen(

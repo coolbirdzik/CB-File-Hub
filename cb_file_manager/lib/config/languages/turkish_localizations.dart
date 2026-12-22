@@ -178,6 +178,14 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleBilingual => 'Özgün metni de göster';
   @override
+  String get aiSubtitleTiming => 'Altyazı zamanlaması';
+  @override
+  String get aiSubtitleEarlier => '100 ms önce göster';
+  @override
+  String get aiSubtitleLater => '100 ms sonra göster';
+  @override
+  String get aiSubtitleResetTiming => 'Zamanlamayı sıfırla';
+  @override
   String get aiSubtitleManage => 'AI modellerini yönet';
   @override
   String get aiSubtitleFilesSection => 'Altyazı dosyaları';
@@ -6285,13 +6293,13 @@ class TurkishLocalizations implements AppLocalizations {
   String get questVrLaunchFailed => 'VR oynatıcı açılamadı';
   @override
   String get linkVrHint =>
-      'Bilgisayara bağlı VR gözlükte oynatır: Quest\'i takın ve Quest Link ya da Air Link\'i açın. A/X oynat/duraklat · Çubuk ileri/geri sarar · Çubuğa basmak 3D modunu değiştirir · B/Y durdurur';
+      'Quest Link / Air Link · Kavrama tuşu VR ayarlarını açar · Tetikle alt tutamacı sürükleyin · CC altyazı seçer · A/X oynat veya duraklat · Çubuk ←/→ sarar, ↑/↓ sesi ayarlar · B geri · Y durdur';
   @override
   String get linkVrWaiting =>
       'Gözlük bekleniyor. Quest\'i takın ve Quest Link ya da Air Link\'i başlatın.';
   @override
   String get linkVrPlaying =>
-      'Gözlükte oynatılıyor. A/X oynat/duraklat · Çubuk sarar · B/Y durdurur. Burada: Boşluk, ←/→, Esc.';
+      'Tetik oynatma çubuğunu açar · Kavrama tuşu VR ayarlarını açar · A/X oynat veya duraklat · B geri · Y durdur. PC tuşları Space, ←/→, Esc.';
   @override
   String get linkVrNoRuntime =>
       'PC VR çalışma zamanı bulunamadı. Meta Horizon Link\'i kurun ve OpenXR çalışma zamanı yapın.';
@@ -6391,7 +6399,9 @@ class TurkishLocalizations implements AppLocalizations {
   String get linkVrRemoteTitle => 'Gözlükte oynatılıyor';
   @override
   String get linkVrRemoteHint =>
-      'Bu panelin dışında tetiğe basarak gizleyin veya gösterin. A/X oynat/duraklat · B/Y dosyalara dön · çubuğa basmak 3D\'yi değiştirir · menü düğmesi (☰) yeniden ortalar.';
+      'Kavrama tuşu veya VR ayarları paneli açar · Tetikle alt tutamacı sürükleyin · Panele doğrultup çubukla kaydırın · B geri · Y videoyu durdurur';
+  @override
+  String get linkVrFollowCaptions => 'Altyazılar bakış yönünü izlesin';
   @override
   String get vpSleepTimer => 'Uyku zamanlayıcısı';
   @override

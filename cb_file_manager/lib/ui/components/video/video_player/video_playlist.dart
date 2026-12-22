@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:cb_native/cb_native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as pathlib;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -26,6 +27,24 @@ class VideoPlaylist {
     File current, {
     SortOption? sortOption,
   }) async {
+    final option = sortOption ?? await folderSortOption(current.parent.path);
+    if (option.metadataColumn == null) {
+      final listing = await NativeFs.listDirectory(
+        current.parent.path,
+        sort: NativeListSort.values.byName(option.name),
+        fileExtensions: FileTypeRegistry.getExtensionsForCategory(
+          FileCategory.video,
+        ),
+      );
+      if (listing != null &&
+          listing.files.any(
+            (entry) => pathlib.equals(entry.path, current.path),
+          )) {
+        return [for (final entry in listing.files) File(entry.path)];
+      }
+    }
+    // Metadata sorts need the folder view's property loader. Also use this
+    // path if the playing file disappeared during the native listing.
     final List<File> files = <File>[];
     try {
       await for (final entity in current.parent.list(followLinks: false)) {
@@ -37,7 +56,6 @@ class VideoPlaylist {
     if (!files.any((f) => pathlib.equals(f.path, current.path))) {
       files.add(current);
     }
-    final option = sortOption ?? await folderSortOption(current.parent.path);
     // Sorted with the folder view's own sorter over the same listing, then
     // narrowed to videos, so even ties land where the folder view puts them.
     final sorted = await FileSystemSorter.sortFiles(files, option);

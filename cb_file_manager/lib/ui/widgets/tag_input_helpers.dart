@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
+import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/helpers/core/text_utils.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/helpers/tags/tag_manager.dart';
@@ -199,8 +200,7 @@ Future<void> createHierarchyRelationships(
   }
 }
 
-/// Shared suggestion list item with thumbnail (40x40), hierarchy context, and
-/// highlighting. Used by both the single-file and batch tag dialogs.
+/// Tag result content shared by autocomplete and the editor's quick picks.
 Widget buildTagSuggestionItem(
   BuildContext context,
   String suggestion,
@@ -208,52 +208,48 @@ Widget buildTagSuggestionItem(
   Color tagColor, {
   required TagThumbnailManager thumbnailManager,
   required TagHierarchyManager hierarchyManager,
+  Widget? trailing,
 }) {
-  final theme = Theme.of(context);
+  final l10n = AppLocalizations.of(context)!;
+  final colors = context.cbColors;
   final thumbnailPath = thumbnailManager.getThumbnailSync(suggestion);
   final parents = hierarchyManager.getParents(suggestion);
   final children = hierarchyManager.getChildren(suggestion);
+  final hierarchy = [
+    if (parents.isNotEmpty) '${l10n.parentTagLabel}: ${parents.join(', ')}',
+    if (children.isNotEmpty)
+      '${l10n.childTagCount(children.length)}: ${children.take(3).join(', ')}${children.length > 3 ? '…' : ''}',
+  ].join(' · ');
+  final icon = Icon(
+    hierarchyManager.isParent(suggestion)
+        ? PhosphorIconsLight.treeStructure
+        : PhosphorIconsLight.tag,
+    size: CbSizes.iconSm,
+    color: tagColor,
+  );
 
   return Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    padding: const EdgeInsets.symmetric(
+      horizontal: CbSpacing.sm,
+      vertical: CbSpacing.xs,
+    ),
     child: Row(
       children: [
-        if (thumbnailPath != null)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Image.file(
-              File(thumbnailPath),
-              width: 40,
-              height: 40,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: tagColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(6),
+        CbSurface(
+          width: CbSizes.controlXs,
+          height: CbSizes.controlXs,
+          radius: CbRadii.sm,
+          color: colors.fill,
+          clip: true,
+          child: thumbnailPath == null
+              ? icon
+              : Image.file(
+                  File(thumbnailPath),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => icon,
                 ),
-                child: Icon(PhosphorIconsLight.tag, size: 18, color: tagColor),
-              ),
-            ),
-          )
-        else
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: tagColor.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Icon(
-              hierarchyManager.isParent(suggestion)
-                  ? PhosphorIconsLight.treeStructure
-                  : PhosphorIconsLight.tag,
-              size: 18,
-              color: tagColor,
-            ),
-          ),
-        const SizedBox(width: 10),
+        ),
+        const SizedBox(width: CbSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -263,33 +259,18 @@ Widget buildTagSuggestionItem(
                 suggestion,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.w400,
-                  color: theme.colorScheme.onSurface,
+                style: CbTypography.body.copyWith(
+                  fontWeight: isHighlighted
+                      ? CbTypography.semibold
+                      : CbTypography.regular,
+                  color: colors.textPrimary,
                 ),
               ),
-              if (parents.isNotEmpty)
+              if (hierarchy.isNotEmpty)
                 Text(
-                  '${AppLocalizations.of(context)!.parentTagLabel}: ${parents.join(", ")}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant.withValues(
-                      alpha: 0.7,
-                    ),
-                    fontStyle: FontStyle.italic,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              if (children.isNotEmpty)
-                Text(
-                  '${AppLocalizations.of(context)!.childTagCount(children.length)}: ${children.take(3).join(", ")}${children.length > 3 ? "..." : ""}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant.withValues(
-                      alpha: 0.7,
-                    ),
+                  hierarchy,
+                  style: CbTypography.bodySm.copyWith(
+                    color: colors.textSecondary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -297,12 +278,17 @@ Widget buildTagSuggestionItem(
             ],
           ),
         ),
-        if (isHighlighted)
+        if (trailing != null) ...[
+          const SizedBox(width: CbSpacing.sm),
+          trailing,
+        ] else if (isHighlighted) ...[
+          const SizedBox(width: CbSpacing.sm),
           Icon(
-            PhosphorIconsLight.arrowRight,
-            size: 14,
-            color: theme.colorScheme.primary,
+            PhosphorIconsLight.arrowBendDownLeft,
+            size: CbSizes.iconSm,
+            color: colors.iconSubtle,
           ),
+        ],
       ],
     ),
   );

@@ -16,6 +16,7 @@ using std::min;
 #include <gdiplus.h>
 
 #include "common.h"
+#include "video_controls.h"
 
 namespace cbvr {
 
@@ -75,6 +76,238 @@ void RoundRect(Gdiplus::GraphicsPath* path, float x, float y, float w, float h, 
 }
 
 }  // namespace
+
+void DrawSeekFeedback(const SeekFeedback& seek, std::vector<uint32_t>* pixels) {
+  constexpr int width = SeekFeedback::kWidth;
+  constexpr int height = SeekFeedback::kHeight;
+  pixels->assign(width * height, 0);
+  Gdiplus::Bitmap bitmap(width, height, width * 4, PixelFormat32bppPARGB,
+                         reinterpret_cast<BYTE*>(pixels->data()));
+  Gdiplus::Graphics g(&bitmap);
+  g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+  g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+  Gdiplus::GraphicsPath path;
+  RoundRect(&path, 1, 1, width - 2, height - 2, 32);
+  Gdiplus::SolidBrush brush(Color(138, 0, 0, 0));
+  g.FillPath(&brush, &path);
+
+  const float y = seek.progress < 0 ? height / 2.0f : 68.0f;
+  const auto label = seek.Label();
+  Gdiplus::Font font(L"Segoe UI", 42, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+  Gdiplus::StringFormat format;
+  format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+  RectF bounds;
+  g.MeasureString(label.c_str(), -1, &font, Gdiplus::PointF(0, y), &format, &bounds);
+  const float left = (width - 76 - bounds.Width) / 2;
+  Gdiplus::Pen outline(Color(255, 255, 255, 255), 4);
+  outline.SetLineJoin(Gdiplus::LineJoinRound);
+  for (float x : {left, left + 30}) {
+    const float base = seek.forward ? x : x + 30;
+    const float tip = seek.forward ? x + 30 : x;
+    const Gdiplus::PointF triangle[] = {{base, y - 21}, {tip, y}, {base, y + 21}};
+    g.DrawPolygon(&outline, triangle, 3);
+  }
+  brush.SetColor(Color(255, 255, 255, 255));
+  g.DrawString(label.c_str(), -1, &font, Gdiplus::PointF(left + 76, y), &format, &brush);
+  if (seek.progress >= 0) {
+    RoundRect(&path, 48, 122, 240, 8, 4);
+    Gdiplus::SolidBrush track(Color(61, 255, 255, 255));
+    g.FillPath(&track, &path);
+    g.SetClip(RectF(48, 122, 240 * static_cast<float>(seek.progress), 8));
+    g.FillPath(&brush, &path);
+  }
+}
+
+void DrawVideoBar(const VideoBar& bar, std::vector<uint32_t>* pixels) {
+  constexpr int width = VideoBar::kWidth;
+  constexpr int height = VideoBar::kHeight;
+  pixels->assign(width * height, 0);
+  Gdiplus::Bitmap bitmap(width, height, width * 4, PixelFormat32bppPARGB,
+                         reinterpret_cast<BYTE*>(pixels->data()));
+  Gdiplus::Graphics g(&bitmap);
+  g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+  g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+  Gdiplus::SolidBrush brush(kBackground);
+  Gdiplus::GraphicsPath path;
+  RoundRect(&path, 1, 1, width - 2, height - 2, 36);
+  g.FillPath(&brush, &path);
+  Gdiplus::Pen border(kBorder, 2);
+  g.DrawPath(&border, &path);
+  Gdiplus::StringFormat format;
+  format.SetAlignment(Gdiplus::StringAlignmentCenter);
+  format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+  format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+  Gdiplus::Font font(L"Segoe UI", 30, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+  Gdiplus::Font mode_font(L"Segoe UI", 24, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+  Gdiplus::Font clock_font(L"Segoe UI", 28, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+  auto clock = [](int seconds) {
+    wchar_t text[32];
+    if (seconds >= 3600) {
+      swprintf_s(text, L"%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    } else {
+      swprintf_s(text, L"%d:%02d", seconds / 60, seconds % 60);
+    }
+    return std::wstring(text);
+  };
+  const auto time = clock(bar.position) + L" / " +
+                    (bar.duration > 0 ? clock(bar.duration) : L"--:--");
+  brush.SetColor(kText);
+  g.DrawString(time.c_str(), -1, &clock_font, RectF(316, 23, 292, 84), &format, &brush);
+  for (const auto& button : VideoBar::kButtons) {
+    const float left = static_cast<float>(button.left);
+    const float w = static_cast<float>(button.right - button.left);
+    const bool play = button.action == VideoAction::kPlay;
+    RoundRect(&path, left, 23, w, 84, play ? 42.0f : 22.0f);
+    brush.SetColor(button.action == bar.hover ? kAccent : play ? kAccentSoft : kSurface);
+    g.FillPath(&brush, &path);
+    brush.SetColor(kText);
+    if (play) {
+      const float x = left + w / 2;
+      if (bar.paused) {
+        Gdiplus::PointF triangle[] = {{x - 12, 44}, {x + 20, 65}, {x - 12, 86}};
+        g.FillPolygon(&brush, triangle, 3);
+      } else {
+        g.FillRectangle(&brush, x - 15, 46.0f, 10.0f, 38.0f);
+        g.FillRectangle(&brush, x + 5, 46.0f, 10.0f, 38.0f);
+      }
+      continue;
+    }
+    std::wstring label;
+    switch (button.action) {
+      case VideoAction::kBack: label = L"\u221210"; break;
+      case VideoAction::kForward: label = L"+10"; break;
+      case VideoAction::kMute: {
+        const Gdiplus::Point speaker[] = {{620, 58}, {628, 58}, {640, 47},
+                                           {640, 83}, {628, 72}, {620, 72}};
+        g.FillPolygon(&brush, speaker, 6);
+        label = std::to_wstring(bar.volume) + L"%";
+        break;
+      }
+      case VideoAction::kProjection:
+        label = bar.projection == kFlat ? L"Flat"
+                : bar.projection == kEquirect180 ? L"180\u00B0" : L"360\u00B0";
+        break;
+      case VideoAction::kStereo:
+        label = bar.stereo == kMono ? L"Mono" : bar.stereo == kSideBySide ? L"SBS" : L"TB";
+        break;
+      default: break;
+    }
+    // Draw packing and coverage above the label, within the original hit
+    // target. No dependency on a particular Windows icon font.
+    if (button.action == VideoAction::kStereo || button.action == VideoAction::kProjection) {
+      const float x = left + w / 2;
+      Gdiplus::Pen line(button.action == bar.hover ? kText : Color(255, 143, 191, 255), 3);
+      line.SetStartCap(Gdiplus::LineCapRound);
+      line.SetEndCap(Gdiplus::LineCapRound);
+      if (button.action == VideoAction::kStereo || bar.projection == kFlat) {
+        RoundRect(&path, x - 20, 34, 40, 26, 5);
+        g.DrawPath(&line, &path);
+        if (button.action == VideoAction::kProjection) {
+          g.DrawLine(&line, x - 9, 65.f, x + 9, 65.f);
+        } else if (bar.stereo == kSideBySide) {
+          g.DrawLine(&line, x, 35.f, x, 59.f);
+        } else if (bar.stereo == kTopBottom) {
+          g.DrawLine(&line, x - 19, 47.f, x + 19, 47.f);
+        }
+      } else if (bar.projection == kEquirect180) {
+        g.DrawArc(&line, x - 22, 35.f, 44.f, 44.f, 180.f, 180.f);
+        g.DrawLine(&line, x - 22, 57.f, x, 50.f);
+        g.DrawLine(&line, x + 22, 57.f, x, 50.f);
+      } else {
+        g.DrawEllipse(&line, x - 15, 32.f, 30.f, 30.f);
+        g.DrawEllipse(&line, x - 7, 32.f, 14.f, 30.f);
+        g.DrawLine(&line, x - 15, 47.f, x + 15, 47.f);
+      }
+      g.DrawString(label.c_str(), -1, &mode_font, RectF(left, 65, w, 35), &format, &brush);
+      continue;
+    }
+    const float inset = button.action == VideoAction::kMute ? 30.0f : 0.0f;
+    g.DrawString(label.c_str(), -1, &font, RectF(left + inset, 23, w - inset, 84), &format, &brush);
+  }
+  const float progress = bar.duration > 0
+                             ? std::clamp(static_cast<float>(bar.position) / bar.duration, 0.0f, 1.0f)
+                             : 0.0f;
+  constexpr float start = VideoBar::kInset;
+  const float end = start + VideoBar::kTrack * progress;
+  Gdiplus::Pen track(kHover, 10);
+  track.SetStartCap(Gdiplus::LineCapRound);
+  track.SetEndCap(Gdiplus::LineCapRound);
+  g.DrawLine(&track, start, 147.0f, start + VideoBar::kTrack, 147.0f);
+  if (bar.duration > 0) {
+    track.SetColor(kAccent);
+    g.DrawLine(&track, start, 147.0f, end, 147.0f);
+    const float r = bar.hover == VideoAction::kSeek ? 16.0f : 12.0f;
+    g.FillEllipse(&brush, end - r, 147.0f - r, r * 2, r * 2);
+  }
+  format.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+  Gdiplus::Font action_font(L"Segoe UI", 26, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+  for (int i = 0; i < 5; ++i) {
+    const float x = 26.0f + i * VideoBar::kCell;
+    const float w = VideoBar::kCell - 8;
+    RoundRect(&path, x, 185, w, 70, 18);
+    brush.SetColor(VideoBar::kRows[bar.page][i] == bar.hover ? kAccent : kSurface);
+    g.FillPath(&brush, &path);
+    brush.SetColor(kText);
+    g.DrawString(bar.labels[i].c_str(), -1, &action_font, RectF(x + 5, 185, w - 10, 70), &format, &brush);
+  }
+  RoundRect(&path, 26, 265, 219, 46, 18);
+  brush.SetColor(bar.hover == VideoAction::kAi ? kAccent : kSurface);
+  g.FillPath(&brush, &path);
+  brush.SetColor(kText);
+  g.DrawString(bar.ai.c_str(), -1, &action_font, RectF(28, 265, 215, 46), &format, &brush);
+  RoundRect(&path, 256, 265, 194, 46, 18);
+  brush.SetColor(bar.hover == VideoAction::kCaptionMode ? kAccent : kSurface);
+  g.FillPath(&brush, &path);
+  brush.SetColor(kText);
+  g.DrawString(bar.follow_captions ? L"CC Follow" : L"CC Fixed", -1, &action_font,
+               RectF(258, 265, 190, 46), &format, &brush);
+  if (!bar.settings.empty()) {
+    RoundRect(&path, 779, 265, 219, 46, 18);
+    brush.SetColor(bar.hover == VideoAction::kSettings ? kAccent : kAccentSoft);
+    g.FillPath(&brush, &path);
+    brush.SetColor(kText);
+    g.DrawString(bar.settings.c_str(), -1, &action_font, RectF(783, 265, 211, 46), &format, &brush);
+  }
+  RoundRect(&path, 468, 268, 282, 42, 21);
+  brush.SetColor(bar.hover == VideoAction::kMove ? kAccent : kHover);
+  g.FillPath(&brush, &path);
+  RoundRect(&path, 531, 285, 156, 8, 4);
+  brush.SetColor(kText);
+  g.FillPath(&brush, &path);
+}
+
+void DrawCaption(const std::wstring& text, int size, std::vector<uint32_t>* pixels) {
+  pixels->assign(kCaptionWidth * kCaptionHeight, 0);
+  Gdiplus::Bitmap image(kCaptionWidth, kCaptionHeight, kCaptionWidth * 4, PixelFormat32bppPARGB,
+                        reinterpret_cast<BYTE*>(pixels->data()));
+  Gdiplus::Graphics g(&image);
+  g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+  g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+  Gdiplus::StringFormat format;
+  format.SetAlignment(Gdiplus::StringAlignmentCenter);
+  format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+  format.SetTrimming(Gdiplus::StringTrimmingEllipsisWord);
+  const RectF box(28, 14, kCaptionWidth - 56, kCaptionHeight - 28);
+  const bool cjk = std::any_of(text.begin(), text.end(), [](wchar_t c) {
+    return c >= 0x3000 && c <= 0x9fff;
+  });
+  Gdiplus::FontFamily cjk_family(L"Microsoft YaHei UI");
+  const wchar_t* family = cjk && cjk_family.IsAvailable() ? L"Microsoft YaHei UI" : L"Segoe UI";
+  for (int px = size; ; px -= 4) {
+    Gdiplus::Font font(family, static_cast<float>(px), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+    RectF bounds;
+    INT fitted = 0;
+    g.MeasureString(text.c_str(), -1, &font, box, &format, &bounds, &fitted);
+    if (px > 32 && fitted < static_cast<int>(text.size())) continue;
+    Gdiplus::GraphicsPath path;
+    RoundRect(&path, bounds.X - 18, bounds.Y - 8, bounds.Width + 36, bounds.Height + 16, 16);
+    Gdiplus::SolidBrush background(Color(182, 4, 6, 10));
+    g.FillPath(&background, &path);
+    Gdiplus::SolidBrush foreground(Color(255, 255, 255, 255));
+    g.DrawString(text.c_str(), -1, &font, box, &format, &foreground);
+    break;
+  }
+}
 
 struct VrMenu::Gdi {
   ULONG_PTR token = 0;

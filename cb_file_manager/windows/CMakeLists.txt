@@ -224,7 +224,7 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
-# PC VR mode's surroundings textures (CC0, about 50 MB): fetch with
+# PC VR mode's surroundings textures (CC0, about 114 MB): fetch with
 # just fetch-vr-textures. Without them the scenes are drawn in plain colours.
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/vr_textures/"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/vr_textures"

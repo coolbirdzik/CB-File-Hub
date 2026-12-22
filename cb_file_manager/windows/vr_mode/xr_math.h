@@ -49,6 +49,85 @@ inline XrPosef PoseInFrontOf(const XrPosef& head, float distance, float drop) {
   return pose;
 }
 
+// Face the centre of the eyes without rolling the text. Keep the world
+// anchor fixed when looking around. +Z is the front of an OpenXR quad.
+inline void FaceEyes(XrPosef& pose, const XrVector3f& eyes) {
+  const float x = eyes.x - pose.position.x;
+  const float y = eyes.y - pose.position.y;
+  const float z = eyes.z - pose.position.z;
+  const float horizontal = std::hypot(x, z);
+  if (horizontal < 1e-5f && std::abs(y) < 1e-5f) return;
+  const auto right = Rotate(pose.orientation, {1, 0, 0});
+  const float yaw = (horizontal < 1e-5f ? std::atan2(-right.z, right.x) : std::atan2(x, z)) * 0.5f;
+  const float pitch = -std::atan2(y, horizontal) * 0.5f;
+  pose.orientation = Multiply({0, std::sin(yaw), 0, std::cos(yaw)},
+                              {std::sin(pitch), 0, 0, std::cos(pitch)});
+}
+
+// Store the grab point in panel coordinates. A world-space offset would
+// slide the handle away from the controller as the panel turns.
+struct OverlayGrab {
+  bool active = false;
+  float reach = 0;
+  XrVector3f local{};
+
+  void Begin(const XrPosef& pose, const XrVector3f& origin, const XrVector3f& point) {
+    reach = std::hypot(point.x - origin.x, point.y - origin.y, point.z - origin.z);
+    local = Rotate(Conjugate(pose.orientation),
+                   {point.x - pose.position.x, point.y - pose.position.y, point.z - pose.position.z});
+    active = true;
+  }
+
+  void Update(XrPosef& pose, const XrVector3f& eyes, const XrVector3f& origin,
+              const XrVector3f& direction, bool held) {
+    active = active && held;
+    if (active) {
+      const XrVector3f target{origin.x + direction.x * reach, origin.y + direction.y * reach,
+                              origin.z + direction.z * reach};
+      // Each correction aligns the newly rotated grab point with the ray.
+      for (int i = 0; i < 5; ++i) {
+        const auto offset = Rotate(pose.orientation, local);
+        pose.position = {target.x - offset.x, target.y - offset.y, target.z - offset.z};
+        FaceEyes(pose, eyes);
+      }
+    } else {
+      FaceEyes(pose, eyes);
+    }
+  }
+};
+
+// The compositor uses view coordinates when following. Keep the matching
+// world pose for the controller ray and for pinning without a jump.
+struct CaptionAnchor {
+  XrPosef pose{};
+  XrPosef view = PoseInFrontOf({{0, 0, 0, 1}, {}}, 1.55f, 0.21f);
+  OverlayGrab grab;
+  bool placed = false;
+  bool follow = true;
+
+  bool ViewLocked() const { return follow && !grab.active; }
+  const XrPosef& LayerPose() const { return ViewLocked() ? view : pose; }
+
+  void Update(const XrPosef& head, const XrVector3f& origin, const XrVector3f& direction,
+              bool held) {
+    if (!placed || ViewLocked()) {
+      const auto offset = Rotate(head.orientation, view.position);
+      pose = {Multiply(head.orientation, view.orientation),
+              {head.position.x + offset.x, head.position.y + offset.y, head.position.z + offset.z}};
+      placed = true;
+    }
+    if (ViewLocked()) return;
+    grab.Update(pose, head.position, origin, direction, held);
+    if (follow) {
+      // Dragging edits the offset within the view. Release resumes following.
+      view.position = Rotate(Conjugate(head.orientation),
+                             {pose.position.x - head.position.x, pose.position.y - head.position.y,
+                              pose.position.z - head.position.z});
+      FaceEyes(view, {});
+    }
+  }
+};
+
 // Where a ray hits a flat [width] x [height] panel at [pose] (a quad layer's
 // pose: the centre, facing +Z): pixels of a [pixels_w] x [pixels_h] image
 // from the top-left corner, and the distance along the ray. False on a miss.
@@ -96,8 +175,10 @@ inline XrPosef CurvedScreenPose(const Placement& placement) {
 // (along the arc when curved), y up. Also outside the screen itself; false
 // when the ray never meets the surface ahead.
 inline bool ScreenPoint(const Placement& placement, bool curved, const XrVector3f& origin,
-                        const XrVector3f& direction, float* x, float* y, float* distance) {
-  const XrPosef pose = curved ? CurvedScreenPose(placement) : FlatScreenPose(placement);
+                        const XrVector3f& direction, float* x, float* y, float* distance,
+                        const XrPosef* floating = nullptr) {
+  const XrPosef pose = floating ? *floating :
+                       curved ? CurvedScreenPose(placement) : FlatScreenPose(placement);
   const XrQuaternionf inverse = Conjugate(pose.orientation);
   const XrVector3f o = Rotate(inverse, {origin.x - pose.position.x, origin.y - pose.position.y,
                                         origin.z - pose.position.z});

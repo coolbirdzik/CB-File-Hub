@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cb_native/cb_native.dart';
+
+import '../../../helpers/files/file_type_registry.dart';
 import '../../../ui/utils/file_type_utils.dart';
 import '../../video_library_service.dart';
 import 'subtitle_batch_models.dart';
@@ -42,16 +45,22 @@ class SubtitleBatchScanner {
   /// large tree does not block the UI.
   Future<List<String>> videos(SubtitleBatchRule rule) async {
     final found = <String>{};
-    for (final folder in rule.folders) {
-      final dir = Directory(folder);
-      if (!await dir.exists()) continue;
-      await for (final entity
-          in dir
-              .list(recursive: rule.recursive, followLinks: false)
-              .handleError((Object _) {})) {
-        if (entity is File && _accepts(rule, entity.path)) {
-          found.add(entity.path);
+    if (rule.folders.isNotEmpty) {
+      final entries = await NativeFs.walk(
+        roots: rule.folders,
+        recursive: rule.recursive,
+        parallel: true,
+        extensionMode: NativeExtensionMode.lastDot,
+        extensions: FileTypeRegistry.getExtensionsForCategory(
+          FileCategory.video,
+        ),
+      ).onError<NativeJobException>((_, _) => null);
+      if (entries != null) {
+        for (final entry in entries) {
+          if (rule.matches(entry.path)) found.add(entry.path);
         }
+      } else {
+        await _scanFolders(rule, found);
       }
     }
     for (final id in rule.libraryIds) {
@@ -64,6 +73,21 @@ class SubtitleBatchScanner {
       }
     }
     return found.toList()..sort();
+  }
+
+  Future<void> _scanFolders(SubtitleBatchRule rule, Set<String> found) async {
+    for (final folder in rule.folders) {
+      final dir = Directory(folder);
+      if (!await dir.exists()) continue;
+      await for (final entity
+          in dir
+              .list(recursive: rule.recursive, followLinks: false)
+              .handleError((Object _) {})) {
+        if (entity is File && _accepts(rule, entity.path)) {
+          found.add(entity.path);
+        }
+      }
+    }
   }
 
   static bool _accepts(SubtitleBatchRule rule, String path) =>
@@ -94,23 +118,14 @@ class SubtitleBatchScanner {
     int? ruleId,
     required String ruleName,
   }) async {
-    final queue = <String>[];
     // Videos that already have the subtitle are still listed under the
     // rule, as skipped, so every rule shows all of its videos.
-    final existing = <String, String>{};
-    for (final path in paths) {
-      final sidecar =
-          settings.skipExisting && settings.outputMode.writesAutomatically
-          ? await existingSubtitleSidecar(path, settings.targetLanguage)
-          : null;
-      if (sidecar != null) {
-        existing[path] = sidecar;
-      } else {
-        queue.add(path);
-      }
-    }
+    final existing =
+        settings.skipExisting && settings.outputMode.writesAutomatically
+        ? await _existingSidecars(paths, settings.targetLanguage)
+        : const <String, String>{};
     final added = await store.enqueue(
-      queue,
+      paths.where((path) => !existing.containsKey(path)),
       settings: settings,
       ruleId: ruleId,
       ruleName: ruleName,
@@ -129,5 +144,37 @@ class SubtitleBatchScanner {
       added: added,
       skippedExisting: existing.length,
     );
+  }
+
+  // Bound the request size and keep the same candidate priority as a
+  // single-video check, even when several sidecars exist.
+  Future<Map<String, String>> _existingSidecars(
+    List<String> paths,
+    String language,
+  ) async {
+    final existing = <String, String>{};
+    const batchSize = 256;
+    for (var start = 0; start < paths.length; start += batchSize) {
+      final batch = paths.skip(start).take(batchSize);
+      final candidates = [
+        for (final path in batch) subtitleSidecarCandidates(path, language),
+      ];
+      final matches = await NativeFs.filesExist(
+        candidates.expand((group) => group).toList(),
+      );
+      var offset = 0;
+      for (var i = 0; i < candidates.length; i++) {
+        final path = paths[start + i];
+        final group = candidates[i];
+        for (var j = 0; j < group.length; j++) {
+          if (matches?[offset + j] ?? await File(group[j]).exists()) {
+            existing[path] = group[j];
+            break;
+          }
+        }
+        offset += group.length;
+      }
+    }
+    return existing;
   }
 }

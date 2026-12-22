@@ -180,7 +180,8 @@ void XrPlayer::DrawPanel(WindowCapture& capture, const PanelPointer& pointer, Ha
         a = 0.9f;
       }
       r *= a, g *= a, b *= a;
-      for (int corner = 0; corner < 4; corner++) {
+      const bool remote = handles == Handles::kRemote || handles == Handles::kRemoteMoving;
+      for (int corner = 0; !remote && corner < 4; corner++) {
         const bool right = (corner & 1) != 0;
         const bool top = (corner & 2) != 0;
         // Outer edge of the bracket along x and y.
@@ -199,7 +200,7 @@ void XrPlayer::DrawPanel(WindowCapture& capture, const PanelPointer& pointer, Ha
       // The move bar, centred in the bottom margin, its ends rounded by two
       // shorter strips.
       float br = 1.0f, bg = 1.0f, bb = 1.0f, ba = 0.45f;
-      if (handles == Handles::kMoving) {
+      if (handles == Handles::kMoving || handles == Handles::kRemoteMoving) {
         br = 0.35f, bg = 0.62f, bb = 1.0f, ba = 1.0f;
       } else if (pointer.bar) {
         ba = 0.95f;
@@ -239,7 +240,7 @@ void XrPlayer::DrawPanel(WindowCapture& capture, const PanelPointer& pointer, Ha
 
 PanelPointer XrPlayer::AddPanel(WindowCapture& capture, bool capture_changed,
                                 const Placement& placement, const XrInput& input,
-                                Handles handles) {
+                                Handles handles, const XrPosef* floating) {
   PanelPointer pointer;
   if (!frame_begun_) return pointer;
   if (capture_changed) panel_dirty_ = true;
@@ -249,7 +250,7 @@ PanelPointer XrPlayer::AddPanel(WindowCapture& capture, bool capture_changed,
   // Callers pass a clamped placement, or one from Staged (bigger than the
   // limits in the cinema).
   const Placement& screen = placement;
-  const bool curved = screen.curved && has_cylinder_;
+  const bool curved = !floating && screen.curved && has_cylinder_;
   const float screen_height = screen.width * static_cast<float>(height) / width;
   const float margin = screen.width * kHandleMargin;
 
@@ -260,7 +261,7 @@ PanelPointer XrPlayer::AddPanel(WindowCapture& capture, bool capture_changed,
     float x = 0;
     float y = 0;
     float t = 0;
-    if (ScreenPoint(screen, curved, origin, direction, &x, &y, &t)) {
+    if (ScreenPoint(screen, curved, origin, direction, &x, &y, &t, floating)) {
       const float half_width = screen.width / 2.0f;
       const float half_height = screen_height / 2.0f;
       const float ax = std::fabs(x);
@@ -273,7 +274,7 @@ PanelPointer XrPlayer::AddPanel(WindowCapture& capture, bool capture_changed,
         pointer.y = (0.5 - y / screen_height) * height;
         pointer.down = input.trigger;
         pointer.secondary = input.grip;
-      } else if (handles != Handles::kNone && ax <= half_width + margin &&
+      } else if (!floating && handles != Handles::kNone && ax <= half_width + margin &&
                  ay <= half_height + margin && ax >= half_width - arm &&
                  ay >= half_height - arm) {
         pointer.handle = true;
@@ -347,7 +348,7 @@ PanelPointer XrPlayer::AddPanel(WindowCapture& capture, bool capture_changed,
     panel_quad_.space = space_;
     panel_quad_.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
     panel_quad_.subImage = sub;
-    panel_quad_.pose = FlatScreenPose(screen);
+    panel_quad_.pose = floating ? *floating : FlatScreenPose(screen);
     panel_quad_.size = {layer_width, layer_height};
     layers_.push_back(reinterpret_cast<const XrCompositionLayerBaseHeader*>(&panel_quad_));
   }
@@ -355,7 +356,7 @@ PanelPointer XrPlayer::AddPanel(WindowCapture& capture, bool capture_changed,
 }
 
 void XrPlayer::AddOverlay(int slot, const uint32_t* pixels, int width, int height, bool changed,
-                          const XrPosef& pose, float width_m, float height_m) {
+                          const XrPosef& pose, float width_m, float height_m, bool view_locked) {
   if (!frame_begun_ || !should_render() || slot < 0 || slot >= kOverlaySlots || width <= 0 ||
       height <= 0 || pixels == nullptr) {
     return;
@@ -382,23 +383,26 @@ void XrPlayer::AddOverlay(int slot, const uint32_t* pixels, int width, int heigh
       LockImage(overlay.swapchain);
       // OpenGL rows go bottom-up; the image is top row first. The bytes are
       // sRGB-encoded already and stored unchanged, as the panel's are.
-      std::vector<uint32_t> rows(static_cast<size_t>(width) * height);
+      const size_t size = static_cast<size_t>(width) * height;
+      if (overlay_rows_.size() < size) overlay_rows_.resize(size);
       for (int y = 0; y < height; y++) {
-        memcpy(&rows[static_cast<size_t>(height - 1 - y) * width],
+        memcpy(&overlay_rows_[static_cast<size_t>(height - 1 - y) * width],
                pixels + static_cast<size_t>(y) * width, static_cast<size_t>(width) * 4);
       }
       constexpr GLenum kBgra = 0x80E1;
       glBindTexture(GL_TEXTURE_2D, overlay.swapchain.images[index]);
       glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
       glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, kBgra, GL_UNSIGNED_BYTE,
-                      rows.data());
+                      overlay_rows_.data());
       glBindTexture(GL_TEXTURE_2D, 0);
     }
     ReleaseImage(overlay.swapchain, index, drawn);
   }
   overlay.quad = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
   overlay.quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-  overlay.quad.space = space_;
+  // Let OpenXR keep following captions stable through late head motion.
+  // CaptionAnchor supplies the matching world pose for controller hit tests.
+  overlay.quad.space = view_locked ? view_space_ : space_;
   overlay.quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
   overlay.quad.subImage.swapchain = overlay.swapchain.handle;
   overlay.quad.subImage.imageRect = {{0, 0}, {width, height}};

@@ -1,13 +1,13 @@
 // Draws VR mode's surroundings: one full-screen triangle per eye whose
-// fragment shader casts a ray per pixel through a 3D scene built from
-// planes, boxes and spheres (no meshes), shading its surfaces with real
-// material photographs and, outdoors, a photo of the sky
+// fragment shader casts a ray per pixel into a ground-projected panorama
+// or a scene of planes, boxes and spheres with photographed materials
 // (scene_textures.h). See layout.h for the scenes. The result goes into a
 // projection layer behind the screens.
 
 #pragma once
 
-#include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -50,10 +50,11 @@ class EnvironmentRenderer {
   bool Init(const std::string& fragment_source = {});
   bool ready() const { return program_ != 0; }
 
-  // Loads [environment]'s pictures now, waiting for them (about half a
-  // second): before a session starts, and for the scene probe. Render loads
-  // those it has not got in the background, drawing black until then.
+  // Loads [environment]'s pictures synchronously before a session starts
+  // and for the scene probe.
   void Preload(int environment);
+  // Advance a background load once per frame, before drawing either eye.
+  void Update(int environment);
 
   // Draws into the bound draw framebuffer, [width] x [height]: as linear
   // colour for an sRGB target (enable GL_FRAMEBUFFER_SRGB), else
@@ -65,12 +66,8 @@ class EnvironmentRenderer {
  private:
   struct Functions;
 
-  // Moves the pictures of [environment] one step closer to being shown.
-  void Update(int environment);
   void StartDecode(int environment);
-  // Uploads up to [budget] bytes more of the decoded pictures; true when
-  // all are in.
-  bool Upload(size_t budget);
+  void Upload(const SceneImageFile& file, const SceneImage& image);
   void DropTextures(GLuint* textures);
   // 1x1 stand-ins bound where a scene has no picture: mid grey for colour,
   // flat for normals.
@@ -85,18 +82,19 @@ class EnvironmentRenderer {
   // The pictures shown: textures_ hold environment textures_for_.
   GLuint textures_[kTextureSlots] = {};
   int textures_for_ = -1;
-  // Decoding on worker_ (decoding_ >= 0) until decoded_ is set.
+  // One strip in the decoder and one ready for the graphics thread.
+  // The worker never touches GL and the frame loop never waits for WIC.
   std::thread worker_;
-  std::atomic<bool> decoded_{false};
   int decoding_ = -1;
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  bool cancelled_ = false;
+  bool decoded_ = false;
   bool decode_ok_ = false;
   std::vector<SceneImageFile> files_;
-  std::vector<SceneImage> images_;
-  // Uploading images_ into upload_, a few rows a frame.
+  size_t pending_file_ = 0;
+  SceneImage pending_;
   GLuint upload_[kTextureSlots] = {};
-  int uploading_ = -1;
-  size_t upload_image_ = 0;
-  int upload_row_ = 0;
   // An environment whose pictures failed: not tried again.
   int failed_ = -1;
 };

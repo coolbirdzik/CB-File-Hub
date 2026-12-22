@@ -28,6 +28,13 @@ enum EventId : int {
   kEventFileLoaded = 8,
   kEventVideoReconfig = 17,
   kEventPlaybackRestart = 21,
+  kEventPropertyChange = 22,
+};
+
+struct EventProperty {
+  const char* name;
+  int format;
+  void* data;
 };
 
 enum EndFileReason : int {
@@ -89,7 +96,9 @@ struct Api {
   int (*set_option_string)(Handle*, const char*, const char*);
   int (*set_property_string)(Handle*, const char*, const char*);
   int (*get_property)(Handle*, const char*, int, void*);
+  int (*observe_property)(Handle*, uint64_t, const char*, int);
   int (*command)(Handle*, const char**);
+  int (*command_async)(Handle*, uint64_t, const char**);
   Event* (*wait_event)(Handle*, double);
   const char* (*error_string)(int);
   void (*free)(void*);

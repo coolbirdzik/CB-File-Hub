@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:cb_file_manager/main.dart' show goHome;
+import 'package:cb_file_manager/main.dart' show goHome, navigatorKey;
 
 /// A wrapper widget that provides safe navigation handling
 /// This widget should wrap the entire app to catch navigation errors
@@ -50,10 +50,11 @@ class _SafeNavigationWrapperState extends State<SafeNavigationWrapper> {
         'Flutter Error in SafeNavigationWrapper: ${details.exception}',
       );
 
-      // Check if this is a navigation-related error
-      if (message.contains('_history.isNotEmpty') ||
-          message.contains('Navigator') ||
-          message.contains('pop')) {
+      // A build error can list a Navigator among the widget's ancestors.
+      final summary = message.split('\n').first;
+      if (summary.contains('_history.isNotEmpty') ||
+          summary.startsWith('Navigator ') ||
+          summary.startsWith('Navigator.')) {
         debugPrint('Navigation error detected, attempting recovery...');
         _handleNavigationError();
       }
@@ -74,7 +75,8 @@ class _SafeNavigationWrapperState extends State<SafeNavigationWrapper> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             try {
-              goHome(context);
+              final navigatorContext = navigatorKey.currentContext;
+              if (navigatorContext != null) goHome(navigatorContext);
             } catch (e) {
               debugPrint('Failed to recover from navigation error: $e');
             }

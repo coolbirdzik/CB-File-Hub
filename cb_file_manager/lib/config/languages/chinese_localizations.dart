@@ -165,6 +165,14 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleBilingual => '同时显示原文';
   @override
+  String get aiSubtitleTiming => '字幕同步';
+  @override
+  String get aiSubtitleEarlier => '提前 100 毫秒';
+  @override
+  String get aiSubtitleLater => '延后 100 毫秒';
+  @override
+  String get aiSubtitleResetTiming => '重置字幕时间';
+  @override
   String get aiSubtitleManage => '管理 AI 模型';
   @override
   String get aiSubtitleFilesSection => '字幕文件';
@@ -5806,12 +5814,12 @@ class ChineseLocalizations implements AppLocalizations {
   String get questVrLaunchFailed => '无法打开 VR 播放器';
   @override
   String get linkVrHint =>
-      '在连接电脑的 VR 头显中播放：戴上 Quest 并开启 Quest Link 或 Air Link。A/X 播放/暂停 · 摇杆快进/快退 · 按下摇杆切换 3D 模式 · B/Y 停止';
+      'Quest Link / Air Link · 握把键打开 VR 设置 · 扳机拖动底部把手 · CC 切换字幕 · A/X 播放或暂停 · 摇杆 ←/→ 快退或快进，↑/↓ 调音量 · B 返回上一级 · Y 停止';
   @override
   String get linkVrWaiting => '正在等待头显。请戴上 Quest 并启动 Quest Link 或 Air Link。';
   @override
   String get linkVrPlaying =>
-      '正在头显中播放。A/X 播放/暂停 · 摇杆快进/快退 · B/Y 停止。电脑上：空格、←/→、Esc。';
+      '扳机显示播放栏 · 握把键打开 VR 设置 · A/X 播放或暂停 · B 返回上一级 · Y 停止。电脑按键为空格、←/→、Esc。';
   @override
   String get linkVrNoRuntime =>
       '未找到 PC VR 运行时。请安装 Meta Horizon Link 并将其设为 OpenXR 运行时。';
@@ -5909,7 +5917,9 @@ class ChineseLocalizations implements AppLocalizations {
   String get linkVrRemoteTitle => '正在头显中播放';
   @override
   String get linkVrRemoteHint =>
-      '在此面板之外扣动扳机可隐藏或显示它。A/X 播放/暂停 · B/Y 返回文件 · 按下摇杆切换 3D · 菜单键（☰）重新居中。';
+      '握把键或 VR 设置打开此面板 · 按住扳机拖动底部把手 · 指向面板并用摇杆滚动 · B 返回上一级 · Y 停止播放';
+  @override
+  String get linkVrFollowCaptions => '字幕跟随视线';
   @override
   String get vpSleepTimer => '睡眠定时器';
   @override

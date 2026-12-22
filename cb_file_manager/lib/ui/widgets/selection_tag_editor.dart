@@ -2,7 +2,6 @@ import 'package:cb_file_manager/helpers/tags/tag_manager.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/helpers/tags/tag_color_manager.dart';
@@ -10,10 +9,9 @@ import 'package:cb_file_manager/helpers/tags/tag_hierarchy_manager.dart';
 import 'package:cb_file_manager/helpers/tags/tag_thumbnail_manager.dart';
 import 'package:cb_file_manager/ui/controllers/selection_tags_controller.dart';
 import 'package:cb_file_manager/ui/widgets/chips_input.dart';
-import 'package:cb_file_manager/ui/widgets/tag_browse_section.dart';
 import 'package:cb_file_manager/ui/widgets/tag_chips_field.dart';
 import 'package:cb_file_manager/ui/widgets/tag_input_helpers.dart';
-import 'package:cb_file_manager/ui/widgets/tag_management_section.dart';
+import 'package:cb_file_manager/ui/widgets/tag_editor_picker.dart';
 
 class SelectionTagEditor extends StatefulWidget {
   const SelectionTagEditor({
@@ -31,19 +29,14 @@ class SelectionTagEditor extends StatefulWidget {
 }
 
 class _SelectionTagEditorState extends State<SelectionTagEditor> {
-  /// Chips shown per quick-pick group; they wrap, so more fit than one row.
-  static const _quickPickLimit = 16;
-
   final _inputKey = GlobalKey<ChipsInputState<String>>();
   final _hierarchy = TagHierarchyManager.instance;
   final _thumbnails = TagThumbnailManager.instance;
   final _colors = TagColorManager.instance;
   late Future<List<String>> _recentTags;
   late Future<Map<String, int>> _popularTags;
-  int _quickPicksRevision = 0;
   Timer? _debounce;
   int _generation = 0;
-  bool _browseExpanded = true;
   String _draft = '';
   String? _scope;
   List<String> _suggestions = [];
@@ -59,9 +52,12 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
   }
 
   void _loadQuickPicks() {
-    _quickPicksRevision++;
-    _recentTags = TagManager.getRecentTags(limit: _quickPickLimit);
-    _popularTags = TagManager.instance.getPopularTags(limit: _quickPickLimit);
+    _recentTags = TagManager.getRecentTags(
+      limit: TagEditorPicker.quickPickLimit,
+    );
+    _popularTags = TagManager.instance.getPopularTags(
+      limit: TagEditorPicker.quickPickLimit,
+    );
   }
 
   @override
@@ -168,49 +164,19 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
     // until the new selection's tags arrive.
     final stale =
         c.loading && !setEquals(c.tagsByPath.keys.toSet(), c.paths.toSet());
-    // The host leaves only a narrow gutter so the browse expander can show its
-    // hover fill; everything else is inset to line up with its title.
-    const inset = EdgeInsets.symmetric(horizontal: CbSpacing.sm);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                CbSpacing.sm,
-                CbSpacing.xs + CbSpacing.xxs,
-                CbSpacing.sm,
-                CbSpacing.sm,
-              ),
-              child: Text(
-                l10n.tags,
-                style: CbTypography.label.copyWith(
-                  color: context.cbColors.textPrimary,
-                ),
-              ),
-            ),
-            // Saving must not change the input's vertical position.
-            if (c.saving)
-              const Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: LinearProgressIndicator(minHeight: 2),
-              ),
-          ],
-        ),
-        Padding(
-          padding: inset,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: CbSpacing.sm),
+      child: IgnorePointer(
+        ignoring: stale,
+        child: AnimatedOpacity(
+          opacity: stale ? .5 : 1,
+          duration: const Duration(milliseconds: 150),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              IgnorePointer(
-                ignoring: stale,
-                child: AnimatedOpacity(
-                  opacity: stale ? .5 : 1,
-                  duration: const Duration(milliseconds: 150),
-                  child: TagChipsField(
+              Stack(
+                children: [
+                  TagChipsField(
                     fieldKey: _inputKey,
                     tags: counts.keys.toList(),
                     suggestions: _suggestions,
@@ -225,8 +191,7 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
                     onSuggestionSelected: (value) =>
                         _add(resolvePickedSuggestion(_query(_draft), value)),
                     onRemoved: c.remove,
-                    // A tag only some selected files carry reads "tag n/total";
-                    // tapping it applies the tag to the rest.
+                    // Tapping a partial tag applies it to the remaining files.
                     chipLabel: total > 1
                         ? (tag) => '$tag ${counts[tag]}/$total'
                         : null,
@@ -236,52 +201,29 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
                       if ((counts[tag] ?? 0) < total) _add(tag);
                     },
                   ),
-                ),
+                  if (c.saving)
+                    const Positioned(
+                      left: CbSpacing.sm,
+                      right: CbSpacing.sm,
+                      bottom: 0,
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                ],
               ),
-              const SizedBox(height: CbSpacing.md),
-              RecentTagsWidget(
-                limit: _quickPickLimit,
-                compact: true,
+              const SizedBox(height: CbSpacing.sm),
+              TagEditorPicker(
+                recentTags: _recentTags,
+                popularTags: _popularTags,
+                selectedTags: counts.keys.where(c.isCommon).toList(),
                 onTagSelected: _add,
-                loadRecentTags: (_) => _recentTags,
-                refreshVersion: _quickPicksRevision,
-              ),
-              const SizedBox(height: CbSpacing.md),
-              PopularTagsWidget(
-                limit: _quickPickLimit,
-                compact: true,
-                onTagSelected: _add,
-                loadPopularTags: (_) => _popularTags,
+                onTagDeselected: (tag) => c.remove(tag),
+                browseRevision: c.revision,
+                browseMaxHeight: widget.browseMaxHeight,
               ),
             ],
           ),
         ),
-        const SizedBox(height: CbSpacing.xs),
-        CbExpander(
-          flush: true,
-          expanded: _browseExpanded,
-          onExpansionChanged: (value) =>
-              setState(() => _browseExpanded = value),
-          headerPadding: const EdgeInsets.symmetric(
-            horizontal: CbSpacing.sm,
-            vertical: CbSpacing.xs + CbSpacing.xxs,
-          ),
-          contentPadding: inset,
-          title: TagSectionHeading(
-            icon: PhosphorIconsLight.treeView,
-            label: l10n.browseTab,
-          ),
-          children: [
-            TagBrowseSection(
-              refreshVersion: widget.controller.revision,
-              selectedTags: counts.keys.where(c.isCommon).toList(),
-              onTagSelected: _add,
-              onTagDeselected: (tag) => c.remove(tag),
-              maxHeight: widget.browseMaxHeight,
-            ),
-          ],
-        ),
-      ],
+      ),
     );
   }
 }

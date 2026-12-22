@@ -80,6 +80,7 @@ class LocalSubtitleSession extends ChangeNotifier {
   bool _cacheChecked = false;
   bool _forceConfiguredCache = false;
   int? _cacheRevision;
+  int _cacheChunkCount = 0;
   int _cacheReadPosition = -100000;
   int? _cacheTrack;
   SubtitleCacheState _cacheState = SubtitleCacheState.unavailable;
@@ -155,12 +156,18 @@ class LocalSubtitleSession extends ChangeNotifier {
   bool _refreshing = false;
   int _generation = 0, _nextMs = 0, _lastPosition = 0;
   int? _busyGeneration;
-  bool _disposed = false;
+  int? _closedGeneration;
+  bool get _disposed => _closedGeneration != null;
   SubtitlePhase phase = SubtitlePhase.off;
   String? error;
   String _text = '', _original = '';
   String get text => _text;
   String get original => _original;
+
+  /// Session-only adjustment. Negative values show captions earlier.
+  final displayDelayMs = ValueNotifier<int>(0);
+  int? _captionFromMs, _captionUntilMs;
+
   bool get lagging =>
       preferences.enabled &&
       (phase == SubtitlePhase.processing || phase == SubtitlePhase.loading) &&
@@ -252,6 +259,10 @@ class LocalSubtitleSession extends ChangeNotifier {
         }
       }),
     );
+    if (interactive) {
+      _subscriptions.add(player.stream.position.listen(_onPosition));
+      displayDelayMs.addListener(_onDisplayDelayChanged);
+    }
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => _tick());
     _refreshTimer = Timer.periodic(
       const Duration(seconds: 2),
@@ -327,7 +338,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     } else {
       // Display-only changes must not unload models or invalidate finished text.
       // A new file mode may need a sidecar for subtitles that are already done.
-      _checkExport();
+      unawaited(_checkExport(settingsChanged: true));
       notifyListeners();
     }
   }
@@ -379,14 +390,23 @@ class LocalSubtitleSession extends ChangeNotifier {
     return _schedulable(first) ? first : ahead;
   }
 
-  void _checkExport() {
+  Future<void> _checkExport({
+    bool finishing = false,
+    bool settingsChanged = false,
+  }) async {
     // Previews never write files: selecting a short clip must not litter.
     if (_disposed || !continuous || !preferences.enabled) return;
+    // Loading a finished timeline (including a batch result) is playback,
+    // not a request to write another sidecar with the player's settings.
+    if (!_committedThisGeneration && !settingsChanged) return;
     final mode = preferences.fileMode;
-    if (mode == SubtitleFileMode.appOnly || !progress.reachedEnd) return;
+    if (mode == SubtitleFileMode.appOnly ||
+        (!finishing && !progress.reachedEnd)) {
+      return;
+    }
     final token = mode == SubtitleFileMode.askWhenDone
         ? '$_generation|${mode.name}'
-        : '$_generation|${mode.name}|${preferences.bilingual}';
+        : '$_generation|${mode.name}|${preferences.bilingual}|${player.state.duration.inMilliseconds}';
     if (_exportToken == token) return;
     _exportToken = token;
     if (mode == SubtitleFileMode.askWhenDone) {
@@ -397,35 +417,51 @@ class LocalSubtitleSession extends ChangeNotifier {
       }
       return;
     }
-    unawaited(_writeSidecar(mode, _generation));
+    final generation = _generation;
+    await _writeSidecar(mode, generation, player.subtitleCacheSource);
+    // The final chunk publishes its completion and notice together.
+    if (!finishing && !_disposed && generation == _generation) {
+      notifyListeners();
+    }
   }
 
-  Future<void> _writeSidecar(SubtitleFileMode mode, int generation) async {
-    final video = subtitleLocalVideoPath(player.subtitleCacheSource);
+  Future<void> _writeSidecar(
+    SubtitleFileMode mode,
+    int generation,
+    String? source, {
+    List<LocalSubtitleCue>? savedCues,
+  }) async {
+    final video = subtitleLocalVideoPath(source);
     if (video == null) {
       if (!_nonLocalReported) {
         _nonLocalReported = true;
         _exportNotice = const SubtitleExportNotice(localOnly: true);
-        notifyListeners();
       }
       return;
     }
+    final language = exportLanguage;
+    final bilingual = preferences.bilingual;
     try {
-      final cues = await exportCues();
-      if (_disposed || generation != _generation || cues.isEmpty) return;
+      final cues = savedCues ?? await exportCues();
+      // Closing the player must not cancel a completed video's pending save.
+      // A restart or change of output settings still invalidates the request.
+      if (generation != (_closedGeneration ?? _generation) ||
+          mode != preferences.fileMode ||
+          bilingual != preferences.bilingual ||
+          cues.isEmpty) {
+        return;
+      }
       final result = await srtWriter.write(
         videoPath: video,
-        language: exportLanguage,
+        language: language,
         mode: mode,
-        bytes: srtBytes(formatSrt(cues, bilingual: preferences.bilingual)),
+        bytes: srtBytes(formatSrt(cues, bilingual: bilingual)),
       );
-      if (_disposed || !result.changed) return;
+      if (_disposed || generation != _generation || !result.changed) return;
       _exportNotice = SubtitleExportNotice(path: result.path);
-      notifyListeners();
     } catch (e) {
-      if (_disposed) return;
+      if (_disposed || generation != _generation) return;
       _exportNotice = SubtitleExportNotice(error: e);
-      notifyListeners();
     }
   }
 
@@ -599,9 +635,35 @@ class LocalSubtitleSession extends ChangeNotifier {
     }
   }
 
+  // Update the overlay on the player's clock. Keep work scheduling and seek
+  // detection on the slower timer, independent of any display correction.
+  void _onPosition(Duration position) {
+    if (_disposed || !preferences.enabled) return;
+    final at = position.inMilliseconds - displayDelayMs.value;
+    // Between boundaries the same cues remain visible. A backward seek
+    // before the last lookup always recomputes the active set.
+    if (_captionFromMs != null &&
+        at >= _captionFromMs! &&
+        (_captionUntilMs == null || at < _captionUntilMs!)) {
+      return;
+    }
+    if (_updateCaption(at)) notifyListeners();
+  }
+
+  int get _displayPosition =>
+      player.state.position.inMilliseconds - displayDelayMs.value;
+
+  void _onDisplayDelayChanged() {
+    if (!_disposed && preferences.enabled && _updateCaption(_displayPosition)) {
+      notifyListeners();
+    }
+  }
+
   void _tick() {
     if (_disposed || !preferences.enabled) return;
     final position = player.state.position.inMilliseconds;
+    // Also pick up streaming translations and players without position events.
+    final changed = _updateCaption(_displayPosition);
     // Continuous playback changes at most ~400 ms/tick at 2x; a larger jump is
     // a seek. It moves the cursor but keeps finished cues and warm models.
     final elapsed = _clock.elapsedMilliseconds - _lastTickMs;
@@ -616,27 +678,55 @@ class LocalSubtitleSession extends ChangeNotifier {
       return;
     }
     _lastPosition = position;
-    final visible = [
-      ..._cues,
-      ?_partialCue,
-    ].where((c) => c.startMs <= position && position < c.endMs).toList();
-    final text = visible.map((c) => c.text).join('\n');
-    final original = visible.map((c) => c.original).join('\n');
     final currentLagging = lagging;
     final currentDuration = player.state.duration.inMilliseconds;
-    if (text != _text ||
-        original != _original ||
+    // The player can refine its duration without scheduling another chunk.
+    if (currentDuration != _lastDurationMs && _busyGeneration == null) {
+      unawaited(_checkExport());
+    }
+    if (changed ||
         position ~/ 1000 != _lastProgressSecond ||
         currentLagging != _lastLagging ||
         currentDuration != _lastDurationMs) {
-      _text = text;
-      _original = original;
       _lastProgressSecond = position ~/ 1000;
       _lastLagging = currentLagging;
       _lastDurationMs = currentDuration;
       notifyListeners();
     }
     _drive();
+  }
+
+  bool _updateCaption(int position) {
+    _captionFromMs = position;
+    _captionUntilMs = null;
+    // Cues published during translation can be out of order until commit.
+    String? visibleText;
+    String? visibleOriginal;
+    void include(LocalSubtitleCue cue) {
+      if (position >= cue.endMs) return;
+      final boundary = cue.startMs > position ? cue.startMs : cue.endMs;
+      if (_captionUntilMs == null || boundary < _captionUntilMs!) {
+        _captionUntilMs = boundary;
+      }
+      if (cue.startMs > position) return;
+      visibleText = visibleText == null
+          ? cue.text
+          : '$visibleText\n${cue.text}';
+      visibleOriginal = visibleOriginal == null
+          ? cue.original
+          : '$visibleOriginal\n${cue.original}';
+    }
+
+    for (final cue in _cues) {
+      include(cue);
+    }
+    if (_partialCue case final cue?) include(cue);
+    final text = visibleText ?? '';
+    final original = visibleOriginal ?? '';
+    if (text == _text && original == _original) return false;
+    _text = text;
+    _original = original;
+    return true;
   }
 
   /// A position-only change. Finished cues, processed ranges, the cache key
@@ -699,17 +789,18 @@ class LocalSubtitleSession extends ChangeNotifier {
   /// Shows cached cues at a new position without waiting for a busy chunk.
   Future<void> _readCacheWindow(int generation, int position) async {
     final key = _cacheKey;
-    if (cache == null || key == null) return;
+    final revision = _cacheRevision;
+    if (cache == null || key == null || revision == null) return;
     try {
-      final snapshot = await cache!.read(
+      final cues = await cache!.readWindow(
         key,
+        revision,
         math.max(0, position - 60000),
         position + 30000,
       );
       if (_disposed || generation != _generation || key != _cacheKey) return;
-      // A changed revision is handled by the next chunk, which restarts.
-      if (snapshot.revision != _cacheRevision) return;
-      _mergeCues(snapshot.cues);
+      if (cues.isEmpty) return;
+      _mergeCues(cues);
       notifyListeners();
     } catch (_) {
       // The next chunk reads the cache again and records any failure.
@@ -725,6 +816,7 @@ class LocalSubtitleSession extends ChangeNotifier {
       ..addAll(byTime.values)
       ..sort((a, b) => a.startMs.compareTo(b.startMs));
     _trimCues();
+    if (interactive) _updateCaption(_displayPosition);
   }
 
   /// Cached cues can be read again, so only a window around the playhead is
@@ -831,6 +923,16 @@ class LocalSubtitleSession extends ChangeNotifier {
       final key = _cacheKey;
       if (key == null) return;
       final position = player.state.position.inMilliseconds;
+      final revision = _cacheRevision;
+      // Reuse the playhead window while generating ahead. Seeks reset
+      // _cacheReadPosition and still fetch cues at the new position.
+      if (revision != null &&
+          key == _configuredCacheKey &&
+          position >= _cacheReadPosition &&
+          position - _cacheReadPosition < 10000 &&
+          await cache!.isCurrent(key, revision, _cacheChunkCount)) {
+        return;
+      }
       var snapshot = await cache!.read(
         key,
         math.max(0, position - 60000),
@@ -899,6 +1001,7 @@ class LocalSubtitleSession extends ChangeNotifier {
         return;
       }
       _cacheRevision = snapshot.revision;
+      _cacheChunkCount = snapshot.chunkCount;
       _cacheReadPosition = position;
       _completed
         ..clear()
@@ -1338,13 +1441,14 @@ class LocalSubtitleSession extends ChangeNotifier {
           )) {
         // A backfill chunk starts far from the playhead window.
         try {
-          final before = await cache!.read(
+          final before = await cache!.readWindow(
             key,
+            _cacheRevision!,
             math.max(0, chunkStart - 10000),
             chunkStart,
           );
           if (stale()) return;
-          if (before.revision == _cacheRevision) _mergeCues(before.cues);
+          if (before.isNotEmpty) _mergeCues(before);
         } catch (_) {
           // Overlap trimming is best effort; the chunk itself still runs.
         }
@@ -1500,6 +1604,13 @@ class LocalSubtitleSession extends ChangeNotifier {
       translationWatch?.stop();
       // Every segment is finished: a seek arriving now must not discard it.
       if (generation != _generation) return;
+      // The last missing chunk can be a backfill after a seek.
+      final finishesVideo =
+          continuous &&
+          _unprocessedAt(0) == chunkStart &&
+          _unprocessedAt(end) >= duration;
+      final mode = preferences.fileMode;
+      final exportSource = player.subtitleCacheSource;
       Duration? cacheElapsed;
       if (cache != null && _cacheKey != null && _cacheRevision != null) {
         try {
@@ -1512,11 +1623,36 @@ class LocalSubtitleSession extends ChangeNotifier {
             chunkCues,
           );
           cacheElapsed = saving.elapsed;
-          if (generation != _generation) return;
+          if (generation != _generation) {
+            // The final transaction can outlive the player. Only finish
+            // this export for a close, never for a superseded generation.
+            if (saved &&
+                generation == _closedGeneration &&
+                finishesVideo &&
+                mode.writesAutomatically &&
+                mode == preferences.fileMode &&
+                target == exportLanguage) {
+              // The player may already have opened the next playlist item.
+              final cues = await cache!.readWindow(
+                _cacheKey!,
+                _cacheRevision!,
+                0,
+                duration + 1,
+              );
+              await _writeSidecar(
+                mode,
+                generation,
+                exportSource,
+                savedCues: cues,
+              );
+            }
+            return;
+          }
           if (!saved) {
             restart();
             return;
           }
+          _cacheChunkCount++;
           _cacheState = SubtitleCacheState.saved;
         } catch (_) {
           if (generation != _generation) return;
@@ -1541,6 +1677,13 @@ class LocalSubtitleSession extends ChangeNotifier {
       if (_recentTimings.length > 16) _recentTimings.removeAt(0);
       _committedThisGeneration = true;
       _cues.sort((a, b) => a.startMs.compareTo(b.startMs));
+      // Publish 100% only after the automatic file write has settled.
+      if (finishesVideo &&
+          preferences.fileMode.writesAutomatically &&
+          duration == player.state.duration.inMilliseconds) {
+        await _checkExport(finishing: true);
+        if (_disposed || generation != _generation) return;
+      }
       _markProcessed(chunkStart, end);
       if (epoch == _epoch) _nextMs = end;
       _pending = null;
@@ -1567,7 +1710,8 @@ class LocalSubtitleSession extends ChangeNotifier {
         _cues.removeWhere(chunkCues.contains);
       }
       if (_busyGeneration == generation) _busyGeneration = null;
-      if (!_disposed && generation == _generation) _checkExport();
+      if (!_disposed && generation == _generation) unawaited(_checkExport());
+      if (!_disposed && interactive) _updateCaption(_displayPosition);
       if (!_disposed) notifyListeners();
       // Fill the runway without an extra 100–200 ms polling gap per chunk.
       if (_needsWork) scheduleMicrotask(_drive);
@@ -1576,11 +1720,12 @@ class LocalSubtitleSession extends ChangeNotifier {
 
   @override
   void dispose() {
-    _disposed = true;
+    _closedGeneration = _generation;
     _prefetched.clear();
     _reportActivity();
     _generation++;
     _timer?.cancel();
+    displayDelayMs.dispose();
     _refreshTimer?.cancel();
     _seekDebounce?.cancel();
     preferences.removeListener(_preferencesChanged);

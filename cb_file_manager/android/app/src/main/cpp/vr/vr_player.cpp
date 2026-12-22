@@ -101,11 +101,14 @@ class Player {
     display_aspect_ = displayAspect > 0 ? displayAspect
                                         : static_cast<float>(width) / height;
     video_requested_ = true;
+    layers_dirty_ = true;
   }
 
   void SetLayout(int projection, int stereo) {
-    projection_.store(projection);
-    stereo_.store(stereo);
+    std::lock_guard<std::mutex> lock(mutex_);
+    projection_ = projection;
+    stereo_ = stereo;
+    layers_dirty_ = true;
   }
 
   jobject activity() const { return activity_; }
@@ -399,6 +402,7 @@ class Player {
     if (video_swapchain_ != XR_NULL_HANDLE) {
       xrDestroySwapchain(video_swapchain_);
       video_swapchain_ = XR_NULL_HANDLE;
+      layers_dirty_ = true;
     }
     if (video_surface_ != nullptr) {
       env_->DeleteGlobalRef(video_surface_);
@@ -435,8 +439,12 @@ class Player {
   }
 
   void PollEvents() {
-    XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
-    while (xrPollEvent(instance_, &event) == XR_SUCCESS) {
+    // xrPollEvent writes the payload. Reset only the two input fields.
+    auto& event = event_buffer_;
+    for (;;) {
+      event.type = XR_TYPE_EVENT_DATA_BUFFER;
+      event.next = nullptr;
+      if (xrPollEvent(instance_, &event) != XR_SUCCESS) break;
       switch (event.type) {
         case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED:
           HandleStateChange(
@@ -448,7 +456,6 @@ class Player {
         default:
           break;
       }
-      event = XrEventDataBuffer{XR_TYPE_EVENT_DATA_BUFFER};
     }
   }
 
@@ -515,12 +522,7 @@ class Player {
   // Aspect ratio of one eye's picture as it should be displayed. Full-width
   // SBS (>= 3:1) and full-height TB (< 1:1) keep their per-eye proportions;
   // anything else is treated as "half" (squeezed) 3D.
-  float EyeAspect(int stereo) const {
-    float frame;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      frame = display_aspect_;
-    }
+  static float EyeAspect(int stereo, float frame) {
     if (stereo == kSideBySide && frame >= 3.0f) return frame / 2.0f;
     if (stereo == kTopBottom && frame < 1.0f) return frame * 2.0f;
     return frame;
@@ -533,12 +535,16 @@ class Player {
     XrFrameBeginInfo begin{XR_TYPE_FRAME_BEGIN_INFO};
     if (!Succeeded(xrBeginFrame(session_, &begin), "xrBeginFrame")) return;
 
-    std::vector<const XrCompositionLayerBaseHeader*> layers;
-    if (frame.shouldRender && video_swapchain_ != XR_NULL_HANDLE) {
-      const int projection = projection_.load();
-      const int stereo = stereo_.load();
+    // ExoPlayer updates the contents of the same Surface independently.
+    // Only a new swapchain, video size or layout changes the layer descriptors.
+    const bool show = frame.shouldRender && video_swapchain_ != XR_NULL_HANDLE;
+    if (show && layers_dirty_) {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const int projection = projection_;
+      const int stereo = stereo_;
       const int eyes = stereo == kMono ? 1 : 2;
       const bool sphere = has_equirect2_ && projection != kFlat;
+      const float aspect = EyeAspect(stereo, display_aspect_);
       for (int eye = 0; eye < eyes; eye++) {
         const XrEyeVisibility visibility =
             eyes == 1 ? XR_EYE_VISIBILITY_BOTH
@@ -557,8 +563,7 @@ class Player {
               projection == kEquirect360 ? 2.0f * kPi : kPi;
           layer.upperVerticalAngle = kPi / 2.0f;
           layer.lowerVerticalAngle = -kPi / 2.0f;
-          layers.push_back(
-              reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer));
+          layers_[eye] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer);
         } else {
           auto& layer = quad_layers_[eye];
           layer = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
@@ -568,18 +573,19 @@ class Player {
           layer.pose = IdentityPose();
           layer.pose.position.z = -kScreenDistance;
           layer.size.width = kScreenWidth;
-          layer.size.height = kScreenWidth / EyeAspect(stereo);
-          layers.push_back(
-              reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer));
+          layer.size.height = kScreenWidth / aspect;
+          layers_[eye] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer);
         }
       }
+      layer_count_ = eyes;
+      layers_dirty_ = false;
     }
 
     XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};
     end.displayTime = frame.predictedDisplayTime;
     end.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
-    end.layerCount = static_cast<uint32_t>(layers.size());
-    end.layers = layers.data();
+    end.layerCount = show ? layer_count_ : 0;
+    end.layers = show ? layers_ : nullptr;
     Succeeded(xrEndFrame(session_, &end), "xrEndFrame");
   }
 
@@ -660,19 +666,21 @@ class Player {
   std::thread thread_;
   std::atomic<bool> quit_{false};
 
-  mutable std::mutex mutex_;
+  std::mutex mutex_;
   bool video_requested_ = false;
   int video_width_ = 0;
   int video_height_ = 0;
   float display_aspect_ = 16.0f / 9.0f;
-  std::atomic<int> projection_{kEquirect360};
-  std::atomic<int> stereo_{kMono};
+  int projection_ = kEquirect360;
+  int stereo_ = kMono;
+  std::atomic<bool> layers_dirty_{true};
 
   XrInstance instance_ = XR_NULL_HANDLE;
   XrSystemId system_ = XR_NULL_SYSTEM_ID;
   XrSession session_ = XR_NULL_HANDLE;
   XrSpace space_ = XR_NULL_HANDLE;
   XrSessionState session_state_ = XR_SESSION_STATE_UNKNOWN;
+  XrEventDataBuffer event_buffer_{};
   bool running_ = false;
   bool exit_loop_ = false;
   bool has_equirect2_ = false;
@@ -684,6 +692,8 @@ class Player {
   int swapchain_height_ = 0;
   XrCompositionLayerEquirect2KHR equirect_layers_[2]{};
   XrCompositionLayerQuad quad_layers_[2]{};
+  const XrCompositionLayerBaseHeader* layers_[2]{};
+  uint32_t layer_count_ = 0;
 
   XrActionSet action_set_ = XR_NULL_HANDLE;
   XrAction toggle_play_ = XR_NULL_HANDLE;

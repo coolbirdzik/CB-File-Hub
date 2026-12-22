@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
+import 'package:cb_file_manager/design_system/primitives/cb_surface.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -18,11 +19,12 @@ import 'package:cb_file_manager/helpers/tags/tag_thumbnail_manager.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
 import 'package:cb_file_manager/models/database/sqlite_database_provider.dart';
 import 'package:cb_file_manager/ui/controllers/selection_tags_controller.dart';
+import 'package:cb_file_manager/ui/tab_manager/components/tag_dialogs.dart';
 import 'package:cb_file_manager/ui/widgets/file_properties_pane.dart';
 import 'package:cb_file_manager/ui/widgets/file_pane_layout.dart';
 import 'package:cb_file_manager/ui/widgets/chips_input.dart';
 import 'package:cb_file_manager/ui/widgets/tag_browse_section.dart';
-import 'package:cb_file_manager/ui/widgets/tag_management_section.dart';
+import 'package:cb_file_manager/ui/widgets/tag_editor_picker.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -115,7 +117,7 @@ void main() {
       );
     }
     expect(controller.saving, isFalse);
-    // The expanded tag browser spins until its catalog loads from SQLite.
+    // When opened, the tag browser spins until its catalog loads from SQLite.
     final loading = find.descendant(
       of: find.byType(TagBrowseSection),
       matching: find.byType(CbLoadingText),
@@ -225,6 +227,140 @@ void main() {
     await settle(tester);
   });
 
+  for (final mode in ['bottom', 'modal', 'batch modal']) {
+    testWidgets('tag tabs preserve the browser in $mode mode', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(380, 520));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        app(
+          mode != 'bottom'
+              ? Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () {
+                      if (mode == 'modal') {
+                        showAddTagToFileDialog(context, first);
+                      } else {
+                        showBatchAddTagDialog(context, [first, second]);
+                      }
+                    },
+                    child: const Text('Open tag editor'),
+                  ),
+                )
+              : pane(files: [first]),
+        ),
+      );
+      await settle(tester);
+      if (mode != 'bottom') {
+        await tester.tap(find.text('Open tag editor'));
+        await settle(tester);
+      }
+
+      final picker = find.byType(TagEditorPicker);
+      expect(picker, findsOneWidget);
+      final recent = find.byKey(const ValueKey('tag-picker-tab-recent'));
+      final all = find.byKey(const ValueKey('tag-picker-tab-all'));
+      expect(tester.widget<CbSurface>(recent).selected, isTrue);
+      expect(tester.widget<CbSurface>(all).selected, isFalse);
+      await tester.ensureVisible(all);
+      await tester.tap(all);
+      await settle(tester);
+      expect(tester.widget<CbSurface>(all).selected, isTrue);
+      final browser = find.byType(TagBrowseSection);
+      final browserState = tester.state(browser);
+
+      await tester.ensureVisible(recent);
+      await tester.tap(recent);
+      await tester.pumpAndSettle();
+      expect(browser, findsNothing);
+
+      await tester.ensureVisible(all);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(tester.state(browser), same(browserState));
+      if (mode != 'bottom') {
+        final originalHeight = tester.getSize(browser).height;
+        await tester.tap(find.byTooltip('Maximize'));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(browser).height, greaterThan(originalHeight));
+        expect(tester.state(browser), same(browserState));
+        await tester.tap(find.byTooltip('Restore'));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+    });
+  }
+
+  testWidgets('quick picks use the available height in modal layout', (
+    tester,
+  ) async {
+    final tags = List.generate(16, (index) => 'Tag $index');
+    final recent = Future.value(tags);
+    final popular = Future.value({for (final tag in tags) tag: 1});
+    await tester.pumpWidget(
+      app(
+        Center(
+          child: SizedBox(
+            height: 360,
+            child: TagEditorPicker(
+              recentTags: recent,
+              popularTags: popular,
+              selectedTags: const [],
+              onTagSelected: (_) {},
+              onTagDeselected: (_) {},
+              fillHeight: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final list = find.byType(ListView);
+    final recentHeight = tester.getSize(list).height;
+    expect(recentHeight, greaterThan(280));
+    await tester.tap(find.byKey(const ValueKey('tag-picker-tab-popular')));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(list).height, recentHeight);
+  });
+
+  testWidgets('choosing a quick pick marks the tag result as assigned', (
+    tester,
+  ) async {
+    final recent = Future.value(['work', 'urgent']);
+    final assigned = <String>['work'];
+    await tester.pumpWidget(
+      app(
+        StatefulBuilder(
+          builder: (context, setState) => TagEditorPicker(
+            recentTags: recent,
+            selectedTags: assigned,
+            onTagSelected: (tag) => setState(() => assigned.add(tag)),
+            onTagDeselected: assigned.remove,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final urgent = find.text('urgent');
+    await tester.tap(urgent);
+    await tester.pumpAndSettle();
+    expect(assigned, ['work', 'urgent']);
+    expect(
+      find.ancestor(
+        of: urgent,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CbSurface && widget.selected,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(urgent);
+    expect(assigned, ['work', 'urgent']);
+  });
+
   testWidgets(
     'input saves immediately and switching selection discards draft',
     (tester) async {
@@ -241,12 +377,10 @@ void main() {
         ),
       );
       await settle(tester);
-      final recentSnapshot = tester
-          .widget<RecentTagsWidget>(find.byType(RecentTagsWidget))
-          .loadRecentTags!(6);
-      final popularSnapshot = tester
-          .widget<PopularTagsWidget>(find.byType(PopularTagsWidget))
-          .loadPopularTags!(6);
+      final picker = find.byType(TagEditorPicker);
+      final initialPicker = tester.widget<TagEditorPicker>(picker);
+      final recentSnapshot = initialPicker.recentTags;
+      final popularSnapshot = initialPicker.popularTags;
       final input = find.descendant(
         of: find.byType(ChipsInput<String>),
         matching: find.byType(TextField),
@@ -259,18 +393,14 @@ void main() {
       expect(
         identical(
           recentSnapshot,
-          tester
-              .widget<RecentTagsWidget>(find.byType(RecentTagsWidget))
-              .loadRecentTags!(6),
+          tester.widget<TagEditorPicker>(picker).recentTags,
         ),
         isTrue,
       );
       expect(
         identical(
           popularSnapshot,
-          tester
-              .widget<PopularTagsWidget>(find.byType(PopularTagsWidget))
-              .loadPopularTags!(6),
+          tester.widget<TagEditorPicker>(picker).popularTags,
         ),
         isTrue,
       );
@@ -287,9 +417,7 @@ void main() {
       expect(
         identical(
           recentSnapshot,
-          tester
-              .widget<RecentTagsWidget>(find.byType(RecentTagsWidget))
-              .loadRecentTags!(6),
+          tester.widget<TagEditorPicker>(picker).recentTags,
         ),
         isFalse,
       );

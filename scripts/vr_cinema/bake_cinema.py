@@ -417,6 +417,10 @@ if MODE == 'still':
         save(f'still_{name}.png', tonemap((a + b)[:, :, :3]), 'PNG')
         save(f'still_{name}_dim.png', tonemap((a + 0.35 * b)[:, :, :3]), 'PNG')
 elif MODE == 'bake':
+    # Keep room, seat and depth at the same angular resolution. Doubling
+    # both axes gives four times as many pixels for the denoiser to work with.
+    width, height, samples = 8192, 4096, 192
+
     def spread(rgba, steps=24):
         """Colour without its coverage, continued outwards past the edges, so
         that filtering there does not pull in black."""
@@ -441,7 +445,7 @@ elif MODE == 'bake':
         o.visible_camera = False
     for name, lamps in (('lamps', True), ('screen', False)):
         light(lamps, not lamps)
-        save(f'cinema_room_{name}.jpg', tonemap(render('room', 4096, 2048, 640)[:, :, :3]), 'JPEG')
+        save(f'cinema_room_{name}.jpg', tonemap(render('room', width, height, samples)[:, :, :3]), 'JPEG')
     # The chair by itself: the room lights it but is not in the picture.
     for o in scene.objects:
         o.visible_camera = o in chair
@@ -451,7 +455,7 @@ elif MODE == 'bake':
     r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = 0, 1, 0, 0.5
     for name, lamps in (('lamps', True), ('screen', False)):
         light(lamps, not lamps)
-        save(f'cinema_chair_{name}.jpg', tonemap(spread(render('chair', 4096, 2048, 640))), 'JPEG')
+        save(f'cinema_chair_{name}.jpg', tonemap(spread(render('chair', width, height, samples))), 'JPEG')
     # Distances: an emission of DEPTH_UNIT / distance.
     m = bpy.data.materials.new('distance')
     m.use_nodes = True
@@ -469,7 +473,7 @@ elif MODE == 'bake':
     scene.view_layers[0].material_override = m
     c.use_denoising = False
     c.max_bounces = 0
-    a = render('depth', 4096, 2048, 32)
+    a = render('depth', width, height, 32)
     out = spread(a)
     out[:, :, 1] = a[:, :, 3]
     out[:, :, 2] = 0

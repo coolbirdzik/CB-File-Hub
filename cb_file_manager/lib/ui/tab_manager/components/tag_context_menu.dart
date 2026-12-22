@@ -1,5 +1,8 @@
 import 'dart:io';
 
+// flutter_colorpicker still uses the SDK's Material widget.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy show Material, MaterialType;
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -250,16 +253,22 @@ Future<void> showTagColorPickerDialog(
                     padding: const EdgeInsets.symmetric(vertical: 16.0),
                     child: TagChip(tag: tag, customColor: currentColor),
                   ),
-                  ColorPicker(
-                    pickerColor: currentColor,
-                    onColorChanged: (color) =>
-                        setDialogState(() => currentColor = color),
-                    pickerAreaHeightPercent: 0.8,
-                    enableAlpha: false,
-                    displayThumbColor: true,
-                    labelTypes: const [ColorLabelType.rgb, ColorLabelType.hsv],
-                    pickerAreaBorderRadius: const BorderRadius.all(
-                      Radius.circular(12),
+                  legacy.Material(
+                    type: legacy.MaterialType.transparency,
+                    child: ColorPicker(
+                      pickerColor: currentColor,
+                      onColorChanged: (color) =>
+                          setDialogState(() => currentColor = color),
+                      pickerAreaHeightPercent: 0.8,
+                      enableAlpha: false,
+                      displayThumbColor: true,
+                      labelTypes: const [
+                        ColorLabelType.rgb,
+                        ColorLabelType.hsv,
+                      ],
+                      pickerAreaBorderRadius: const BorderRadius.all(
+                        Radius.circular(12),
+                      ),
                     ),
                   ),
                 ],

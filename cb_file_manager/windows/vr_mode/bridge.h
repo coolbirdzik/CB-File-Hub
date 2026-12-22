@@ -10,6 +10,8 @@
 //     open <x> <y>     (A/X: open what is there; the app double-clicks it,
 //                       or clicks once with "Single-click to open")
 //     video <positionMs> <durationMs> <paused 0|1> <projection> <stereo>
+//     caption-clock <mediaId> <positionMs> <durationMs> <audioOrdinal> <speedPercent> <delayMs>
+//     caption-enable <mediaId> <0|1>   (explicit AI subtitle preference)
 //     screen <panel|video> <width> <distance> <height> <curved 0|1>
 //         (after the controller moved or resized it)
 //     controls <0|1>   (the remote under the video was shown or hidden)
@@ -22,7 +24,9 @@
 //                          `state panel`, and when it changes)
 //     error video
 //   app -> VR:
-//     play <projection> <stereo> <positionMs> <title> <source>
+//     play <projection> <stereo> <positionMs> <title> <source> [mediaId [playback [detectStereo]]]
+//         playback: comma-separated numbers, see PlaybackSettings::Parse
+//     caption <mediaId> <phase> <first line> [more lines separated by tabs]
 //     mode <projection> <stereo> <swapEyes 0|1> <aspect, 0 = auto>
 //          <stereoSize 0 auto|1 half|2 full>
 //     screen <panel|video> <width> <distance> <height> <curved 0|1>

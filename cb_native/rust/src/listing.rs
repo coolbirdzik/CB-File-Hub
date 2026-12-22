@@ -221,6 +221,7 @@ fn list(
     stats: bool,
     skip_suffixes: &[String],
     skip_names: &[String],
+    file_extensions: Option<&HashSet<String>>,
 ) -> Result<(), String> {
     let entries = fs::read_dir(path).map_err(|e| e.to_string())?;
     let with_stats = stats || sort.needs_stats();
@@ -240,6 +241,13 @@ fn list(
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(extensions) = file_extensions {
+            if !file_type.is_file()
+                || !extensions.contains(dart_lower(fsx::last_dot_extension(&name)).trim())
+            {
+                continue;
+            }
+        }
         let full = fsx::join(path, &name);
         let is_dir = file_type.is_dir();
         if !is_dir
@@ -281,7 +289,8 @@ fn list(
 }
 
 /// Config: path, sort index u8, always stat u8, file suffixes to skip, file
-/// names to skip. Output: folder count u32, file count u32, then folders and
+/// names to skip, optionally an extension list for a files-only query.
+/// Output: folder count u32, file count u32, then folders and
 /// files in display order as kind u8, size u64, modified ms i64, changed ms
 /// i64, path.
 pub fn start_list_dir(port: i64, config: &[u8]) -> Option<Arc<Job>> {
@@ -291,11 +300,24 @@ pub fn start_list_dir(port: i64, config: &[u8]) -> Option<Arc<Job>> {
     let stats = r.bool()?;
     let skip_suffixes = r.strs()?;
     let skip_names = r.strs()?;
+    let file_extensions = if r.is_empty() {
+        None
+    } else {
+        Some(r.strs()?.into_iter().collect())
+    };
     if !r.is_empty() || path.is_empty() {
         return None;
     }
     Some(Job::spawn(port, "cb_native_list", move |job| {
-        list(job, &path, sort, stats, &skip_suffixes, &skip_names)
+        list(
+            job,
+            &path,
+            sort,
+            stats,
+            &skip_suffixes,
+            &skip_names,
+            file_extensions.as_ref(),
+        )
     }))
 }
 
@@ -450,6 +472,23 @@ mod tests {
         w.u32(1);
         w.str(".cbfile_config.json");
         w.into_bytes()
+    }
+
+    #[test]
+    fn filtered_listing_returns_only_matching_files_in_display_order() {
+        let root = std::env::temp_dir().join(format!("cb_filtered_list_{}", std::process::id()));
+        fs::create_dir_all(root.join("folder.mp4")).unwrap();
+        fs::write(root.join("a.MP4"), [0u8; 1]).unwrap();
+        fs::write(root.join("b.mkv"), [0u8; 3]).unwrap();
+        fs::write(root.join("c.txt"), [0u8; 5]).unwrap();
+        let mut request = config(&root.to_string_lossy(), 7);
+        let mut filter = Writer::default();
+        filter.u32(2);
+        filter.str(".mp4");
+        filter.str(".mkv");
+        request.extend(filter.into_bytes());
+        assert_eq!(names(&request), (0, vec!["b.mkv".into(), "a.MP4".into()]));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

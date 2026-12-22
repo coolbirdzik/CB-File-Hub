@@ -1,4 +1,6 @@
 import 'package:cb_file_manager/services/quest/link_vr_panel.dart';
+import 'package:cb_file_manager/services/quest/link_vr_detection.dart';
+import 'package:cb_file_manager/services/quest/link_vr_settings.dart';
 import 'package:cb_file_manager/ui/components/common/optimized_interaction_handler.dart';
 import 'package:cb_file_manager/services/quest/quest_platform.dart';
 import 'package:flutter/gestures.dart';
@@ -6,6 +8,52 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('untagged playback opts into native eye comparison only in Auto', () {
+    List<String> launch(LinkVrDetection? detection) => LinkVrDirectVideo(
+      source: 'demo.mp4',
+      layout: detection?.layout ?? QuestVrLayout.flat2d,
+      detection: detection,
+      title: 'demo',
+      position: Duration.zero,
+      waitingText: '',
+      playingText: '',
+      showRemote: () {},
+    ).arguments(LinkVrEnvironment.none);
+    expect(launch(null), isNot(contains('--detect-stereo')));
+    expect(
+      launch(LinkVrDetection.resolve('demo.mp4')),
+      contains('--detect-stereo'),
+    );
+    expect(
+      launch(LinkVrDetection.resolve('180SBS.mp4')),
+      isNot(contains('--detect-stereo')),
+    );
+  });
+  test(
+    'direct VR keeps its selected layout, source, time and surroundings',
+    () {
+      final direct = LinkVrDirectVideo(
+        source: r'C:\Media\demo 3D.mkv',
+        layout: const QuestVrLayout(
+          QuestVrProjection.flatScreen,
+          QuestVrStereo.sideBySide,
+        ),
+        title: 'demo',
+        position: const Duration(seconds: 68),
+        waitingText: 'waiting',
+        playingText: 'playing',
+        showRemote: () {},
+      );
+      final args = direct.arguments(LinkVrEnvironment.cinema);
+      String value(String key) => args[args.indexOf(key) + 1];
+      expect(value('--source'), direct.source);
+      expect(value('--position-ms'), '68000');
+      expect(value('--projection'), '0');
+      expect(value('--stereo'), '1');
+      expect(value('--environment'), '1');
+    },
+  );
+
   group('LinkVrPointerTranslator', () {
     List<PointerEvent> send(LinkVrPointerTranslator t, String line) =>
         t.translate(line.split('\t'), devicePixelRatio: 2.0, viewId: 0);

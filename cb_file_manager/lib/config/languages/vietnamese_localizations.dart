@@ -177,6 +177,14 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleBilingual => 'Hiện cả nội dung gốc';
   @override
+  String get aiSubtitleTiming => 'Đồng bộ phụ đề';
+  @override
+  String get aiSubtitleEarlier => 'Hiện sớm hơn 100 ms';
+  @override
+  String get aiSubtitleLater => 'Hiện muộn hơn 100 ms';
+  @override
+  String get aiSubtitleResetTiming => 'Đặt lại thời gian phụ đề';
+  @override
   String get aiSubtitleManage => 'Quản lý model AI';
   @override
   String get aiSubtitleFilesSection => 'File phụ đề';
@@ -6224,13 +6232,13 @@ class VietnameseLocalizations implements AppLocalizations {
   String get questVrLaunchFailed => 'Không mở được trình phát VR';
   @override
   String get linkVrHint =>
-      'Phát trong kính VR nối với PC: đeo Quest và bật Quest Link hoặc Air Link. A/X phát/tạm dừng · Cần analog để tua · Nhấn cần analog để đổi chế độ 3D · B/Y để dừng';
+      'Quest Link / Air Link · Grip mở Cài đặt VR · Giữ cò trên tay nắm để kéo bảng · CC đổi phụ đề · A/X phát hoặc tạm dừng · Cần ←/→ tua, ↑/↓ âm lượng · B quay lại · Y dừng';
   @override
   String get linkVrWaiting =>
       'Đang chờ kính. Hãy đeo Quest và vào Quest Link hoặc Air Link.';
   @override
   String get linkVrPlaying =>
-      'Đang phát trong kính. A/X phát/tạm dừng · Cần analog để tua · B/Y để dừng. Trên PC: Space, ←/→, Esc.';
+      'Cò mở thanh phát · Grip mở Cài đặt VR · A/X phát hoặc tạm dừng · B quay lại · Y dừng. Trên PC dùng Space, ←/→, Esc.';
   @override
   String get linkVrNoRuntime =>
       'Không tìm thấy runtime PC VR. Hãy cài Meta Horizon Link và đặt nó làm OpenXR runtime.';
@@ -6330,7 +6338,9 @@ class VietnameseLocalizations implements AppLocalizations {
   String get linkVrRemoteTitle => 'Đang phát trong kính';
   @override
   String get linkVrRemoteHint =>
-      'Bóp cò ra ngoài bảng này để ẩn/hiện nó. A/X phát/tạm dừng · B/Y quay lại duyệt file · nhấn cần analog đổi chế độ 3D · nút menu (☰) căn giữa lại.';
+      'Grip hoặc Cài đặt VR mở bảng này · Giữ cò trên tay nắm dưới bảng để di chuyển · Trỏ vào bảng và dùng cần để cuộn · B quay lại · Y dừng video';
+  @override
+  String get linkVrFollowCaptions => 'Phụ đề theo hướng nhìn';
   @override
   String get vpSleepTimer => 'Hẹn giờ tắt';
   @override

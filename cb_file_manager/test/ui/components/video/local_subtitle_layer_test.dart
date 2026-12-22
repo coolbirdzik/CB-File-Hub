@@ -4,6 +4,7 @@ import 'package:cb_file_manager/config/languages/app_localizations_delegate.dart
 import 'package:cb_file_manager/services/local_ai/local_ai_advisor_service.dart';
 import 'package:cb_file_manager/services/media/media_kit_playback.dart';
 import 'package:cb_file_manager/services/media/subtitle_progress.dart';
+import 'package:cb_file_manager/services/quest/link_vr_subtitles.dart';
 import 'package:cb_file_manager/ui/components/video/local_subtitle_overlay.dart';
 import 'package:cb_file_manager/ui/components/video/video_player/video_player.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -71,6 +72,57 @@ void main() {
       },
     );
   }
+
+  testWidgets('VR takes only the matching subtitle session and returns it', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'ai_subtitles_enabled': false});
+    final models = LocalAiAdvisorService(
+      prefs: await SharedPreferences.getInstance(),
+    );
+    GetIt.I.registerSingleton<LocalAiAdvisorService>(models);
+    final playback = _Playback();
+    final messages = <String>[];
+    final feed = LinkVrSubtitles(playback.subtitleSource, '7', messages.add);
+    addTearDown(() async {
+      feed.dispose();
+      LinkVrSubtitles.activeSource.value = null;
+      await playback.dispose();
+      await models.dispose();
+      await GetIt.I.reset();
+    });
+    await tester.pumpWidget(
+      _app(
+        LocalSubtitleLayer(
+          player: playback,
+          controlsVisible: true,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    LocalSubtitleScope scope() =>
+        tester.widget<LocalSubtitleScope>(find.byType(LocalSubtitleScope));
+    final original = scope().notifier;
+    expect(original, isNotNull);
+    LinkVrSubtitles.activeSource.value = 'other.mp4';
+    await tester.pump();
+    expect(scope().notifier, same(original));
+
+    feed.receive('caption-clock\t7\t5000\t120000\t0\t125\t-250'.split('\t'));
+    await tester.pumpAndSettle();
+    expect(scope().notifier, isNull);
+    expect(feed.session.value!.displayDelayMs.value, -250);
+    expect(messages, ['caption\t7\toff\t']);
+    feed.receive('caption-enable\t6\t1'.split('\t'));
+    await tester.pump();
+    expect(feed.session.value!.preferences.enabled, isFalse);
+    feed.dispose();
+    await tester.pumpAndSettle();
+    expect(scope().notifier, isNotNull);
+    expect(scope().notifier, isNot(same(original)));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('controls hide without stopping the shared AI session', (
     tester,

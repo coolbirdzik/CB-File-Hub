@@ -8,7 +8,9 @@ import 'package:cb_file_manager/services/quest/link_vr_panel.dart';
 import 'package:cb_file_manager/services/quest/link_vr_player.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:cb_file_manager/ui/components/common/link_vr_controls.dart';
+import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -28,10 +30,6 @@ class LinkVrModeButton extends StatefulWidget {
 }
 
 class _LinkVrModeButtonState extends State<LinkVrModeButton> {
-  /// The remote over the app; one even with several tab bars. It closes
-  /// itself when the video ends (LinkVrRemoteScreen).
-  static Route<void>? _remote;
-
   /// Whether the VR settings dialog is showing; one even with several tab
   /// bars, however often the headset's menu asks for it.
   static bool _settingsOpen = false;
@@ -73,6 +71,9 @@ class _LinkVrModeButtonState extends State<LinkVrModeButton> {
     if (!mounted) return;
     setState(() {});
     _syncRemote();
+    if (_panel.state == LinkVrPanelState.panel && _panel.takeBackRequest()) {
+      _goBack();
+    }
     // Every tab bar's button hears this; the first one takes the request.
     if (_panel.takeSurroundingsRequest() &&
         _panel.state == LinkVrPanelState.panel) {
@@ -87,16 +88,28 @@ class _LinkVrModeButtonState extends State<LinkVrModeButton> {
     _start();
   }
 
+  void _goBack() {
+    // Do not dispatch a system Back at the root. TabScreen's PopScope can
+    // close the Windows application when its history is empty.
+    final root = Navigator.of(context, rootNavigator: true);
+    if (root.canPop() && ModalRoute.of(context)?.isCurrent == false) {
+      unawaited(root.maybePop());
+      return;
+    }
+    final tabs = context.read<TabManagerBloc?>();
+    final active = tabs?.state.activeTab;
+    if (tabs == null || active == null) return;
+    final nested = active.navigatorKey.currentState;
+    if (nested != null && nested.canPop()) {
+      unawaited(nested.maybePop());
+    } else if (tabs.canTabNavigateBack(active.id)) {
+      tabs.backNavigationToPath(active.id);
+    }
+  }
+
   void _syncRemote() {
     if (_panel.state != LinkVrPanelState.video) return;
-    if (_remote?.isActive ?? false) return;
-    final route = MaterialPageRoute<void>(
-      builder: (_) => const LinkVrRemoteScreen(),
-    );
-    _remote = route;
-    Navigator.of(context, rootNavigator: true).push(route).whenComplete(() {
-      if (identical(_remote, route)) _remote = null;
-    });
+    LinkVrRemoteScreen.show(Navigator.of(context, rootNavigator: true));
   }
 
   Future<void> _onPressed(BuildContext buttonContext) async {

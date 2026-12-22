@@ -7,7 +7,37 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'link_vr_settings.dart';
+import 'link_vr_subtitles.dart';
 import 'quest_platform.dart';
+
+/// Numeric fields shared by the command line and the panel bridge.
+/// Keep the order in sync with PlaybackSettings::Parse in common.h.
+class LinkVrPlayback {
+  const LinkVrPlayback({
+    required this.volume,
+    required this.muted,
+    required this.speed,
+    required this.loop,
+    required this.audioId,
+    this.brightness = 1,
+    this.contrast = 1,
+    this.saturation = 1,
+  });
+
+  final double volume, speed, brightness, contrast, saturation;
+  final bool muted, loop;
+  final String? audioId;
+
+  String encode() => [
+    volume.round().clamp(0, 100),
+    muted ? 1 : 0,
+    (speed * 100).round().clamp(25, 200),
+    loop ? 1 : 0,
+    (int.tryParse(audioId ?? '') ?? 0).clamp(0, 65535),
+    for (final value in [brightness, contrast, saturation])
+      ((value - 1) * 100).round().clamp(-100, 100),
+  ].join(',');
+}
 
 /// How a PC VR playback ended. Values are the exit codes of the app's VR
 /// mode (windows/vr_mode/common.h).
@@ -121,6 +151,8 @@ class LinkVrPlayer {
     String? waitingText,
     String? playingText,
     String? logPath,
+    bool detectStereo = false,
+    LinkVrPlayback? playback,
   }) => [
     '--source',
     source,
@@ -134,6 +166,8 @@ class LinkVrPlayer {
     if (waitingText != null) ...['--text-waiting', waitingText],
     if (playingText != null) ...['--text-playing', playingText],
     if (logPath != null) ...['--log', logPath],
+    if (detectStereo) ...['--detect-stereo', '1'],
+    if (playback != null) ...['--playback', playback.encode()],
   ];
 
   /// Starts VR mode, replacing a VR process this app started earlier. Completes
@@ -146,34 +180,60 @@ class LinkVrPlayer {
     String? title,
     String? waitingText,
     String? playingText,
+    LinkVrPlayback? playback,
+    ValueChanged<Duration>? onReturn,
+    bool detectStereo = false,
+    LinkVrVideoMode? initialMode,
   }) async {
     _current?.kill();
     _current = null;
     final settings = await LinkVrSettings.load();
-    final process = await Process.start(Platform.resolvedExecutable, [
-      '--vr',
-      '--environment',
-      '${settings.environment.index}',
-      ...arguments(
-        source: source,
-        layout: layout,
-        position: position,
-        title: title,
-        waitingText: waitingText,
-        playingText: playingText,
-        logPath: p.join(Directory.systemTemp.path, 'cb_file_hub_vr.log'),
-      ),
-    ], environment: startedByAppEnvironment);
-    _current = process;
-    unawaited(process.stdout.drain<void>());
-    unawaited(process.stderr.drain<void>());
-    final code = await process.exitCode;
-    if (!identical(_current, process)) return null;
-    _current = null;
-    final result = LinkVrResult.fromExitCode(code);
-    if (result != LinkVrResult.ok) {
-      debugPrint('LinkVrPlayer: VR mode exited with $code ($result)');
+    LinkVrCaptionServer? captions;
+    try {
+      captions = await LinkVrCaptionServer.start(
+        source,
+        onReturn: onReturn,
+        initialMode: initialMode,
+      );
+    } on SocketException catch (error) {
+      debugPrint('VR subtitle bridge unavailable $error');
     }
-    return result;
+    try {
+      final process = await Process.start(Platform.resolvedExecutable, [
+        '--vr',
+        if (captions != null) ...[
+          '--bridge',
+          captions.port.toString(),
+          '--token',
+          captions.token,
+        ],
+        '--environment',
+        '${settings.environment.index}',
+        ...arguments(
+          source: source,
+          layout: layout,
+          position: position,
+          title: title,
+          waitingText: waitingText,
+          playingText: playingText,
+          playback: playback,
+          detectStereo: detectStereo,
+          logPath: p.join(Directory.systemTemp.path, 'cb_file_hub_vr.log'),
+        ),
+      ], environment: startedByAppEnvironment);
+      _current = process;
+      unawaited(process.stdout.drain<void>());
+      unawaited(process.stderr.drain<void>());
+      final code = await process.exitCode;
+      if (!identical(_current, process)) return null;
+      _current = null;
+      final result = LinkVrResult.fromExitCode(code);
+      if (result != LinkVrResult.ok) {
+        debugPrint('LinkVrPlayer: VR mode exited with $code ($result)');
+      }
+      return result;
+    } finally {
+      captions?.close();
+    }
   }
 }

@@ -20,6 +20,9 @@ class VideoPlayerFullScreen extends StatefulWidget {
   /// Local file (use when path is available, e.g. file:// on Android).
   final File? file;
 
+  /// Applies to the opening file only, never the next playlist selection.
+  final Duration initialPosition;
+
   /// Android content:// URI when opened via "Open with" / default app.
   final String? contentUri;
 
@@ -33,6 +36,7 @@ class VideoPlayerFullScreen extends StatefulWidget {
   VideoPlayerFullScreen({
     super.key,
     this.file,
+    this.initialPosition = Duration.zero,
     this.contentUri,
     this.onVideoMetadata,
     this.onClose,
@@ -53,6 +57,7 @@ class _VideoPlayerFullScreenState extends State<VideoPlayerFullScreen> {
   /// The file playing now; starts as [VideoPlayerFullScreen.file] and moves
   /// when an entry is picked from the playlist.
   late File? _currentFile = widget.file;
+  late Duration _initialPosition = widget.initialPosition;
   List<File>? _playlist;
   Map<String, dynamic>? _videoMetadata;
   bool _isFullScreen = false;
@@ -127,6 +132,7 @@ class _VideoPlayerFullScreenState extends State<VideoPlayerFullScreen> {
     // The video window reuses this widget for a newly opened path.
     if (widget.file?.path != oldWidget.file?.path) {
       _currentFile = widget.file;
+      _initialPosition = widget.initialPosition;
       _videoMetadata = null;
       _loadPlaylist();
     }
@@ -166,6 +172,7 @@ class _VideoPlayerFullScreenState extends State<VideoPlayerFullScreen> {
   void _playFromPlaylist(File file) {
     setState(() {
       _currentFile = file;
+      _initialPosition = Duration.zero;
       _videoMetadata = null;
     });
     _loadPlaylist();
@@ -315,6 +322,7 @@ class _VideoPlayerFullScreenState extends State<VideoPlayerFullScreen> {
         // callbacks into "Player has been disposed").
         key: ValueKey<String>(file.path),
         file: file,
+        initialPosition: _initialPosition,
         autoPlay: true,
         showControls: true,
         allowFullScreen: true,

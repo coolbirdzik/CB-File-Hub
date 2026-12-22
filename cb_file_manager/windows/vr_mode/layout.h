@@ -73,12 +73,12 @@ struct VideoMode {
 enum Environment : int {
   kEnvNone = 0,    // pure black, nothing but the controller ray
   kEnvCinema = 1,  // a private theatre with one chair, lit by the screen
-  kEnvSpace = 2,   // a nebula, a ringed planet, a glass platform
+  kEnvSpace = 2,   // the Milky Way over a rocky desert
   kEnvSunset = 3,  // a calm lake and hills at dusk
   kEnvStudio = 4,  // a warm loft with a big window
   kEnvAurora = 5,  // northern lights over a snowy plain
-  kEnvCity = 6,    // a night skyline from a high-rise lounge
-  kEnvBeach = 7,   // a sunny beach and the sea
+  kEnvCity = 6,    // a riverside terrace facing the night skyline
+  kEnvBeach = 7,   // a sunlit cove
   kEnvLight = 8,   // a bright, plain white space
   kEnvPassthrough = 9,  // the real room, from the headset's cameras (passthrough.h)
   kEnvCount = 10,

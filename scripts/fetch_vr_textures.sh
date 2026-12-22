@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real photographs for PC VR mode's surroundings (windows/vr_mode/
-# scene_textures.cpp): material textures (colour map 2K, normal map 1K) and,
-# for three outdoor scenes, the sky half of an 8K panorama. All from Poly
+# scene_textures.cpp): material textures (colour map 2K, normal map 1K),
+# 8K sky photos and 16K panoramas. All from Poly
 # Haven, CC0 (public domain, free for commercial use, no credit needed:
 # https://polyhaven.com/license). Saved in cb_file_manager/windows/vr_textures;
 # the Windows build installs them into data/vr_textures. Without them the
@@ -9,6 +9,7 @@
 #
 #   scripts/fetch_vr_textures.sh          # download if missing
 #   scripts/fetch_vr_textures.sh --force  # download again
+# CB_VR_HDR_DIR can point to a local mirror of the three *_16k.hdr sources.
 set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
@@ -44,14 +45,20 @@ TEXTURES=(
 # <saved as> <Poly Haven HDRI> <SHA-256 of its tonemapped 8K JPG>; the sky half is kept.
 SKIES=(
   "sky_sunset.jpg lakeside_sunrise 0a905df7708990bdbe20001bc527081aea3e45903ed13d36f9504956f480adfb"
-  "sky_city.jpg shanghai_bund 8976e91394c6594b76f0cac3f7e0b667ff50dd6b035b5b9ada7e1da84478f589"
   "sky_beach.jpg spiaggia_di_mondello 7d85e18403fb88265dbeb4de6e2c139066d712323cc71662c3758e0cdcc77691"
 )
-STAMP="$(printf '%s\n' "${TEXTURES[@]}" "${SKIES[@]}" | sha256sum | cut -d' ' -f1)"
+# Native HDR sources. Convert locally, never install the much larger .hdr files.
+PANORAMAS=(
+  "sky_space.jpg rogland_clear_night e7356d6d4e1241628d3171dc04cac06aff4dec320583b710a29effe509d5032d"
+  "sky_cove.jpg secluded_beach c958ffbb5e461c59721192dc04f72d410575ec868cf1de15aa3a9ba81f4f66c3"
+  "sky_city.jpg shanghai_bund 6f519a0d96050d0235e34a92430f07872474a1c2c29ed4df7bdfe7d87d6c1395"
+)
+CONVERTER="$SCRIPT_DIR/vr_panorama_from_hdr.ps1"
+STAMP="$({ printf '%s\n' "${TEXTURES[@]}" "${SKIES[@]}" "${PANORAMAS[@]}"; cat "$CONVERTER"; } | sha256sum | cut -d' ' -f1)"
 
 all_present() {
   [ -f "$DEST_DIR/.version" ] && [ "$(cat "$DEST_DIR/.version")" = "$STAMP" ] || return 1
-  for entry in "${TEXTURES[@]}" "${SKIES[@]}"; do
+  for entry in "${TEXTURES[@]}" "${SKIES[@]}" "${PANORAMAS[@]}"; do
     read -r name _ _ <<<"$entry"
     [ -s "$DEST_DIR/$name" ] || return 1
   done
@@ -62,7 +69,11 @@ if [ "${1:-}" != "--force" ] && all_present; then
 fi
 
 fetch() {  # <url> <file> <sha256>
-  curl -fsSL --retry 3 -o "$2" "$1"
+  if [ -f "$1" ]; then
+    cp -- "$1" "$2"
+  else
+    curl -fsSL --retry 3 -o "$2" "$1"
+  fi
   echo "$3  $2" | sha256sum --check --status || {
     echo "[fetch_vr_textures] Checksum mismatch: $1" >&2
     exit 1
@@ -77,7 +88,8 @@ trap 'rm -rf -- "$WORK_DIR"' EXIT
 {
   echo "VR mode surroundings: textures and sky photos from Poly Haven"
   echo "(https://polyhaven.com), licensed CC0 1.0 (https://polyhaven.com/license)."
-  echo "sky_*.jpg: the top half of the named 8K tonemapped panorama."
+  echo "sky_space and sky_cove: full 16K panoramas. sky_city: 16K upper hemisphere."
+  echo "sky_sunset and sky_beach (loft window): 8K upper hemispheres."
   echo
 } > "$WORK_DIR/SOURCE.txt"
 for entry in "${TEXTURES[@]}"; do
@@ -94,6 +106,22 @@ for entry in "${SKIES[@]}"; do
   powershell.exe -NoProfile -ExecutionPolicy Bypass \
     -File "$(cygpath -w "$SCRIPT_DIR/vr_sky_from_panorama.ps1")" \
     -Source "$(cygpath -w "$WORK_DIR/$asset.jpg")" \
+    -Target "$(cygpath -w "$WORK_DIR/$name")"
+  mv -f "$WORK_DIR/$name" "$DEST_DIR/$name"
+  echo "$name: https://polyhaven.com/a/$asset" >> "$WORK_DIR/SOURCE.txt"
+done
+for entry in "${PANORAMAS[@]}"; do
+  read -r name asset sha <<<"$entry"
+  echo "[fetch_vr_textures] $name <- ${asset}_16k.hdr"
+  url="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/16k%2B/${asset}_16k.hdr"
+  if [ -n "${CB_VR_HDR_DIR:-}" ] && [ -f "$CB_VR_HDR_DIR/${asset}_16k.hdr" ]; then
+    url="$CB_VR_HDR_DIR/${asset}_16k.hdr"
+  fi
+  fetch "$url" "$WORK_DIR/source.hdr" "$sha"
+  scene="${name#sky_}"
+  powershell.exe -NoProfile -ExecutionPolicy Bypass \
+    -File "$(cygpath -w "$CONVERTER")" -Scene "${scene%.jpg}" \
+    -Source "$(cygpath -w "$WORK_DIR/source.hdr")" \
     -Target "$(cygpath -w "$WORK_DIR/$name")"
   mv -f "$WORK_DIR/$name" "$DEST_DIR/$name"
   echo "$name: https://polyhaven.com/a/$asset" >> "$WORK_DIR/SOURCE.txt"

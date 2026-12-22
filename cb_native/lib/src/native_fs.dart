@@ -470,6 +470,8 @@ abstract final class NativeFs {
   /// One directory, folders and files each sorted by [sort] exactly like the
   /// folder browser's Dart comparator. Links are left out, and files ending
   /// in one of [skipSuffixes] or named one of [skipNames] are skipped.
+  /// With [fileExtensions], return only files matching a lower-case extension
+  /// (including the dot). Filter before fetching stats or sorting.
   /// Returns null when the directory cannot be listed, so the caller's Dart
   /// path can raise the precise error.
   static Future<NativeListing?> listDirectory(
@@ -478,6 +480,7 @@ abstract final class NativeFs {
     bool stats = false,
     List<String> skipSuffixes = const [],
     List<String> skipNames = const [],
+    List<String>? fileExtensions,
   }) async {
     final config = WireWriter()
       ..str(path)
@@ -485,6 +488,8 @@ abstract final class NativeFs {
       ..boolean(stats)
       ..strs(skipSuffixes)
       ..strs(skipNames);
+    // Older libraries reject trailing fields and return null for this query.
+    if (fileExtensions != null) config.strs(fileExtensions);
     final job = NativeJob.start(b.jobListDir, config.takeBytes());
     if (job == null) return null;
     final Uint8List? out;

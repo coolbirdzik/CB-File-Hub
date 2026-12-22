@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <charconv>
 #include <string>
 
 namespace cbvr {
@@ -24,8 +25,40 @@ enum ExitCode : int {
 enum Projection : int { kFlat = 0, kEquirect180 = 1, kEquirect360 = 2 };
 enum Stereo : int { kMono = 0, kSideBySide = 1, kTopBottom = 2 };
 
+struct PlaybackSettings {
+  int volume = 100;
+  bool muted = false;
+  int speed = 100;
+  bool loop = false;
+  int audio_id = 0;  // 0 lets mpv choose the default track.
+  int filters[3]{};
+
+  bool Parse(const std::string& encoded) {
+    const char* p = encoded.data();
+    const char* end = p + encoded.size();
+    int values[8]{};
+    for (int i = 0; i < 8; ++i) {
+      if (i && (p == end || *p++ != ',')) return false;
+      const auto result = std::from_chars(p, end, values[i]);
+      if (result.ec != std::errc{}) return false;
+      p = result.ptr;
+    }
+    if (p != end || values[0] < 0 || values[0] > 100 || values[1] < 0 || values[1] > 1 ||
+        values[2] < 25 || values[2] > 200 || values[3] < 0 || values[3] > 1 ||
+        values[4] < 0 || values[4] > 65535) return false;
+    for (int i = 5; i < 8; ++i) {
+      if (values[i] < -100 || values[i] > 100) return false;
+    }
+    *this = {values[0], values[1] != 0, values[2], values[3] != 0, values[4],
+             {values[5], values[6], values[7]}};
+    return true;
+  }
+};
+
 struct Options {
   std::wstring source;  // file path or URL
+  PlaybackSettings playback;
+  bool detect_stereo = false;
   int projection = kFlat;
   int stereo = kMono;
   long long position_ms = 0;
@@ -35,6 +68,7 @@ struct Options {
   std::wstring log_path;
   int wait_seconds = 180;      // how long to wait for the headset
   int probe_seconds = 0;       // > 0: decode without a headset, then exit
+  int probe_max_image = 0;     // emulate a square per-eye runtime limit
   int probe_scene = -1;        // >= 0: draw that environment to a picture, then exit
   // With probe_scene: a fragment shader file to draw instead of the built-in
   // one, so scenes can be worked on without rebuilding the app.

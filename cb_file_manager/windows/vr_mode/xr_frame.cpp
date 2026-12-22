@@ -7,6 +7,7 @@
 #include "common.h"
 #include "environment.h"
 #include "mpv_video.h"
+#include "video_controls.h"
 #include "xr_math.h"
 #include "xr_session.h"
 
@@ -17,10 +18,6 @@ namespace {
 // Sphere radius in metres. 0 means "infinite" by the spec; a large finite
 // radius is used in case a runtime treats 0 differently (as on Quest).
 constexpr float kEquirectRadius = 50.0f;
-// The surroundings render well below the recommended size, to leave the GPU to
-// the video and the app: they are only a backdrop, and the screens are layers
-// of their own that stay sharp. The cost goes with the square of this.
-constexpr float kSceneScale = 0.6f;
 // Set if the headset shows the picture upside down: OpenXR's OpenGL images
 // are expected bottom-up, like any OpenGL texture.
 constexpr bool kFlipVertical = false;
@@ -164,8 +161,12 @@ void XrPlayer::DropRecenter() {
 
 XrInput XrPlayer::ReadInput() {
   XrInput input;
-  if (!synced_) return input;
+  if (!synced_) {
+    stick_direction_ = 0;
+    return input;
+  }
   input.toggle_play = Pressed(toggle_play_);
+  input.back = Pressed(back_);
   input.exit = Pressed(exit_);
   input.menu = Pressed(recenter_);
   input.menu_held = Held(recenter_);
@@ -189,6 +190,7 @@ XrInput XrPlayer::ReadInput() {
     if (XR_SUCCEEDED(xrGetActionStateBoolean(session_, &info, &grip_state)) &&
         grip_state.isActive) {
       grip[hand] = grip_state.currentState == XR_TRUE;
+      input.grip_pressed |= grip[hand] && grip_state.changedSinceLastSync;
     }
     info.action = stick_;
     XrActionStateVector2f stick{XR_TYPE_ACTION_STATE_VECTOR2F};
@@ -208,17 +210,13 @@ XrInput XrPlayer::ReadInput() {
   input.resize = DeadZone(sticks[other].x);
   input.move = DeadZone(sticks[other].y);
 
-  // A flick of the pointer stick seeks once, then repeats while held.
-  const float x = sticks[active_hand_].x;
+  // Latch the dominant axis until the stick returns to centre, so a
+  // diagonal volume adjustment cannot also seek.
+  const auto stick = sticks[active_hand_];
   const auto now = std::chrono::steady_clock::now();
-  if (std::fabs(x) < 0.3f) {
-    seek_held_ = false;
-  } else if (std::fabs(x) > 0.7f &&
-             (!seek_held_ || now - last_seek_ > std::chrono::milliseconds(400))) {
-    seek_held_ = true;
-    last_seek_ = now;
-    input.seek = x > 0 ? 1 : -1;
-  }
+  const int action = StickAction(stick.x, stick.y, now, &stick_direction_, &next_repeat_);
+  if (std::abs(action) == 1) input.seek = action;
+  if (std::abs(action) == 2) input.volume = action / 2;
 
   XrVector3f origin;
   XrVector3f direction;
@@ -240,6 +238,12 @@ void XrPlayer::AddEnvironment(EnvironmentRenderer& renderer, SceneInfo scene) {
   if (scene.environment == kEnvPassthrough) passthrough_layer_ = passthrough_.Show(session_);
   scene.passthrough = passthrough_layer_ != nullptr;
   if (!views_valid_ || !renderer.ready()) return;
+  renderer.Update(scene.environment);
+  // Opaque composition already clears to black. The camera layer likewise
+  // needs no transparent projection over it when the controller ray is off.
+  if (!scene.beam && (scene.environment == kEnvNone || scene.environment == kEnvPassthrough)) {
+    return;
+  }
   if (scene_[0].handle == XR_NULL_HANDLE) {
     XrViewConfigurationView config[2] = {{XR_TYPE_VIEW_CONFIGURATION_VIEW},
                                          {XR_TYPE_VIEW_CONFIGURATION_VIEW}};
@@ -250,11 +254,9 @@ void XrPlayer::AddEnvironment(EnvironmentRenderer& renderer, SceneInfo scene) {
         count != 2) {
       return;
     }
-    scene_width_ = std::min<int>(static_cast<int>(config[0].recommendedImageRectWidth * kSceneScale),
-                                 static_cast<int>(max_width_));
-    scene_height_ = std::min<int>(
-        static_cast<int>(config[0].recommendedImageRectHeight * kSceneScale),
-        static_cast<int>(max_height_));
+    // Render the visible part of the panorama at the runtime's full eye size.
+    scene_width_ = static_cast<int>(std::min(config[0].recommendedImageRectWidth, max_width_));
+    scene_height_ = static_cast<int>(std::min(config[0].recommendedImageRectHeight, max_height_));
     for (EyeSwapchain& eye : scene_) {
       if (!CreateSwapchain(scene_width_, scene_height_, &eye)) return;
     }
@@ -312,26 +314,25 @@ void XrPlayer::EndFrame() {
   frame_begun_ = false;
   // The cameras are off while nothing shows them (another scene, 360 video).
   if (should_render() && passthrough_layer_ == nullptr) passthrough_.Hide();
-  std::vector<const XrCompositionLayerBaseHeader*> layers;
-  if (environment_layer_ != nullptr) layers.push_back(environment_layer_);
-  layers.insert(layers.end(), layers_.begin(), layers_.end());
+  // BeginFrame clears the list while retaining its storage for reuse.
+  if (environment_layer_ != nullptr) layers_.insert(layers_.begin(), environment_layer_);
   if (d3d11_ && has_image_layout_) {
     // D3D images are top-down and GL drew them bottom-up: every layer is
     // flipped by the compositor. The layers are this object's own members,
     // so setting their (const) next pointer is fine; none chains anything else.
     flip_.flags = XR_COMPOSITION_LAYER_IMAGE_LAYOUT_VERTICAL_FLIP_BIT_FB;
-    for (const XrCompositionLayerBaseHeader* layer : layers) {
+    for (const XrCompositionLayerBaseHeader* layer : layers_) {
       auto* header = const_cast<XrCompositionLayerBaseHeader*>(layer);
       if (header->next == nullptr) header->next = &flip_;
     }
   }
   // After the flip, which is for layers with images of ours.
-  if (passthrough_layer_ != nullptr) layers.insert(layers.begin(), passthrough_layer_);
+  if (passthrough_layer_ != nullptr) layers_.insert(layers_.begin(), passthrough_layer_);
   XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};
   end.displayTime = frame_.predictedDisplayTime;
   end.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
-  end.layerCount = static_cast<uint32_t>(layers.size());
-  end.layers = layers.data();
+  end.layerCount = static_cast<uint32_t>(layers_.size());
+  end.layers = layers_.data();
   const XrResult result = xrEndFrame(session_, &end);
   if (XR_FAILED(result)) Log("xrEndFrame: %d", static_cast<int>(result));
 }
@@ -394,17 +395,24 @@ void XrPlayer::CopyEye(const MpvVideo& video, int eye, const VideoMode& mode) {
                          kFlipVertical ? dst.y1 : dst.y0, dst.x1,
                          kFlipVertical ? dst.y0 : dst.y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     gl_->BindFramebuffer(CBGL_READ_FRAMEBUFFER, 0);
-    // The picture itself is opaque whatever alpha the decoder wrote.
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(dst.x0, dst.y0, dst.x1 - dst.x0, dst.y1 - dst.y0);
-    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glDisable(GL_SCISSOR_TEST);
+    // Only VR180 blends with the room. Opaque layers ignore alpha.
+    if (mode.projection == kEquirect180 && has_equirect_) {
+      glEnable(GL_SCISSOR_TEST);
+      glScissor(dst.x0, dst.y0, dst.x1 - dst.x0, dst.y1 - dst.y0);
+      glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+      glClearColor(0, 0, 0, 1);
+      glClear(GL_COLOR_BUFFER_BIT);
+      glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+      glDisable(GL_SCISSOR_TEST);
+    }
     gl_->BindFramebuffer(CBGL_DRAW_FRAMEBUFFER, 0);
   }
   ReleaseImage(target, index, drawn);
+}
+
+bool XrPlayer::UpdateVideo(MpvVideo& video, const VideoMode& mode) const {
+  const auto bounds = PackedBounds(max_width_, max_height_, mode, has_equirect_);
+  return video.Update(bounds.width, bounds.height);
 }
 
 void XrPlayer::AddVideo(const MpvVideo& video, bool video_changed, const VideoMode& mode,

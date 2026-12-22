@@ -2322,7 +2322,7 @@ void main() {
     },
   );
 
-  testWidgets('opening a new source preserves the current search and page', (
+  testWidgets('opening a new source preserves search, page and row position', (
     tester,
   ) async {
     (service as _Service).openStatus = 'library';
@@ -2340,6 +2340,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(repo.lastOffset, 80);
+    final firstRow = find.text('Torrent 99.mp4');
+    final rowPosition = tester.getTopLeft(firstRow);
+    final currentPage = await repo.page(
+      offset: 80,
+      query: 'Torrent',
+      sort: SortOption.dateDesc,
+    );
+    final reload = repo.held['Torrent'] = Completer<TorrentPage>();
     await tester.tap(find.byKey(const ValueKey('torrent-add-link-action')));
     await tester.pumpAndSettle();
     tester
@@ -2350,10 +2358,22 @@ void main() {
             .text =
         'https://example.com/new.torrent';
     await tester.tap(find.byKey(const ValueKey('torrent-link-confirm')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(TorrentDownloadDialog), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(tester.getTopLeft(firstRow), rowPosition);
+
+    repo.held.remove('Torrent');
+    reload.complete(currentPage);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    expect(find.text('Saved: Torrent 0.mp4'), findsOneWidget);
+    expect(tester.getTopLeft(firstRow), rowPosition);
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('Saved: Torrent 0.mp4'), findsNothing);
+    expect(tester.getTopLeft(firstRow), rowPosition);
     expect(controller.text, 'Torrent');
     expect(repo.queries.last, 'Torrent');
     expect(repo.lastOffset, 80);

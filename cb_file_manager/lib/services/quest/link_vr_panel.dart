@@ -11,11 +11,54 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../helpers/core/user_preferences.dart';
 import 'link_vr_player.dart';
+import 'link_vr_detection.dart';
+import 'link_vr_mode_history.dart';
 import 'link_vr_settings.dart';
+import 'link_vr_subtitles.dart';
 import 'quest_platform.dart';
 
 /// What the headset shows while [LinkVrPanel] is on.
 enum LinkVrPanelState { off, waiting, panel, video }
+
+/// A single-video session uses the same captured controls and pointer bridge
+/// as the browser. The native process starts in video and exits on Stop.
+class LinkVrDirectVideo {
+  const LinkVrDirectVideo({
+    required this.source,
+    required this.layout,
+    required this.title,
+    required this.position,
+    required this.waitingText,
+    required this.playingText,
+    required this.showRemote,
+    this.detection,
+    this.playback,
+    this.onReturn,
+  });
+
+  final String source, title, waitingText, playingText;
+  final QuestVrLayout layout;
+  final LinkVrDetection? detection;
+  final Duration position;
+  final LinkVrPlayback? playback;
+  final ValueChanged<Duration>? onReturn;
+  final VoidCallback showRemote;
+
+  List<String> arguments(LinkVrEnvironment environment) => [
+    '--environment',
+    environment.index.toString(),
+    ...LinkVrPlayer.arguments(
+      source: source,
+      layout: layout,
+      title: title,
+      position: position,
+      playback: playback,
+      waitingText: waitingText,
+      playingText: playingText,
+      detectStereo: detection?.sample ?? false,
+    ),
+  ];
+}
 
 /// VR mode for the whole app on Windows: a second copy of the exe
 /// (`--vr --window`) shows this window on a panel in the headset through
@@ -51,6 +94,11 @@ class LinkVrPanel extends ChangeNotifier {
   /// on its way still carries the old layout.
   DateTime _modeSetAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _controlsShown = false;
+  int _mediaId = 0;
+  LinkVrDirectVideo? _direct;
+  bool get isDirect => _direct != null;
+  LinkVrSubtitles? _subtitles;
+  LinkVrSubtitles? get subtitles => _subtitles;
 
   /// Playback state of the video in the headset; null when none plays.
   final ValueNotifier<LinkVrVideoStatus?> videoStatus = ValueNotifier(null);
@@ -100,6 +148,14 @@ class LinkVrPanel extends ChangeNotifier {
   bool get passthroughAvailable => _passthroughAvailable;
 
   bool _settingsRequested = false;
+  bool _backRequested = false;
+
+  /// One controller press may reach several tab bars and the video remote.
+  bool takeBackRequest() {
+    final requested = _backRequested;
+    _backRequested = false;
+    return requested;
+  }
 
   /// Whether the headset's floating menu asked for the VR settings dialog
   /// since the last call (`settings` bridge line).
@@ -136,12 +192,17 @@ class LinkVrPanel extends ChangeNotifier {
 
   /// Shows the app in the headset. Completes when VR mode ends, with how it
   /// ended; throws if it cannot start.
-  Future<LinkVrResult> start() async {
+  Future<LinkVrResult> start({LinkVrDirectVideo? video}) async {
     if (isActive) return LinkVrResult.ok;
     await _loadSettings();
     final windowId = await windowManager.getId();
     final token = _newToken();
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    if (isActive) {
+      await server.close();
+      return LinkVrResult.error;
+    }
+    _direct = video;
     _server = server;
     _passthroughAvailable = true;
     _setState(LinkVrPanelState.waiting);
@@ -156,6 +217,7 @@ class LinkVrPanel extends ChangeNotifier {
         '${server.port}',
         '--token',
         token,
+        if (video != null) ...video.arguments(_settings.environment),
         '--log',
         p.join(Directory.systemTemp.path, 'cb_file_hub_vr.log'),
       ], environment: LinkVrPlayer.startedByAppEnvironment);
@@ -167,7 +229,7 @@ class LinkVrPanel extends ChangeNotifier {
     unawaited(process.stdout.drain<void>());
     unawaited(process.stderr.drain<void>());
     final code = await process.exitCode;
-    _shutDown();
+    if (identical(_process, process)) _shutDown();
     return LinkVrResult.fromExitCode(code);
   }
 
@@ -183,8 +245,11 @@ class LinkVrPanel extends ChangeNotifier {
   bool play({
     required String source,
     required QuestVrLayout layout,
+    LinkVrDetection? detection,
     Duration position = Duration.zero,
     String? title,
+    LinkVrPlayback? playback,
+    ValueChanged<Duration>? onReturn,
   }) {
     final socket = _socket;
     if (socket == null ||
@@ -192,13 +257,34 @@ class LinkVrPanel extends ChangeNotifier {
             _state != LinkVrPanelState.video)) {
       return false;
     }
-    socket.write(
-      '${playLine(source: source, layout: layout, position: position, title: title)}\n',
+    _subtitles?.dispose();
+    _mediaId++;
+    _subtitles = LinkVrSubtitles(
+      source,
+      '$_mediaId',
+      _send,
+      onReturn: onReturn,
+    );
+    final line = playLine(
+      source: source,
+      layout: layout,
+      position: position,
+      title: title,
+    );
+    socket.writeln(
+      '$line\t$_mediaId\t${playback?.encode() ?? ''}\t${detection?.sample == true ? 1 : 0}',
     );
     // The VR process starts every video with the layout from the play line.
     _mode = LinkVrVideoMode.of(layout);
+    _applyDetectedOptions(detection);
     notifyListeners();
     return true;
+  }
+
+  void _applyDetectedOptions(LinkVrDetection? detection) {
+    if (detection == null || detection.mode == _mode) return;
+    _mode = detection.mode;
+    _send(_mode.line());
   }
 
   /// Puts the headset in other surroundings.
@@ -223,6 +309,8 @@ class LinkVrPanel extends ChangeNotifier {
     _modeSetAt = DateTime.now();
     notifyListeners();
     _send(mode.line());
+    final feed = _subtitles;
+    if (feed != null) unawaited(LinkVrModeHistory.save(feed.source, mode));
   }
 
   void setPaused(bool paused) => _send('pause\t${paused ? 1 : 0}');
@@ -245,6 +333,12 @@ class LinkVrPanel extends ChangeNotifier {
     _send('controls\t${shown ? 1 : 0}');
   }
 
+  void setFollowCaptions(bool follow) {
+    if (_settings.followCaptions == follow) return;
+    _updateSettings(_settings.copyWith(followCaptions: follow));
+    _send(_settings.captionFollowLine());
+  }
+
   void _send(String line) {
     _socket?.write('$line\n');
   }
@@ -261,6 +355,7 @@ class LinkVrPanel extends ChangeNotifier {
     for (final line in [
       if (_menuLabels.isNotEmpty) menuLabelsLine(_menuLabels),
       _settings.environmentLine(),
+      _settings.captionFollowLine(),
       _settings.panel.line(LinkVrScreenKind.panel),
       _settings.video.line(LinkVrScreenKind.video),
     ]) {
@@ -326,7 +421,7 @@ class LinkVrPanel extends ChangeNotifier {
               }
               return;
             }
-            _handle(line);
+            if (identical(_socket, socket)) _handle(line);
           },
           onDone: () {
             if (identical(_socket, socket)) _socket = null;
@@ -351,6 +446,25 @@ class LinkVrPanel extends ChangeNotifier {
     switch (fields.first) {
       case 'state':
         if (fields.length > 1) {
+          final direct = _direct;
+          final starting =
+              direct != null &&
+              fields[1] == 'video' &&
+              _state == LinkVrPanelState.waiting;
+          if (starting) {
+            _mode = LinkVrVideoMode.of(direct.layout);
+            _applyDetectedOptions(direct.detection);
+            _subtitles = LinkVrSubtitles(
+              direct.source,
+              '0',
+              _send,
+              onReturn: direct.onReturn,
+            );
+            _sendSettings();
+          } else if (fields[1] != 'video') {
+            _subtitles?.dispose();
+            _subtitles = null;
+          }
           _setState(switch (fields[1]) {
             'panel' => LinkVrPanelState.panel,
             'video' => LinkVrPanelState.video,
@@ -361,7 +475,23 @@ class LinkVrPanel extends ChangeNotifier {
             _controlsShown = false;
           }
           if (fields[1] == 'panel') _sendSettings();
+          if (starting) direct.showRemote();
         }
+      case 'caption-clock':
+      case 'caption-enable':
+        _subtitles?.receive(fields);
+      case 'mode-chosen':
+        final feed = _subtitles;
+        if (feed == null || fields.length != 4) return;
+        final choice = LinkVrModeHistory.parseChoice(
+          fields.sublist(1),
+          feed.id,
+          _mode,
+        );
+        if (choice == null) return;
+        _mode = choice;
+        unawaited(LinkVrModeHistory.save(feed.source, choice));
+        notifyListeners();
       case 'video':
         final status = LinkVrVideoStatus.tryParse(fields);
         if (status == null) return;
@@ -385,6 +515,18 @@ class LinkVrPanel extends ChangeNotifier {
         final (kind, screen) = parsed;
         if (screen != _settings.screen(kind)) {
           _updateSettings(_settings.withScreen(kind, screen));
+        }
+      case 'back':
+        _backRequested = true;
+        notifyListeners();
+        // Never replay an unhandled press on a newly mounted page.
+        _backRequested = false;
+      case 'caption-follow':
+        if (fields.length == 2 && (fields[1] == '1' || fields[1] == '0')) {
+          final follow = fields[1] == '1';
+          if (follow != _settings.followCaptions) {
+            _updateSettings(_settings.copyWith(followCaptions: follow));
+          }
         }
       case 'controls':
         if (fields.length > 1) {
@@ -419,6 +561,10 @@ class LinkVrPanel extends ChangeNotifier {
         _settingsRequested = true;
         notifyListeners();
       case 'error':
+        if (fields.length > 1 && fields[1] == 'video') {
+          _subtitles?.dispose();
+          _subtitles = null;
+        }
         debugPrint('LinkVrPanel: ${fields.skip(1).join(' ')} failed');
       case 'open':
         if (suppressOpen) return;
@@ -489,6 +635,9 @@ class LinkVrPanel extends ChangeNotifier {
   }
 
   void _shutDown() {
+    _direct = null;
+    _subtitles?.dispose();
+    _subtitles = null;
     for (final event in _pointer.release()) {
       GestureBinding.instance.handlePointerEvent(event);
     }

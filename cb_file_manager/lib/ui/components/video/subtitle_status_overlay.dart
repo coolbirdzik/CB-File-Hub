@@ -146,6 +146,7 @@ enum _SubtitleAction { settings, retry, regenerate, export }
 /// A compact CC toggle next to a progress/settings button.
 class SubtitleControlButton extends StatelessWidget {
   final SubtitleProgress? progress;
+  final ValueNotifier<int>? displayDelayMs;
   final ValueChanged<bool>? onEnabledChanged;
   final VoidCallback onSettings, onRetry;
   final VoidCallback? onRegenerate;
@@ -155,6 +156,7 @@ class SubtitleControlButton extends StatelessWidget {
   const SubtitleControlButton({
     super.key,
     this.progress,
+    this.displayDelayMs,
     required this.onEnabledChanged,
     required this.onSettings,
     required this.onRetry,
@@ -298,6 +300,7 @@ class SubtitleControlButton extends StatelessWidget {
       itemBuilder: (context) => [
         _SubtitleStatusCard(
           progress: progress,
+          displayDelayMs: displayDelayMs,
           title: title,
           percentage: percentage,
           color: color,
@@ -384,6 +387,7 @@ typedef _CardAction = (_SubtitleAction, IconData, String label, String key);
 /// A custom entry because a disabled [PopupMenuItem] cannot host buttons.
 class _SubtitleStatusCard extends PopupMenuEntry<_SubtitleAction> {
   final SubtitleProgress progress;
+  final ValueNotifier<int>? displayDelayMs;
   final String title;
   final String? percentage, model, languages;
   final String cacheLabel, semanticsDetail;
@@ -393,6 +397,7 @@ class _SubtitleStatusCard extends PopupMenuEntry<_SubtitleAction> {
 
   const _SubtitleStatusCard({
     required this.progress,
+    required this.displayDelayMs,
     required this.title,
     required this.percentage,
     required this.color,
@@ -405,7 +410,7 @@ class _SubtitleStatusCard extends PopupMenuEntry<_SubtitleAction> {
   });
 
   @override
-  double get height => 160;
+  double get height => displayDelayMs == null ? 160 : 200;
 
   @override
   bool represents(_SubtitleAction? value) => false;
@@ -551,6 +556,46 @@ class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
                 ),
               ),
               const SizedBox(height: CbSpacing.sm),
+              if (widget.displayDelayMs case final delay?)
+                ValueListenableBuilder<int>(
+                  valueListenable: delay,
+                  builder: (context, ms, _) => Row(
+                    children: [
+                      Expanded(child: Text(l.aiSubtitleTiming, style: muted)),
+                      CbButton.icon(
+                        icon: PhosphorIconsLight.minus,
+                        tooltip: l.aiSubtitleEarlier,
+                        size: CbButtonSize.sm,
+                        variant: CbButtonVariant.subtle,
+                        onPressed: ms <= -5000
+                            ? null
+                            : () => delay.value -= 100,
+                      ),
+                      SizedBox(
+                        width: 68,
+                        child: Text(
+                          '${ms > 0 ? '+' : ''}$ms ms',
+                          textAlign: TextAlign.center,
+                          style: CbTypography.label,
+                        ),
+                      ),
+                      CbButton.icon(
+                        icon: PhosphorIconsLight.plus,
+                        tooltip: l.aiSubtitleLater,
+                        size: CbButtonSize.sm,
+                        variant: CbButtonVariant.subtle,
+                        onPressed: ms >= 5000 ? null : () => delay.value += 100,
+                      ),
+                      CbButton.icon(
+                        icon: PhosphorIconsLight.arrowCounterClockwise,
+                        tooltip: l.aiSubtitleResetTiming,
+                        size: CbButtonSize.sm,
+                        variant: CbButtonVariant.subtle,
+                        onPressed: ms == 0 ? null : () => delay.value = 0,
+                      ),
+                    ],
+                  ),
+                ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 spacing: CbSpacing.xs,

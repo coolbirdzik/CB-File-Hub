@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,10 +17,9 @@ import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/helpers/tags/batch_tag_manager.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:cb_file_manager/ui/widgets/resizable_dialog.dart';
-import 'package:cb_file_manager/ui/widgets/tag_browse_section.dart';
 import 'package:cb_file_manager/ui/widgets/tag_chips_field.dart';
 import 'package:cb_file_manager/ui/widgets/chips_input.dart';
-import 'package:cb_file_manager/ui/widgets/tag_management_section.dart';
+import 'package:cb_file_manager/ui/widgets/tag_editor_picker.dart';
 import 'package:cb_file_manager/utils/app_logger.dart';
 import '../../utils/route.dart';
 
@@ -373,23 +373,43 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
     }
   }
 
-  Widget _buildTagInputSection(AppLocalizations l10n) {
-    final scope = _scopeParent;
-    return _buildSectionCard(
-      icon: PhosphorIconsLight.pencilSimpleLine,
-      title: l10n.addTag,
-      subtitle: scope != null ? l10n.addingUnderTag(scope) : l10n.tagInputHelp,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TagChipsField(
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return ResizableDialog(
+      prefsKeyPrefix: 'manage_tags_dialog',
+      minSize: const Size(360, 320),
+      titlePadding: const EdgeInsets.fromLTRB(
+        CbSpacing.lg,
+        CbSpacing.md,
+        CbSpacing.sm,
+        0,
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(
+        CbSpacing.lg,
+        CbSpacing.sm,
+        CbSpacing.lg,
+        CbSpacing.xs,
+      ),
+      title: Text(
+        l10n.manageTags,
+        style: CbTypography.headingMd.copyWith(
+          color: context.cbColors.textPrimary,
+        ),
+      ),
+      contentBuilder: (context, _) {
+        if (_isLoading) {
+          return const Center(child: CbLoadingText());
+        }
+        return _TagDialogBody(
+          input: TagChipsField(
             fieldKey: _inputKey,
             tags: _selectedTags,
             suggestions: _tagSuggestions,
-            scopeParent: scope,
+            scopeParent: _scopeParent,
             onScopeChanged: _onScopeChanged,
             onSuggestionSelected: _onSuggestionSelected,
-            hintText: l10n.enterTagName,
+            hintText: l10n.propertiesTagHint,
             onTextChanged: (value) {
               _draftTagText = value;
               _updateTagSuggestions(value);
@@ -397,178 +417,33 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
             onSubmitted: _submitDraft,
             onRemoved: _removeTag,
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionCard({
-    required IconData icon,
-    required String title,
-    String? subtitle,
-    required Widget child,
-    bool expandChild = false,
-  }) {
-    final theme = Theme.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: CbDecorations.card(context, radius: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, size: 18, color: theme.colorScheme.primary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+          picker: TagEditorPicker(
+            selectedTags: _selectedTags,
+            onTagSelected: _addTag,
+            onTagDeselected: _removeTag,
+            fillHeight: true,
           ),
-          const SizedBox(height: 14),
-          if (expandChild) Expanded(child: child) else child,
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-
-    return ResizableDialog(
-      prefsKeyPrefix: 'manage_tags_dialog',
-      minSize: const Size(460, 420),
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.manageTags,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: CbDecorations.card(context, radius: 14),
-            child: Row(
-              children: [
-                Icon(
-                  PhosphorIconsLight.file,
-                  size: 18,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    widget.filePath,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      contentBuilder: (context, dialogSize) {
-        if (_isLoading) {
-          return const Center(child: CbLoadingText());
-        }
-        // The input + quick picks keep their natural height (scrolling on their
-        // own when the dialog is short) and the browse section takes all the
-        // room that is left, so the tag list always runs down to the bottom
-        // edge of the dialog and grows when the dialog is resized.
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final available = constraints.maxHeight;
-            final browseFloor = math.min(220.0, available * 0.45);
-            final topMaxHeight = math.max(0.0, available - browseFloor - 18);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: topMaxHeight),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildTagInputSection(l10n),
-                        const SizedBox(height: 18),
-                        _buildSectionCard(
-                          icon: PhosphorIconsLight.sparkle,
-                          title: l10n.tagQuickPicks,
-                          subtitle: l10n.tagQuickPicksDesc,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              PopularTagsWidget(onTagSelected: _addTag),
-                              const SizedBox(height: 18),
-                              RecentTagsWidget(onTagSelected: _addTag),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Expanded(
-                  child: _buildSectionCard(
-                    icon: PhosphorIconsLight.treeStructure,
-                    title: l10n.allTags,
-                    subtitle: l10n.tagBrowseTreeDesc,
-                    expandChild: true,
-                    child: TagBrowseSection(
-                      selectedTags: _selectedTags,
-                      onTagSelected: _addTag,
-                      onTagDeselected: _removeTag,
-                      fillHeight: true,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
         );
       },
       actions: [
+        Expanded(
+          child: CbTooltip(
+            message: widget.filePath,
+            child: Text(
+              p.basename(widget.filePath),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: CbTypography.labelSm.copyWith(
+                color: context.cbColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: CbSpacing.sm),
         TextFieldTapRegion(
-          child: TextButton(
+          child: CbButton(
+            label: l10n.close,
+            variant: CbButtonVariant.ghost,
             onPressed: _isSaving
                 ? null
                 : () {
@@ -578,26 +453,52 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
                     );
                     Navigator.of(context, rootNavigator: true).pop(false);
                   },
-            style: TextButton.styleFrom(
-              textStyle: const TextStyle(fontSize: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            ),
-            child: Text(l10n.close.toUpperCase()),
           ),
         ),
+        const SizedBox(width: CbSpacing.xs),
         TextFieldTapRegion(
-          child: ElevatedButton(
-            onPressed: _isSaving ? null : _save,
-            style: ElevatedButton.styleFrom(
-              textStyle: const TextStyle(fontSize: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            ),
-            child: _isSaving
-                ? CbLoadingText(text: l10n.save.toUpperCase())
-                : Text(l10n.save.toUpperCase()),
+          child: CbButton(
+            label: l10n.save,
+            variant: CbButtonVariant.primary,
+            loading: _isSaving,
+            onPressed: _isLoading || _isSaving ? null : _save,
           ),
         ),
       ],
+    );
+  }
+}
+
+class _TagDialogBody extends StatelessWidget {
+  const _TagDialogBody({required this.input, required this.picker});
+
+  final Widget input;
+  final Widget picker;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // In a short window or above an on-screen keyboard, let the body
+        // scroll so the browser toolbar and results still have usable space.
+        final height = math.max(240.0, constraints.maxHeight);
+        return SingleChildScrollView(
+          child: SizedBox(
+            height: height,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height / 3),
+                  child: SingleChildScrollView(primary: false, child: input),
+                ),
+                const SizedBox(height: CbSpacing.sm),
+                Expanded(child: picker),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -897,140 +798,79 @@ void showBatchAddTagDialog(BuildContext context, List<String> selectedFiles) {
               });
             }
 
+            final l10n = AppLocalizations.of(context)!;
             return ResizableDialog(
               prefsKeyPrefix: 'batch_tags_dialog',
-              minSize: const Size(460, 420),
+              minSize: const Size(360, 320),
+              titlePadding: const EdgeInsets.fromLTRB(
+                CbSpacing.lg,
+                CbSpacing.md,
+                CbSpacing.sm,
+                0,
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(
+                CbSpacing.lg,
+                CbSpacing.sm,
+                CbSpacing.lg,
+                CbSpacing.xs,
+              ),
               title: Text(
-                AppLocalizations.of(
-                  context,
-                )!.batchAddTags(selectedFiles.length),
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
+                l10n.batchAddTags(selectedFiles.length),
+                style: CbTypography.headingMd.copyWith(
+                  color: context.cbColors.textPrimary,
                 ),
               ),
-              contentBuilder: (context, dialogSize) {
-                final browseHeight = (dialogSize.height - 510).clamp(
-                  160.0,
-                  900.0,
-                );
-                return SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Focus(
-                        focusNode: focusNode,
-                        child: TagChipsField(
-                          fieldKey: inputKey,
-                          tags: selectedTags,
-                          suggestions: tagSuggestions,
-                          scopeParent: scopeParent,
-                          onScopeChanged: handleScopeChange,
-                          onSuggestionSelected: (tag) {
-                            setState(() {
-                              final scope = scopeParent;
-                              addTag(
-                                scope != null
-                                    ? '$scope:$tag'
-                                    : resolvePickedSuggestion(
-                                        draftTagText,
-                                        tag,
-                                      ),
-                              );
-                              tagSuggestions = [];
-                            });
-                          },
-                          onTextChanged: handleTextChange,
-                          onSubmitted: handleTagSubmit,
-                          onRemoved: handleTagDeselected,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      if (selectedTags.isNotEmpty)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              AppLocalizations.of(context)!.selectedTags,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8.0,
-                              runSpacing: 8.0,
-                              children: selectedTags.map((tag) {
-                                return Chip(
-                                  label: Text(tag),
-                                  onDeleted: () {
-                                    handleTagDeselected(tag);
-                                  },
-                                  deleteIcon: const Icon(
-                                    PhosphorIconsLight.x,
-                                    size: 16,
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      const SizedBox(height: 24),
-                      PopularTagsWidget(onTagSelected: handleTagSelected),
-                      const SizedBox(height: 24),
-                      RecentTagsWidget(onTagSelected: handleTagSelected),
-                      const SizedBox(height: 24),
-                      Row(
-                        children: [
-                          Icon(
-                            PhosphorIconsLight.treeStructure,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            AppLocalizations.of(context)!.allTags,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      TagBrowseSection(
-                        selectedTags: selectedTags,
-                        onTagSelected: handleTagSelected,
-                        onTagDeselected: handleTagDeselected,
-                        maxHeight: browseHeight,
-                      ),
-                    ],
+              contentBuilder: (context, _) {
+                return _TagDialogBody(
+                  input: Focus(
+                    focusNode: focusNode,
+                    child: TagChipsField(
+                      fieldKey: inputKey,
+                      tags: selectedTags,
+                      suggestions: tagSuggestions,
+                      scopeParent: scopeParent,
+                      hintText: l10n.propertiesTagHint,
+                      onScopeChanged: handleScopeChange,
+                      onSuggestionSelected: (tag) {
+                        setState(() {
+                          final scope = scopeParent;
+                          addTag(
+                            scope != null
+                                ? '$scope:$tag'
+                                : resolvePickedSuggestion(draftTagText, tag),
+                          );
+                          tagSuggestions = [];
+                        });
+                      },
+                      onTextChanged: handleTextChange,
+                      onSubmitted: handleTagSubmit,
+                      onRemoved: handleTagDeselected,
+                    ),
+                  ),
+                  picker: TagEditorPicker(
+                    selectedTags: selectedTags,
+                    onTagSelected: handleTagSelected,
+                    onTagDeselected: handleTagDeselected,
+                    fillHeight: true,
                   ),
                 );
               },
               actions: [
                 TextFieldTapRegion(
-                  child: TextButton(
+                  child: CbButton(
+                    label: l10n.cancel,
+                    variant: CbButtonVariant.ghost,
                     onPressed: isSaving
                         ? null
-                        : () {
-                            RouteUtils.safePopDialog(context);
-                          },
-                    style: TextButton.styleFrom(
-                      textStyle: const TextStyle(fontSize: 16),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                    ),
-                    child: Text(
-                      AppLocalizations.of(context)!.cancel.toUpperCase(),
-                    ),
+                        : () => RouteUtils.safePopDialog(context),
                   ),
                 ),
+                const SizedBox(width: CbSpacing.xs),
                 TextFieldTapRegion(
-                  child: ElevatedButton(
+                  child: CbButton(
+                    label: l10n.save,
+                    variant: CbButtonVariant.primary,
+                    loading: isSaving,
                     onPressed: isSaving
                         ? null
                         : () async {
@@ -1152,22 +992,6 @@ void showBatchAddTagDialog(BuildContext context, List<String> selectedFiles) {
                               }
                             }
                           },
-                    style: ElevatedButton.styleFrom(
-                      textStyle: const TextStyle(fontSize: 16),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                    ),
-                    child: isSaving
-                        ? CbLoadingText(
-                            text: AppLocalizations.of(
-                              context,
-                            )!.save.toUpperCase(),
-                          )
-                        : Text(
-                            AppLocalizations.of(context)!.save.toUpperCase(),
-                          ),
                   ),
                 ),
               ],

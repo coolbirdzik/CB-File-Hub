@@ -68,12 +68,20 @@ bool ParseOptions(int argc, wchar_t** argv, Options* out) {
     } else if (name == L"--position-ms") {
       if (!ReadInt(value, 0, 1LL << 40, &number)) return false;
       out->position_ms = number;
+    } else if (name == L"--playback") {
+      if (!out->playback.Parse(Utf8(value))) return false;
+    } else if (name == L"--detect-stereo") {
+      if (!ReadInt(value, 0, 1, &number)) return false;
+      out->detect_stereo = number != 0;
     } else if (name == L"--wait-seconds") {
       if (!ReadInt(value, 0, 3600, &number)) return false;
       out->wait_seconds = static_cast<int>(number);
     } else if (name == L"--probe-video") {
       if (!ReadInt(value, 1, 600, &number)) return false;
       out->probe_seconds = static_cast<int>(number);
+    } else if (name == L"--probe-max-image") {
+      if (!ReadInt(value, 256, 16384, &number)) return false;
+      out->probe_max_image = static_cast<int>(number);
     } else if (name == L"--probe-scene") {
       if (!ReadInt(value, 0, kEnvCount - 1, &number)) return false;
       out->probe_scene = static_cast<int>(number);

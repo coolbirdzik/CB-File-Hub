@@ -23,6 +23,7 @@ void main() {
     ValueChanged<bool>? onEnabledChanged,
     VoidCallback? regenerate,
     VoidCallback? export,
+    ValueNotifier<int>? displayDelayMs,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -62,6 +63,7 @@ void main() {
                           ),
                           SubtitleControlButton(
                             progress: progress,
+                            displayDelayMs: displayDelayMs,
                             onEnabledChanged: onEnabledChanged ?? (_) {},
                             onSettings: settings ?? () {},
                             onRetry: retry ?? () {},
@@ -80,6 +82,39 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 20));
   }
+
+  testWidgets('CC timing adjusts in place and resets for saved subtitles', (
+    tester,
+  ) async {
+    final delay = ValueNotifier<int>(0);
+    addTearDown(delay.dispose);
+    await show(
+      tester,
+      const SubtitleProgress(
+        phase: SubtitlePhase.ready,
+        cacheState: SubtitleCacheState.reused,
+        duration: Duration(minutes: 2),
+        position: Duration.zero,
+        completed: [SubtitleTimeRange(Duration.zero, Duration(minutes: 2))],
+      ),
+      displayDelayMs: delay,
+    );
+    await tester.tap(find.text('100%'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show 100 ms earlier'));
+    await tester.pumpAndSettle();
+    expect(delay.value, -100);
+    expect(find.text('-100 ms'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show 100 ms later'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show 100 ms later'));
+    await tester.pumpAndSettle();
+    expect(find.text('+100 ms'), findsOneWidget);
+    await tester.tap(find.byTooltip('Reset timing'));
+    await tester.pumpAndSettle();
+    expect(delay.value, 0);
+    expect(find.text('0 ms'), findsOneWidget);
+  });
 
   testWidgets('cached subtitles explain reuse and offer clear/regenerate', (
     tester,
@@ -291,6 +326,8 @@ void main() {
     tester.view.physicalSize = const Size(320, 180);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final delay = ValueNotifier<int>(-5000);
+    addTearDown(delay.dispose);
     await show(
       tester,
       const SubtitleProgress(
@@ -306,6 +343,7 @@ void main() {
             'or was moved to another folder.',
       ),
       size: const Size(320, 180),
+      displayDelayMs: delay,
       regenerate: () {},
       export: () {},
     );
@@ -313,6 +351,7 @@ void main() {
       find.byKey(const ValueKey('ai-subtitle-settings-control')),
     );
     await tester.pumpAndSettle();
+    expect(find.text('-5000 ms'), findsOneWidget);
     for (final key in [
       'ai-subtitle-settings',
       'ai-subtitle-retry',

@@ -178,6 +178,14 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleBilingual => 'Show original text too';
   @override
+  String get aiSubtitleTiming => 'Subtitle timing';
+  @override
+  String get aiSubtitleEarlier => 'Show 100 ms earlier';
+  @override
+  String get aiSubtitleLater => 'Show 100 ms later';
+  @override
+  String get aiSubtitleResetTiming => 'Reset timing';
+  @override
   String get aiSubtitleManage => 'Manage AI models';
   @override
   String get aiSubtitleFilesSection => 'Subtitle files';
@@ -6241,13 +6249,13 @@ class EnglishLocalizations implements AppLocalizations {
   String get questVrLaunchFailed => 'Couldn\'t open the VR player';
   @override
   String get linkVrHint =>
-      'Plays in a PC VR headset: put on your Quest with Quest Link or Air Link on. A/X play/pause · Thumbstick seeks · Thumbstick click changes the 3D mode · B/Y stops';
+      'Quest Link / Air Link · Grip opens VR settings · Drag the lower handle with the trigger · CC cycles subtitles · A/X play or pause · Stick ←/→ seek, ↑/↓ volume · B goes back · Y stop';
   @override
   String get linkVrWaiting =>
       'Waiting for the headset. Put on your Quest and start Quest Link or Air Link.';
   @override
   String get linkVrPlaying =>
-      'Playing in the headset. A/X play/pause · Thumbstick seeks · B/Y stops. Here: Space, ←/→, Esc.';
+      'Trigger for controls · Grip opens VR settings · A/X play or pause · B goes back · Y stop. PC keys Space, ←/→, Esc.';
   @override
   String get linkVrNoRuntime =>
       'No PC VR runtime found. Install Meta Horizon Link and set it as the OpenXR runtime.';
@@ -6347,7 +6355,9 @@ class EnglishLocalizations implements AppLocalizations {
   String get linkVrRemoteTitle => 'Playing in the headset';
   @override
   String get linkVrRemoteHint =>
-      'Pull the trigger away from this panel to hide or show it. A/X play/pause · B/Y back to files · thumbstick click changes 3D · menu (☰) recenters.';
+      'Grip or VR settings opens this panel · Drag the lower handle with the trigger · Point here and use the stick to scroll · B goes back · Y stops video';
+  @override
+  String get linkVrFollowCaptions => 'Subtitles follow your view';
   @override
   String get vpSleepTimer => 'Sleep Timer';
   @override

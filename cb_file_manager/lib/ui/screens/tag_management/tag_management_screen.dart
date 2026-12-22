@@ -11,7 +11,6 @@ import 'package:cb_file_manager/helpers/tags/tag_thumbnail_manager.dart';
 import 'package:cb_file_manager/helpers/tags/tag_hierarchy_manager.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/file_details_screen.dart';
 import 'package:cb_file_manager/ui/tab_manager/components/tag_context_menu.dart';
-import 'package:cb_file_manager/ui/widgets/tag_chip.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:cb_file_manager/ui/components/common/shared_file_context_menu.dart';
 import 'package:cb_file_manager/ui/components/common/browser_like_keyboard_shortcuts.dart';
@@ -29,7 +28,6 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:path/path.dart' as pathlib;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
@@ -1709,81 +1707,13 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
     },
   );
 
-  Future<void> _showColorPickerDialog(String tag) async {
-    final AppLocalizations localizations = AppLocalizations.of(context)!;
-    Color currentColor = _tagColorManager.getTagColor(tag);
-
-    final Color? selectedColor = await RouteUtils.showAcrylicDialog<Color>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text(localizations.chooseTagColor(tag)),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16.0),
-                      child: TagChip(tag: tag, customColor: currentColor),
-                    ),
-                    ColorPicker(
-                      pickerColor: currentColor,
-                      onColorChanged: (color) {
-                        setDialogState(() {
-                          currentColor = color;
-                        });
-                      },
-                      pickerAreaHeightPercent: 0.8,
-                      enableAlpha: false,
-                      displayThumbColor: true,
-                      labelTypes: const [
-                        ColorLabelType.rgb,
-                        ColorLabelType.hsv,
-                      ],
-                      pickerAreaBorderRadius: const BorderRadius.all(
-                        Radius.circular(12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(dialogContext, rootNavigator: true).pop();
-                  },
-                  child: Text(localizations.cancel),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(
-                      dialogContext,
-                      rootNavigator: true,
-                    ).pop(currentColor);
-                  },
-                  child: Text(localizations.save),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (selectedColor == null || !mounted) {
-      return;
-    }
-
-    await _tagColorManager.setTagColor(tag, selectedColor);
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {});
-    AppToast.success(context, localizations.tagColorUpdated(tag));
-  }
+  Future<void> _showColorPickerDialog(String tag) => showTagColorPickerDialog(
+    context,
+    tag,
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   void _toggleSearch() {
     setState(() {

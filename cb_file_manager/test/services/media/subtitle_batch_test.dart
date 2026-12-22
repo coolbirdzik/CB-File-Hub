@@ -632,6 +632,31 @@ void main() {
     expect(flat.map(p.basename), ['a.mkv', 'b.mkv']);
   });
 
+  test(
+    'sidecar batches preserve priority and input order at the boundary',
+    () async {
+      final paths = List.generate(
+        258,
+        (i) => p.join(sandbox.path, 'clip$i.mp4'),
+      );
+      final first = subtitleSidecarCandidates(paths[255], 'vi');
+      final second = subtitleSidecarCandidates(paths[256], 'vi');
+      for (final file in [first.last, first.first, second.last]) {
+        await File(file).create(recursive: true);
+      }
+      final report = await SubtitleBatchScanner(
+        store: store,
+      ).enqueuePaths(paths, settings: _settings, ruleName: 'batch');
+      expect(report.added, 256);
+      expect(report.skippedExisting, 2);
+      final skipped = await store.jobs(statuses: {SubtitleBatchStatus.skipped});
+      expect(
+        {for (final job in skipped) job.path: job.outputPath},
+        {paths[255]: first.first, paths[256]: second.last},
+      );
+    },
+  );
+
   group('queue', () {
     late _ScriptedRunner runner;
     late SubtitleBatchQueue queue;

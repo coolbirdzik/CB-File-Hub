@@ -288,12 +288,14 @@ class LinkVrVideoStatus {
 @immutable
 class LinkVrSettings {
   const LinkVrSettings({
+    this.followCaptions = true,
     this.environment = LinkVrEnvironment.none,
     this.panel = LinkVrScreen.panelDefault,
     this.video = LinkVrScreen.videoDefault,
   });
 
   final LinkVrEnvironment environment;
+  final bool followCaptions;
   final LinkVrScreen panel;
   final LinkVrScreen video;
 
@@ -301,11 +303,13 @@ class LinkVrSettings {
       kind == LinkVrScreenKind.panel ? panel : video;
 
   LinkVrSettings copyWith({
+    bool? followCaptions,
     LinkVrEnvironment? environment,
     LinkVrScreen? panel,
     LinkVrScreen? video,
   }) {
     return LinkVrSettings(
+      followCaptions: followCaptions ?? this.followCaptions,
       environment: environment ?? this.environment,
       panel: panel ?? this.panel,
       video: video ?? this.video,
@@ -319,6 +323,7 @@ class LinkVrSettings {
 
   /// `env <environment>`.
   String environmentLine() => 'env\t${environment.index}';
+  String captionFollowLine() => 'caption-follow\t${followCaptions ? 1 : 0}';
 
   /// The saved settings, or the defaults.
   static Future<LinkVrSettings> load() async {
@@ -331,6 +336,7 @@ class LinkVrSettings {
   }
 
   String encode() => jsonEncode({
+    'followCaptions': followCaptions,
     'environment': environment.name,
     'panel': panel.toJson(),
     'video': video.toJson(),
@@ -350,6 +356,7 @@ class LinkVrSettings {
         LinkVrScreen.panelDefault,
       );
       return LinkVrSettings(
+        followCaptions: json['followCaptions'] != false,
         environment: environment,
         panel: panel == LinkVrScreen.oldPanelDefault
             ? LinkVrScreen.panelDefault

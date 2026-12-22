@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/helpers/tags/tag_hierarchy_manager.dart';
 import 'package:cb_file_manager/helpers/tags/tag_color_manager.dart';
 import 'package:cb_file_manager/helpers/tags/tag_thumbnail_manager.dart';
+import 'package:cb_file_manager/ui/components/keyboard_shortcuts/key_caps.dart';
+import 'package:cb_file_manager/ui/utils/platform_utils.dart';
 import 'package:cb_file_manager/ui/widgets/chips_input.dart';
 import 'package:cb_file_manager/ui/widgets/tag_input_helpers.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// The tag field shared by the Manage Tags dialogs and the properties pane:
 /// assigned tags sit as chips inside the input, suggestions show thumbnails
@@ -55,46 +57,76 @@ class TagChipsField extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scope = scopeParent;
+    final colors = context.cbColors;
     return ListenableBuilder(
       listenable: TagColorManager.instance,
-      builder: (context, _) => ChipsInput<String>(
-        key: fieldKey,
-        values: tags,
-        suggestions: suggestions,
-        enableColonAutocomplete: true,
-        scopeParent: scope,
-        onScopeChanged: onScopeChanged,
-        onSuggestionSelected: onSuggestionSelected,
-        suggestionBuilder: (context, suggestion, isHighlighted, tagColor) =>
-            buildTagSuggestionItem(
-              context,
-              suggestion,
-              isHighlighted,
-              tagColor,
-              thumbnailManager: TagThumbnailManager.instance,
-              hierarchyManager: TagHierarchyManager.instance,
+      builder: (context, _) => Semantics(
+        label: l10n.tagName,
+        child: ChipsInput<String>(
+          key: fieldKey,
+          values: tags,
+          suggestions: suggestions,
+          enableColonAutocomplete: true,
+          scopeParent: scope,
+          onScopeChanged: onScopeChanged,
+          onSuggestionSelected: onSuggestionSelected,
+          suggestionBuilder: (context, suggestion, isHighlighted, tagColor) =>
+              buildTagSuggestionItem(
+                context,
+                suggestion,
+                isHighlighted,
+                tagColor,
+                thumbnailManager: TagThumbnailManager.instance,
+                hierarchyManager: TagHierarchyManager.instance,
+              ),
+          decoration: InputDecoration(
+            filled: false,
+            hintText: scope != null
+                ? l10n.childTagHint(scope)
+                : hintText ?? l10n.enterTagName,
+            prefixIcon: Icon(
+              PhosphorIconsLight.tag,
+              size: CbSizes.iconMd,
+              color: colors.icon,
             ),
-        decoration: InputDecoration(
-          labelText: l10n.tagName,
-          hintText: scope != null
-              ? l10n.childTagHint(scope)
-              : hintText ?? l10n.enterTagName,
-          prefixIcon: const Icon(PhosphorIconsLight.tag),
-        ).flat(context, radius: 16),
-        style: const TextStyle(fontSize: 16),
-        onChanged: (updated) {
-          for (final tag in tags) {
-            if (!updated.contains(tag)) onRemoved(tag);
-          }
-        },
-        onTextChanged: onTextChanged,
-        onSubmitted: onSubmitted,
-        chipBuilder: (context, tag) => TagInputChip(
-          tag: tag,
-          label: chipLabel?.call(tag),
-          tooltip: chipTooltip?.call(tag),
-          onDeleted: onRemoved,
-          onSelected: onChipTapped ?? (_) {},
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: CbSizes.controlMd,
+            ),
+            suffixIcon: isDesktopPlatform && scope == null
+                ? CbTooltip(
+                    message: l10n.addTag,
+                    child: CbKbd([KeyCaps.enter], height: 18),
+                  )
+                : null,
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: CbSizes.controlXs,
+            ),
+            border: const UnderlineInputBorder(),
+            enabledBorder: UnderlineInputBorder(
+              borderSide: BorderSide(color: colors.strokeSubtle),
+            ),
+            focusedBorder: UnderlineInputBorder(
+              borderSide: BorderSide(
+                color: colors.accent.base,
+                width: CbStrokes.emphasis,
+              ),
+            ),
+          ),
+          style: CbTypography.bodyLg,
+          onChanged: (updated) {
+            for (final tag in tags) {
+              if (!updated.contains(tag)) onRemoved(tag);
+            }
+          },
+          onTextChanged: onTextChanged,
+          onSubmitted: onSubmitted,
+          chipBuilder: (context, tag) => TagInputChip(
+            tag: tag,
+            label: chipLabel?.call(tag),
+            tooltip: chipTooltip?.call(tag),
+            onDeleted: onRemoved,
+            onSelected: onChipTapped ?? (_) {},
+          ),
         ),
       ),
     );

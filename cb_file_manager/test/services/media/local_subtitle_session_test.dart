@@ -28,6 +28,14 @@ class _Platform extends mk.PlatformPlayer {
     // Generation runs to the end of the media, so a 16 s clip is two chunks.
     state = state.copyWith(duration: const Duration(seconds: 16));
   }
+
+  Future<void> emitPosition(int ms) async {
+    final position = Duration(milliseconds: ms);
+    final delivered = stream.position.first;
+    state = state.copyWith(position: position);
+    positionController.add(position);
+    await delivered;
+  }
 }
 
 class _Playback extends PlaybackPlayer {
@@ -96,8 +104,31 @@ class _Worker extends SubtitleWorker {
   }
 }
 
+class _PausedFinalSave extends SubtitleCache {
+  _PausedFinalSave({required super.openDatabase});
+  final started = Completer<void>();
+  final resume = Completer<void>();
+
+  @override
+  Future<bool> save(
+    String key,
+    int revision,
+    int start,
+    int end,
+    List<LocalSubtitleCue> cues,
+  ) async {
+    if (end == 16000) {
+      started.complete();
+      await resume.future;
+    }
+    return super.save(key, revision, start, end, cues);
+  }
+}
+
 class _CountingWriter extends SubtitleSrtWriter {
   int writes = 0;
+  Completer<void>? gate;
+  final firstWrite = Completer<SubtitleSrtWrite>();
   _CountingWriter(super.prefs) : super(setHidden: (_, _) async {});
   @override
   Future<SubtitleSrtWrite> write({
@@ -105,14 +136,17 @@ class _CountingWriter extends SubtitleSrtWriter {
     required String language,
     required SubtitleFileMode mode,
     required List<int> bytes,
-  }) {
+  }) async {
     writes++;
-    return super.write(
+    await gate?.future;
+    final result = await super.write(
       videoPath: videoPath,
       language: language,
       mode: mode,
       bytes: bytes,
     );
+    if (!firstWrite.isCompleted) firstWrite.complete(result);
+    return result;
   }
 }
 
@@ -301,6 +335,60 @@ void main() {
       expect(s.cues[1].endMs, 16000);
     },
   );
+  test(
+    'completed captions follow position events without a polling tick',
+    () async {
+      final cache = await createCache();
+      final generated = session(_Worker.new, cache: cache);
+      await until(() => generated.progress.reachedEnd);
+      sessions.remove(generated);
+      generated.dispose();
+
+      final s = session(() => throw StateError('cache miss'), cache: cache);
+      await until(() => s.progress.reachedEnd);
+      await native.emitPosition(7999);
+      expect(s.text, 'hello world');
+      await native.emitPosition(8000);
+      expect(s.text, 'again');
+      await native.emitPosition(16000);
+      expect(s.text, isEmpty);
+      await native.emitPosition(2000);
+      expect(s.text, 'hello world');
+    },
+  );
+
+  test(
+    'display correction shifts both lines without changing generated cues',
+    () async {
+      await preferences.setTarget('vi');
+      final worker = _Worker();
+      final s = session(
+        () => worker,
+        translate: (_, text, _) async => 'vi $text',
+      );
+      await until(() => s.progress.reachedEnd);
+      final requests = worker.requests.length;
+      await native.emitPosition(7900);
+      expect(s.original, 'hello world');
+      s.displayDelayMs.value = -100;
+      expect(s.original, 'again');
+      expect(s.text, 'vi again');
+      expect(s.progress.position.inMilliseconds, 7900);
+      expect(s.cues.last.startMs, 8000);
+      s.displayDelayMs.value = 100;
+      expect(s.original, 'hello world');
+      await native.emitPosition(8099);
+      expect(s.original, 'hello world');
+      await native.emitPosition(8100);
+      expect(s.original, 'again');
+      await native.emitPosition(0);
+      expect(s.text, isEmpty);
+      s.displayDelayMs.value = 0;
+      expect(s.original, 'hello world');
+      expect(worker.requests, hasLength(requests));
+    },
+  );
+
   test('a seek cancels native work and discards a late result', () async {
     final first = _Worker()..gate = Completer<Map<String, dynamic>>();
     final next = _Worker();
@@ -1302,6 +1390,84 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(writer.writes, 1);
       expect(await File(video).readAsBytes(), [7]);
+    });
+
+    test(
+      'automatic SRT finishes before 100% and reopening only reads cache',
+      () async {
+        final cache = await createCache();
+        await preferences.setFileMode(SubtitleFileMode.subsFolder);
+        writer.gate = Completer<void>();
+        final s = session(_Worker.new, cache: cache, writer: writer);
+        await until(() => writer.writes == 1);
+        expect(s.progress.reachedEnd, isFalse);
+        expect(File(subsFile()).existsSync(), isFalse);
+        writer.gate!.complete();
+        await until(() => s.progress.reachedEnd);
+        expect(s.takeExportNotice()?.path, subsFile());
+        expect(await File(subsFile()).readAsString(), contains('again'));
+        sessions.remove(s);
+        s.dispose();
+
+        final reopened = session(
+          () => throw StateError('expected saved subtitles'),
+          cache: cache,
+          writer: writer,
+        );
+        await until(() => reopened.progress.reachedEnd);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(writer.writes, 1);
+        expect(reopened.takeExportNotice(), isNull);
+      },
+    );
+
+    test('closing on the completion notification finds the full SRT', () async {
+      final cache = await createCache();
+      await preferences.setFileMode(SubtitleFileMode.subsFolder);
+      final s = session(_Worker.new, cache: cache, writer: writer);
+      final closed = Completer<bool>();
+      s.addListener(() {
+        if (s.progress.reachedEnd && !closed.isCompleted) {
+          closed.complete(File(subsFile()).existsSync());
+        }
+      });
+      expect(await closed.future.timeout(const Duration(seconds: 3)), isTrue);
+      sessions.remove(s);
+      s.dispose();
+      expect(await File(subsFile()).readAsString(), contains('again'));
+    });
+
+    test(
+      'closing during the last cache commit still writes the complete SRT',
+      () async {
+        await createCache();
+        final cache = _PausedFinalSave(openDatabase: () async => cacheDb!);
+        await preferences.setFileMode(SubtitleFileMode.subsFolder);
+        final s = session(_Worker.new, cache: cache, writer: writer);
+        await cache.started.future.timeout(const Duration(seconds: 3));
+        sessions.remove(s);
+        s.dispose();
+        native.state = native.state.copyWith(duration: Duration.zero);
+        player.cacheSource = 'next.mkv';
+        cache.resume.complete();
+        final result = await writer.firstWrite.future.timeout(
+          const Duration(seconds: 3),
+        );
+        expect(result.path, subsFile());
+        expect(writer.writes, 1);
+        expect(await File(subsFile()).readAsString(), contains('again'));
+      },
+    );
+
+    test('an automatic write failure is reported with completion', () async {
+      await preferences.setFileMode(SubtitleFileMode.subsFolder);
+      player.cacheSource =
+          '${sandbox.path}${Platform.pathSeparator}missing.mkv';
+      final s = session(_Worker.new, writer: writer);
+      await until(() => s.progress.reachedEnd);
+      expect(s.takeExportNotice()?.error, isA<FileSystemException>());
+      expect(writer.writes, 1);
+      expect(s.takeExportNotice(), isNull);
     });
 
     test('ask mode prompts once and writes nothing by itself', () async {

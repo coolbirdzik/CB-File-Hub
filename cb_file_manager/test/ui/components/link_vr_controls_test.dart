@@ -3,12 +3,85 @@ import 'package:cb_file_manager/services/quest/link_vr_settings.dart';
 import 'package:cb_file_manager/services/quest/quest_platform.dart';
 import 'package:cb_file_manager/ui/components/common/link_vr_controls.dart';
 import 'package:cb_file_manager/ui/components/common/link_vr_mode_button.dart';
+import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('video window opens one complete VR remote without a tab bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1172, 1040);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final panel = LinkVrPanel.instance;
+    addTearDown(() {
+      panel.stop();
+      panel.setMode(const LinkVrVideoMode());
+    });
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: key, home: const SizedBox()),
+    );
+    panel.debugHandleLine('state\tvideo');
+    panel.setMode(const LinkVrVideoMode(stereo: QuestVrStereo.sideBySide));
+    LinkVrRemoteScreen.show(key.currentState!);
+    LinkVrRemoteScreen.show(key.currentState!);
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(LinkVrRemoteScreen, skipOffstage: false),
+      findsOneWidget,
+    );
+    for (final label in [
+      'Subtitles follow your view',
+      'Shape',
+      '3D',
+      '3D frame',
+      'Swap eyes',
+      'Aspect ratio',
+      'Video screen',
+      'Size',
+      'Distance',
+      'Height',
+      'Curved screen',
+      'Surroundings',
+      'Cinema',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Half'));
+    await tester.pumpAndSettle();
+    expect(panel.mode.stereoSize, LinkVrStereoSize.half);
+    await tester.tap(find.text('Swap eyes'));
+    await tester.pumpAndSettle();
+    expect(panel.mode.swapEyes, isTrue);
+    await tester.tap(find.text('21:9'));
+    await tester.pumpAndSettle();
+    expect(panel.mode.aspect, closeTo(21 / 9, .001));
+    panel.debugHandleLine('controls\t1');
+    key.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Above remote')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    panel.debugHandleLine('back');
+    await tester.pumpAndSettle();
+    expect(find.text('Above remote'), findsNothing);
+    expect(panel.controlsShown, isTrue);
+    panel.debugHandleLine('back');
+    await tester.pumpAndSettle();
+    expect(panel.controlsShown, isFalse);
+    expect(panel.state, LinkVrPanelState.video);
+    panel.stop();
+    await tester.pumpAndSettle();
+    expect(find.byType(LinkVrRemoteScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   // The remote shows in the headset at the app window's size; it must lay
   // out without overflow from a small window up.
   for (final size in const [Size(800, 600), Size(1600, 900)]) {
@@ -55,6 +128,16 @@ void main() {
     addTearDown(() => panel.setMode(const LinkVrVideoMode()));
 
     await tester.pumpWidget(const MaterialApp(home: LinkVrRemoteScreen()));
+    for (final icon in [
+      PhosphorIconsLight.monitor,
+      PhosphorIconsLight.circleHalf,
+      PhosphorIconsLight.globe,
+      PhosphorIconsLight.rectangle,
+      PhosphorIconsLight.columns,
+      PhosphorIconsLight.rows,
+    ]) {
+      expect(find.byIcon(icon), findsWidgets);
+    }
     await tester.tap(find.text('360°'));
     await tester.pump();
     expect(panel.mode.projection, QuestVrProjection.sphere360);
@@ -107,6 +190,74 @@ void main() {
     });
 
     tearDown(panel.stop);
+
+    testWidgets('B pops the tab route then one folder, stopping at the root', (
+      tester,
+    ) async {
+      final tabs = TabManagerBloc()..add(AddTab(path: '/first'));
+      addTearDown(tabs.close);
+      await tester.pump();
+      final tab = tabs.state.activeTab!;
+      tabs.add(UpdateTabPath(tab.id, '/second'));
+      await tester.pump();
+      var rootBack = 0;
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: tabs,
+          child: MaterialApp(
+            home: PopScope(
+              canPop: false,
+              onPopInvokedWithResult: (_, _) => rootBack++,
+              child: Scaffold(
+                body: Column(
+                  children: [
+                    const LinkVrModeButton(),
+                    Expanded(
+                      child: Navigator(
+                        key: tab.navigatorKey,
+                        onGenerateRoute: (_) => MaterialPageRoute<void>(
+                          builder: (_) => const Text('Files'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      tab.navigatorKey.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Text('Preview')),
+      );
+      await tester.pumpAndSettle();
+      panel.debugHandleLine('back');
+      await tester.pumpAndSettle();
+      expect(find.text('Files'), findsOneWidget);
+      expect(tabs.state.activeTab!.path, '/second');
+      panel.debugHandleLine('back');
+      await tester.pumpAndSettle();
+      expect(tabs.state.activeTab!.path, '/first');
+      panel.debugHandleLine('back');
+      await tester.pumpAndSettle();
+      expect(rootBack, 0);
+      expect(panel.state, LinkVrPanelState.panel);
+    });
+
+    testWidgets('the remote and native caption mode stay in sync', (
+      tester,
+    ) async {
+      panel.debugHandleLine('state\tvideo');
+      await tester.pumpWidget(const MaterialApp(home: LinkVrRemoteScreen()));
+      await tester.tap(find.text('Subtitles follow your view'));
+      await tester.pumpAndSettle();
+      expect(panel.settings.followCaptions, isFalse);
+      panel.debugHandleLine('caption-follow\tinvalid');
+      expect(panel.settings.followCaptions, isFalse);
+      panel.debugHandleLine('caption-follow\t1');
+      await tester.pump(const Duration(seconds: 1));
+      expect(panel.settings.followCaptions, isTrue);
+    });
 
     Future<void> openPicker(WidgetTester tester, Size size) async {
       tester.view.physicalSize = size;
@@ -399,9 +550,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('VR settings'), findsOneWidget);
       expect(panel.takeSettingsRequest(), isFalse);
-      await tester.tap(find.text('Close'));
+      panel.debugHandleLine('back');
       await tester.pumpAndSettle();
       expect(find.text('VR settings'), findsNothing);
+      panel.debugHandleLine('back');
+      await tester.pumpAndSettle();
+      expect(find.byType(LinkVrModeButton), findsNWidgets(2));
+      expect(panel.state, LinkVrPanelState.panel);
+      expect(tester.takeException(), isNull);
     });
   });
 }

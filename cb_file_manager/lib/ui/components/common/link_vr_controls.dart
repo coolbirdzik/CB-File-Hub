@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:cb_file_manager/config/translation_helper.dart';
@@ -6,8 +7,14 @@ import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/services/quest/link_vr_panel.dart';
 import 'package:cb_file_manager/services/quest/link_vr_settings.dart';
 import 'package:cb_file_manager/services/quest/quest_platform.dart';
+import 'package:cb_file_manager/services/media/subtitle_services.dart';
+import 'package:cb_file_manager/ui/components/video/local_subtitle_overlay.dart';
+import 'package:cb_file_manager/ui/components/video/subtitle_settings_panel.dart';
+import 'package:cb_file_manager/ui/screens/media_gallery/video_player_full_screen.dart';
+import 'package:cb_file_manager/ui/screens/settings/local_ai_advisor_settings_section.dart';
 import 'package:cb_file_manager/ui/utils/route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// VR mode settings while the app shows in the headset: surroundings and the
@@ -620,11 +627,26 @@ class _LogSlider extends StatelessWidget {
 }
 
 /// Shown in the app window while a video plays in the headset, so the
-/// window doubles as a remote: it appears under the video when the trigger
-/// is pulled away from it. Closes itself when the headset shows the app
+/// window doubles as a remote: it appears under the video on grip.
+/// Closes itself when the headset shows the app
 /// window again.
 class LinkVrRemoteScreen extends StatefulWidget {
   const LinkVrRemoteScreen({super.key});
+
+  // The player can live in its own window with no file browser toolbar.
+  // Several tab bars may also observe the same transition in the main window.
+  static Route<void>? _remote;
+
+  static void show(NavigatorState navigator) {
+    if (!navigator.mounted || (_remote?.isActive ?? false)) return;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => const LinkVrRemoteScreen(),
+    );
+    _remote = route;
+    navigator.push(route).whenComplete(() {
+      if (identical(_remote, route)) _remote = null;
+    });
+  }
 
   @override
   State<LinkVrRemoteScreen> createState() => _LinkVrRemoteScreenState();
@@ -632,6 +654,36 @@ class LinkVrRemoteScreen extends StatefulWidget {
 
 class _LinkVrRemoteScreenState extends State<LinkVrRemoteScreen> {
   final LinkVrPanel _panel = LinkVrPanel.instance;
+  ({File file, Duration position})? _openOnPanel;
+
+  void _showPlayer() {
+    final feed = _panel.subtitles;
+    if (feed == null) return;
+    // A handoff already has a paused player underneath this remote.
+    if (feed.onReturn == null) {
+      if (!p.windows.isAbsolute(feed.source)) return;
+      _openOnPanel = (
+        file: File(feed.source),
+        position: _panel.videoStatus.value?.position ?? Duration.zero,
+      );
+    }
+    _panel.stopVideo();
+  }
+
+  Future<void> _subtitleSettings() async {
+    final services = await SubtitleServices.load();
+    if (!mounted) return;
+    await RouteUtils.showAcrylicDialog(
+      context: context,
+      builder: (_) => SubtitleSettingsDialog(
+        models: services.models,
+        downloads: services.downloads,
+        preferences: services.preferences,
+        onManageModels: (context) =>
+            showLocalModelManagerDialog(context, subtitleOnly: true),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -646,17 +698,47 @@ class _LinkVrRemoteScreenState extends State<LinkVrRemoteScreen> {
   }
 
   void _onPanelChanged() {
-    if (_panel.state == LinkVrPanelState.video) return;
+    if (_panel.state == LinkVrPanelState.video) {
+      if (_panel.takeBackRequest()) {
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) {
+          unawaited(Navigator.of(context).maybePop());
+        } else {
+          _panel.setControlsShown(false);
+        }
+      }
+      return;
+    }
     _panel.removeListener(_onPanelChanged);
     // Not during the listener call: the navigator may be busy building.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_panel.state == LinkVrPanelState.video) {
         // Another video started meanwhile: keep the remote for it.
+        _openOnPanel = null;
         _panel.addListener(_onPanelChanged);
         return;
       }
       final route = ModalRoute.of(context);
+      final pending = _openOnPanel;
+      if (pending != null &&
+          route != null &&
+          route.isCurrent &&
+          (_panel.state == LinkVrPanelState.panel ||
+              _panel.state == LinkVrPanelState.off)) {
+        // Open in the captured window. The normal launcher would immediately
+        // send the file back to immersive mode or open a separate window.
+        route.navigator?.pushReplacement(
+          MaterialPageRoute<Object?>(
+            fullscreenDialog: true,
+            builder: (_) => VideoPlayerFullScreen(
+              file: pending.file,
+              initialPosition: pending.position,
+            ),
+          ),
+        );
+        return;
+      }
       if (route != null && route.isActive) {
         route.navigator?.removeRoute(route);
       }
@@ -688,7 +770,9 @@ class _LinkVrRemoteScreenState extends State<LinkVrRemoteScreen> {
               child: FilledButton.tonalIcon(
                 onPressed: panel.stopVideo,
                 icon: const Icon(PhosphorIconsLight.folderOpen, size: 18),
-                label: Text(tr.linkVrBackToFiles),
+                label: Text(
+                  panel.isDirect ? tr.linkVrModeStop : tr.linkVrBackToFiles,
+                ),
               ),
             ),
           ],
@@ -700,7 +784,49 @@ class _LinkVrRemoteScreenState extends State<LinkVrRemoteScreen> {
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
               children: [
                 const _Transport(),
-                const SizedBox(height: 24),
+                ListenableBuilder(
+                  listenable: panel,
+                  builder: (context, _) {
+                    final feed = panel.subtitles;
+                    if (feed == null) return const SizedBox.shrink();
+                    return ValueListenableBuilder(
+                      valueListenable: feed.session,
+                      builder: (context, session, _) => LocalSubtitleScope(
+                        session: session,
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (feed.onReturn != null ||
+                                p.windows.isAbsolute(feed.source))
+                              TextButton.icon(
+                                onPressed: _showPlayer,
+                                icon: const Icon(
+                                  PhosphorIconsLight.monitorPlay,
+                                ),
+                                label: Text(tr.shortcutsGroupVideoPlayer),
+                              ),
+                            TextButton(
+                              onPressed: _subtitleSettings,
+                              child: Text(tr.aiSubtitles),
+                            ),
+                            LocalSubtitleControls(
+                              onSettings: _subtitleSettings,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                ListenableBuilder(
+                  listenable: panel,
+                  builder: (context, _) => SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr.linkVrFollowCaptions),
+                    value: panel.settings.followCaptions,
+                    onChanged: panel.setFollowCaptions,
+                  ),
+                ),
                 ListenableBuilder(
                   listenable: panel,
                   builder: (context, _) => _VideoModeEditor(mode: panel.mode),
@@ -860,14 +986,17 @@ class _VideoModeEditor extends StatelessWidget {
             segments: [
               ButtonSegment(
                 value: QuestVrProjection.flatScreen,
+                icon: const Icon(PhosphorIconsLight.monitor, size: 18),
                 label: Text(tr.linkVrShapeFlat),
               ),
               const ButtonSegment(
                 value: QuestVrProjection.sphere180,
+                icon: Icon(PhosphorIconsLight.circleHalf, size: 18),
                 label: Text('180°'),
               ),
               const ButtonSegment(
                 value: QuestVrProjection.sphere360,
+                icon: Icon(PhosphorIconsLight.globe, size: 18),
                 label: Text('360°'),
               ),
             ],
@@ -883,14 +1012,17 @@ class _VideoModeEditor extends StatelessWidget {
             segments: [
               ButtonSegment(
                 value: QuestVrStereo.mono,
+                icon: const Icon(PhosphorIconsLight.rectangle, size: 18),
                 label: Text(tr.linkVr3dOff),
               ),
               ButtonSegment(
                 value: QuestVrStereo.sideBySide,
+                icon: const Icon(PhosphorIconsLight.columns, size: 18),
                 label: Text(tr.linkVr3dSideBySide),
               ),
               ButtonSegment(
                 value: QuestVrStereo.topBottom,
+                icon: const Icon(PhosphorIconsLight.rows, size: 18),
                 label: Text(tr.linkVr3dTopBottom),
               ),
             ],

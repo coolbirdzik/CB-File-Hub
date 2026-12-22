@@ -25,6 +25,8 @@
 #include "layout.h"
 #include "gl_context.h"
 #include "mpv_video.h"
+#include "stereo_detection.h"
+#include "video_controls.h"
 #include "vr_mode.h"
 #include "window_capture.h"
 #include "xr_math.h"
@@ -109,6 +111,49 @@ void PumpMessages() {
   }
 }
 
+// Sample sparsely past fades, studio logos and 2D intros. Stop on a match
+// or an explicit selection. Never read the full frame back from the GPU.
+struct StereoDetector {
+  static constexpr int kAttempts = 14;
+  explicit StereoDetector(bool enabled = false) : remaining(enabled ? kAttempts : 0) {}
+  int remaining;
+  int previous = kMono;
+  std::chrono::steady_clock::time_point next{};
+
+  void Inspect(const GlFunctions& gl, const MpvVideo& video, VideoMode& mode) {
+    if (!remaining || !video.framebuffer() || !video.height()) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now < next) return;
+    --remaining;
+    const int attempt = kAttempts - remaining;
+    next = now + std::chrono::milliseconds(attempt < 4 ? 450 : attempt < 9 ? 1500 : 5000);
+    StereoSample sample;
+    GLuint texture = 0, target = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, CBGL_RGBA8, sample.kWidth, sample.kHeight, 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    gl.GenFramebuffers(1, &target);
+    gl.BindFramebuffer(CBGL_DRAW_FRAMEBUFFER, target);
+    gl.FramebufferTexture2D(CBGL_DRAW_FRAMEBUFFER, CBGL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    if (gl.CheckFramebufferStatus(CBGL_DRAW_FRAMEBUFFER) == CBGL_FRAMEBUFFER_COMPLETE) {
+      gl.BindFramebuffer(CBGL_READ_FRAMEBUFFER, video.framebuffer());
+      gl.BlitFramebuffer(0, 0, video.width(), video.height(), 0, 0, sample.kWidth,
+                         sample.kHeight, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+      gl.BindFramebuffer(CBGL_READ_FRAMEBUFFER, target);
+      glReadPixels(0, 0, sample.kWidth, sample.kHeight, GL_RGBA, GL_UNSIGNED_BYTE, sample.rgba);
+      if (sample.Apply(static_cast<float>(video.width()) / video.height(), mode, &previous)) {
+        remaining = 0;
+        Log("auto layout: projection %d, stereo %d", mode.projection, mode.stereo);
+      }
+    }
+    gl.BindFramebuffer(CBGL_FRAMEBUFFER, 0);
+    gl.DeleteFramebuffers(1, &target);
+    glDeleteTextures(1, &texture);
+  }
+};
+
 // Decodes for a while without OpenXR and checks that frames arrive and are
 // not black: a self-test for libmpv's OpenGL path on this machine.
 int Probe(HINSTANCE instance, const Options& options) {
@@ -118,31 +163,54 @@ int Probe(HINSTANCE instance, const Options& options) {
   if (!video.Open(gl, options)) return kExitVideoFailed;
   video.SetPaused(false);
   int frames = 0;
+  StereoDetector detector(options.detect_stereo);
+  VideoMode detected{options.projection, options.stereo};
+  const auto bounds = PackedBounds(options.probe_max_image, options.probe_max_image,
+                                   VideoMode{options.projection, options.stereo}, true);
+  bool caption_seen = false;
   const auto end =
       std::chrono::steady_clock::now() + std::chrono::seconds(options.probe_seconds);
   while (std::chrono::steady_clock::now() < end &&
          video.state() != MpvVideo::State::kFailed) {
     video.PollEvents();
-    if (video.Update()) frames++;
+    if (!caption_seen && !video.Caption().empty()) {
+      caption_seen = true;
+      Log("probe: received text caption");
+    }
+    if (video.Update(bounds.width, bounds.height)) {
+      ++frames;
+      detector.Inspect(gl.gl(), video, detected);
+    }
     Sleep(2);
   }
   if (video.framebuffer() == 0 || frames == 0) {
     Log("probe: no frames");
     return kExitVideoFailed;
   }
-  constexpr int kSize = 64;
-  static unsigned char pixels[kSize * kSize * 4];
+  // The centre of a packed stereo frame is the seam between the two
+  // images, often black in VR180. Check the actual centres of both eyes.
+  const int eye_width = video.width() / (detected.stereo == kSideBySide ? 2 : 1);
+  const int eye_height = video.height() / (detected.stereo == kTopBottom ? 2 : 1);
+  const int size = std::min({64, eye_width, eye_height});
+  if (!size) return kExitVideoFailed;
+  unsigned char pixels[64 * 64 * 4];
   gl.gl().BindFramebuffer(CBGL_READ_FRAMEBUFFER, video.framebuffer());
-  glReadPixels(video.width() / 2 - kSize / 2, video.height() / 2 - kSize / 2,
-               kSize, kSize, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-  gl.gl().BindFramebuffer(CBGL_READ_FRAMEBUFFER, 0);
-  long long sum = 0;
-  for (int i = 0; i < kSize * kSize; i++) {
-    sum += pixels[i * 4] + pixels[i * 4 + 1] + pixels[i * 4 + 2];
+  double mean = 255;
+  for (int eye = 0; eye < (detected.stereo == kMono ? 1 : 2); ++eye) {
+    const int x = (eye_width - size) / 2 + eye * (video.width() - eye_width);
+    const int y = (eye_height - size) / 2 + eye * (video.height() - eye_height);
+    glReadPixels(x, y, size, size, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    int sum = 0;
+    for (int i = 0; i < size * size; i++) {
+      sum += pixels[i * 4] + pixels[i * 4 + 1] + pixels[i * 4 + 2];
+    }
+    const double brightness = static_cast<double>(sum) / (size * size * 3);
+    Log("probe: eye %d centre mean %.1f", eye, brightness);
+    mean = std::min(mean, brightness);
   }
-  const double mean = static_cast<double>(sum) / (kSize * kSize * 3);
-  Log("probe: %d frames, %dx%d, centre mean %.1f", frames, video.width(),
-      video.height(), mean);
+  gl.gl().BindFramebuffer(CBGL_READ_FRAMEBUFFER, 0);
+  Log("probe: %d frames, %dx%d, centre mean %.1f, %.2f / %.2f s, paused %d", frames,
+      video.width(), video.height(), mean, video.Position(), video.Duration(), video.Paused());
   return mean > 1.0 ? kExitOk : kExitVideoFailed;
 }
 
@@ -399,12 +467,42 @@ int ProbeMenu(const Options& options) {
   state = MenuState{};
   menu.Update(state);
   save(L".menu-button.bmp");
+  VideoBar bar;
+  bar.position = 2567;
+  bar.duration = 7210;
+  bar.stereo = kSideBySide;
+  bar.projection = kEquirect180;
+  bar.hover = VideoAction::kPlay;
+  bar.labels[0] = L"CC  vi";
+  bar.ai = L"AI  Off";
+  bar.settings = menu.SettingsLabel();
+  bar.labels[1] = L"Audio  en";
+  bar.labels[2] = L"1.25\u00D7";
+  bar.labels[3] = L"Loop  Off";
+  bar.labels[4] = L"More  \u203A";
+  std::vector<uint32_t> bgra;
+  DrawVideoBar(bar, &bgra);
+  if (!options.log_path.empty()) {
+    auto save_overlay = [&](const wchar_t* suffix, int width, int height) {
+      std::vector<unsigned char> rgba(bgra.size() * 4);
+      memcpy(rgba.data(), bgra.data(), rgba.size());
+      for (size_t i = 0; i < rgba.size(); i += 4) std::swap(rgba[i], rgba[i + 2]);
+      WriteBmp(options.log_path + suffix, rgba, width, height, true);
+    };
+    save_overlay(L".video-bar.bmp", bar.kWidth, bar.kHeight);
+    SeekFeedback seek;
+    seek.Step(kSeekStepSeconds, bar.position, bar.duration, SeekFeedback::Clock::now());
+    DrawSeekFeedback(seek, &bgra);
+    save_overlay(L".seek.bmp", seek.kWidth, seek.kHeight);
+    DrawCaption(L"Ph\u1EE5 \u0111\u1EC1 ti\u1EBFng Vi\u1EC7t\nEnglish subtitles", 58, &bgra);
+    save_overlay(L".captions.bmp", kCaptionWidth, kCaptionHeight);
+  }
   return kExitOk;
 }
 
-// The app window under the video while it plays: small, close and below eye
-// level, like a remote control.
-constexpr Placement kRemotePlacement{1.1f, 1.0f, -0.45f, false};
+// The full remote opens at the viewer's current heading, with room below
+// for the handle even on a tall window.
+constexpr Placement kRemotePlacement{1.28f, 1.12f, -0.16f, false};
 // Other hand's stick: width change per second (relative) and metres per
 // second at full tilt.
 constexpr float kResizeSpeed = 0.9f;
@@ -457,6 +555,431 @@ std::vector<uint32_t> CursorPixels() {
   return pixels;
 }
 
+// Shared by standalone playback and videos launched from the VR file browser.
+// The bar stays put while aiming, even if the viewer turns their head.
+class PlaybackOverlay {
+ public:
+  using Clock = std::chrono::steady_clock;
+
+  PlaybackOverlay() = default;
+  explicit PlaybackOverlay(const PlaybackSettings& state)
+      : speed_(state.speed), loop_(state.loop),
+        saved_volume_(state.volume > 0 ? state.volume : 100) {
+    std::copy_n(state.filters, 3, filters_);
+  }
+
+  void Hide() {
+    visible_ = false;
+    grab_.active = false;
+    drag_.target.reset();
+    initial_ = false;
+  }
+
+  void ApplyMode(const std::vector<std::string>& fields, VideoMode& mode) {
+    if (fields.size() != 6) return;
+    detector.remaining = 0;
+    mode.projection = std::clamp(atoi(fields[1].c_str()), 0, 2);
+    mode.stereo = std::clamp(atoi(fields[2].c_str()), 0, 2);
+    mode.swap_eyes = fields[3] == "1";
+    mode.aspect = std::clamp(static_cast<float>(atof(fields[4].c_str())), 0.0f, 5.0f);
+    mode.stereo_size = std::clamp(atoi(fields[5].c_str()), 0, 2);
+    Log("app: mode %d %d swap %d aspect %.2f size %d", mode.projection, mode.stereo,
+        mode.swap_eyes ? 1 : 0, mode.aspect, mode.stereo_size);
+  }
+
+  // Never reuse a cue across a video change, track switch or seek.
+  void CaptionMessage(const std::vector<std::string>& fields) {
+    if (fields.size() < 4 || fields[1] != media_id) return;
+    ai_phase_ = fields[2];
+    const bool available = fields[2] != "off" && fields[2] != "failed" &&
+                           fields[2] != "missingModels";
+    if (available != ai_available_) use_ai_ = available;
+    ai_available_ = available;
+    translated_ = Wide(fields[3]);
+    for (size_t i = 4; i < fields.size(); ++i) translated_ += L"\n" + Wide(fields[i]);
+  }
+
+  void SendClock(Bridge& bridge, const MpvVideo& video, const VideoMode& mode, Clock::time_point now) {
+    if (mode_chosen_ && bridge.connected()) {
+      mode_chosen_ = false;
+      // Unlike periodic status, only this event records a user's choice.
+      bridge.Send("mode-chosen\t" + media_id + "\t" + std::to_string(mode.projection) +
+                  "\t" + std::to_string(mode.stereo));
+    }
+    if (toggle_ai_) {
+      toggle_ai_ = false;
+      bridge.Send("caption-enable\t" + media_id + (ai_phase_ == "off" ? "\t1" : "\t0"));
+    }
+    if (!bridge.connected() || now < next_clock_ || video.Duration() <= 0) return;
+    next_clock_ = now + std::chrono::milliseconds(100);
+    char line[192];
+    snprintf(line, sizeof(line), "caption-clock\t%s\t%lld\t%lld\t%d\t%d\t%d", media_id.c_str(),
+             static_cast<long long>(video.Position() * 1000),
+             static_cast<long long>(video.Duration() * 1000), video.AudioOrdinal(), speed_, delay_ms_);
+    bridge.Send(line);
+  }
+
+  std::string media_id = "0";
+  bool settings_requested = false;
+  bool follow_captions = true;
+  const VrMenu* menu = nullptr;
+  StereoDetector detector;
+
+  bool BackPage(Clock::time_point now) {
+    if (!VideoBar::BackPage(visible_, page_)) return false;
+    last_use_ = now;
+    drag_.target.reset();
+    grab_.active = false;
+    return true;
+  }
+
+  void Handle(XrPlayer& xr, MpvVideo& video, VideoMode& mode, const XrInput& input,
+              bool enabled, bool remote, Clock::time_point now) {
+    if (sleep_minutes_ && now >= sleep_until_) {
+      sleep_minutes_ = 0;
+      video.SetPaused(true);
+    }
+    if (input.toggle_play) video.TogglePause();
+    if (input.cycle_stereo) {
+      detector.remaining = 0;
+      mode_chosen_ = true;
+      mode.stereo = (mode.stereo + 1) % 3;
+    }
+    // The full remote handles the stick after its pointer hit test.
+    if (!remote && input.seek) video.SeekRelative(input.seek * kSeekStepSeconds);
+    if (!remote && input.volume) video.AdjustVolume(input.volume * 5);
+    caption_hit_ = false;
+    if (xr.recentering()) {
+      placed_ = false;
+      caption_anchor_ = {};
+    }
+    if (!enabled || remote || !xr.focused() || xr.recentering()) {
+      seek_.until = {};
+      caption_anchor_.grab.active = false;
+      if (visible_ && xr.focused() && !xr.recentering()) {
+        // A menu or remote covers this page. Resume it when that layer
+        // closes, without resuming any in-progress seek or drag.
+        grab_.active = false;
+        drag_.target.reset();
+        last_use_ = now;
+      } else if (visible_) {
+        Hide();
+      }
+      return;
+    }
+    const XrVector3f origin{input.ray_origin[0], input.ray_origin[1], input.ray_origin[2]};
+    const XrVector3f direction{input.ray_direction[0], input.ray_direction[1], input.ray_direction[2]};
+    XrPosef head{};
+    const bool tracked = xr.HeadPose(&head);
+    if (tracked) {
+      caption_anchor_.follow = follow_captions;
+      caption_anchor_.Update(head, origin, direction, input.trigger && input.has_ray);
+      if (visible_) grab_.Update(pose_, head.position, origin, direction, input.trigger && input.has_ray);
+    } else {
+      grab_.active = caption_anchor_.grab.active = false;
+    }
+    // A stick flick or arrow key never summons the interactive bar, even
+    // during its initial auto-show or while playback is paused.
+    if (input.seek && !drag_.target && !grab_.active) {
+      Hide();
+      seek_.Step(input.seek * kSeekStepSeconds, video.Position(), video.Duration(), now);
+      seek_dirty_ = true;
+    }
+    const bool shortcut = input.toggle_play || input.cycle_stereo || input.volume;
+    // When controls overlap a subtitle, the visible bar wins. A grab already
+    // in progress keeps ownership until release, even across a cue change.
+    if (tracked && input.has_ray && !grab_.active && !drag_.target &&
+        !caption_pixels_.empty() && (!Caption(video).empty() || caption_anchor_.grab.active)) {
+      double cx = 0, cy = 0;
+      float t = 0;
+      const bool over_bar = visible_ && HitQuad(pose_, kWidth, kHeight, VideoBar::kWidth,
+                                                VideoBar::kHeight, origin, direction, &cx, &cy, &t);
+      const auto& pose = caption_anchor_.pose;
+      const bool over_text = !over_bar &&
+          HitQuad(pose, kCaptionWidthM, kCaptionHeightM, kCaptionWidth, kCaptionHeight,
+                  origin, direction, &cx, &cy, &t) &&
+          cx >= 0 && cy >= 0 && cx < kCaptionWidth && cy < kCaptionHeight &&
+          (caption_pixels_[static_cast<size_t>(cy) * kCaptionWidth + static_cast<size_t>(cx)] >> 24) != 0;
+      if (over_text && input.trigger_pressed) {
+        caption_anchor_.grab.Begin(pose, origin, {origin.x + direction.x * t,
+                                                 origin.y + direction.y * t,
+                                                 origin.z + direction.z * t});
+        Hide();
+      }
+      if (over_text || caption_anchor_.grab.active) {
+        caption_hit_ = true;
+        hit_ = false;
+        hover_ = VideoAction::kNone;
+        cursor_ = pose;
+        if (caption_anchor_.grab.active) t = caption_anchor_.grab.reach;
+        cursor_.position = {origin.x + direction.x * t, origin.y + direction.y * t,
+                            origin.z + direction.z * t};
+        if (caption_anchor_.grab.active || !shortcut) {
+          if (visible_ && !video.Paused() && now - last_use_ >= std::chrono::seconds(4)) Hide();
+          return;
+        }
+        caption_hit_ = false;
+      }
+    }
+    const bool opening = !visible_;
+    if (opening && (input.trigger_pressed || shortcut ||
+                    (initial_ && video.state() == MpvVideo::State::kPlaying))) {
+      if (!placed_) {
+        if (!tracked) return;
+        pose_ = PoseInFrontOf(head, 1.05f, 0.36f);
+        placed_ = true;
+      }
+      visible_ = true;
+      seek_.until = {};
+      initial_ = false;
+      last_use_ = now;
+    }
+    if (!visible_) return;
+    double x = 0, y = 0;
+    float distance = 0;
+    hit_ = input.has_ray && HitQuad(pose_, kWidth, kHeight, VideoBar::kWidth, VideoBar::kHeight,
+                                    origin, direction, &x, &y, &distance);
+    const double duration = video.Duration();
+    hover_ = hit_ ? VideoBar::Hit(x, y, duration > 0, page_) : VideoAction::kNone;
+    if (hit_) {
+      cursor_ = pose_;
+      const auto normal = Rotate(pose_.orientation, {0, 0, 1});
+      cursor_.position = {origin.x + direction.x * distance + normal.x * 0.003f,
+                          origin.y + direction.y * distance + normal.y * 0.003f,
+                          origin.z + direction.z * distance + normal.z * 0.003f};
+    }
+    // Opening the bar must not also press the button under the pointer.
+    const bool pressed = !opening && input.trigger_pressed;
+    if (pressed) {
+      if (!hit_) {
+        Hide();
+        return;
+      }
+      switch (hover_) {
+        case VideoAction::kSettings:
+          if (menu) {
+            settings_requested = true;
+            return;
+          }
+          break;
+        case VideoAction::kAi:
+          if (!ai_phase_.empty()) toggle_ai_ = true;
+          break;
+        case VideoAction::kCaptionMode:
+          follow_captions = !follow_captions;
+          break;
+        case VideoAction::kMove:
+          grab_.Begin(pose_, origin, {origin.x + direction.x * distance,
+                                      origin.y + direction.y * distance,
+                                      origin.z + direction.z * distance});
+          break;
+        case VideoAction::kSubtitles:
+          if (use_ai_) {
+            use_ai_ = false;
+            if (!video.HasSubtitle()) video.NextSubtitle();
+          } else if (!video.HasSubtitle() && ai_available_) {
+            use_ai_ = true;
+          } else {
+            video.NextSubtitle();
+          }
+          break;
+        case VideoAction::kAudio:
+          video.NextAudio();
+          translated_.clear();
+          break;
+        case VideoAction::kSpeed:
+          speed_ = speed_ >= 200 ? 25 : (speed_ / 25 + 1) * 25;
+          video.SetOption("speed", std::to_string(speed_ / 100.0));
+          break;
+        case VideoAction::kLoop:
+          loop_ = !loop_;
+          video.SetOption("loop-file", loop_ ? "inf" : "no");
+          break;
+        case VideoAction::kMore: page_ = 1; break;
+        case VideoAction::kFilters: page_ = 2; break;
+        case VideoAction::kReset: page_ = 0; break;
+        case VideoAction::kDelayLess:
+        case VideoAction::kDelayMore:
+          delay_ms_ = std::clamp(delay_ms_ + (hover_ == VideoAction::kDelayLess ? -250 : 250),
+                                 -10000, 10000);
+          video.SetOption("sub-delay", std::to_string(delay_ms_ / 1000.0));
+          break;
+        case VideoAction::kSize:
+          caption_size_ = caption_size_ >= 80 ? 40 : caption_size_ + 10;
+          break;
+        case VideoAction::kSleep:
+          sleep_minutes_ = (sleep_minutes_ + 15) % 75;
+          sleep_until_ = now + std::chrono::minutes(sleep_minutes_);
+          break;
+        case VideoAction::kBrightness:
+        case VideoAction::kContrast:
+        case VideoAction::kSaturation: {
+          const int index = hover_ == VideoAction::kBrightness ? 0 :
+                            hover_ == VideoAction::kContrast ? 1 : 2;
+          const char* names[] = {"brightness", "contrast", "saturation"};
+          filters_[index] = filters_[index] >= 100 ? -100 : std::min(100, filters_[index] + 10);
+          video.SetOption(names[index], std::to_string(filters_[index]));
+          break;
+        }
+        case VideoAction::kSnapshot: video.Snapshot(); break;
+        case VideoAction::kBack: video.SeekRelative(-kSeekStepSeconds); break;
+        case VideoAction::kForward: video.SeekRelative(kSeekStepSeconds); break;
+        case VideoAction::kPlay: video.TogglePause(); break;
+        case VideoAction::kProjection:
+          detector.remaining = 0;
+          mode_chosen_ = true;
+          mode.projection = (mode.projection + 1) % 3;
+          break;
+        case VideoAction::kStereo:
+          detector.remaining = 0;
+          mode_chosen_ = true;
+          mode.stereo = (mode.stereo + 1) % 3;
+          break;
+        case VideoAction::kSeek: break;  // handled throughout the drag below
+        case VideoAction::kMute:
+          if (video.Volume()) {
+            saved_volume_ = video.Volume();
+            video.AdjustVolume(-saved_volume_);
+          } else {
+            video.AdjustVolume(saved_volume_);
+          }
+          break;
+        case VideoAction::kNone: break;
+      }
+    }
+    if (auto released = drag_.Update(pressed && hover_ == VideoAction::kSeek,
+                                     input.trigger, hit_, x, duration)) {
+      video.SeekAbsolute(*released);
+    }
+    if (hit_ || grab_.active || shortcut || drag_.target || video.Paused()) last_use_ = now;
+    if (now - last_use_ >= std::chrono::seconds(4)) Hide();
+  }
+
+  void Draw(XrPlayer& xr, const MpvVideo& video, const VideoMode& mode,
+            const std::vector<uint32_t>& cursor) {
+    if (!xr.should_render()) return;
+    const auto& caption = caption_anchor_.grab.active ? last_caption_ : Caption(video);
+    if (!caption.empty() && caption_anchor_.placed) {
+      const bool dirty = caption != last_caption_ || drawn_size_ != caption_size_;
+      if (dirty) {
+        DrawCaption(caption, caption_size_, &caption_pixels_);
+        last_caption_ = caption;
+        drawn_size_ = caption_size_;
+      }
+      xr.AddOverlay(4, caption_pixels_.data(), kCaptionWidth, kCaptionHeight, dirty,
+                    caption_anchor_.LayerPose(), kCaptionWidthM, kCaptionHeightM,
+                    caption_anchor_.ViewLocked());
+    }
+    if (caption_hit_) {
+      xr.AddOverlay(2, cursor.data(), kMenuCursorPixels, kMenuCursorPixels, false, cursor_,
+                    kMenuCursorWidth, kMenuCursorWidth);
+    }
+    if (!visible_) {
+      if (seek_.Visible(Clock::now())) {
+        if (seek_dirty_) DrawSeekFeedback(seek_, &seek_pixels_);
+        constexpr float width = 0.26f;
+        constexpr XrPosef center{{0, 0, 0, 1}, {0, 0, -1.25f}};
+        xr.AddOverlay(5, seek_pixels_.data(), seek_.kWidth, seek_.kHeight, seek_dirty_,
+                      center, width, width * seek_.kHeight / seek_.kWidth, true);
+        seek_dirty_ = false;
+      }
+      return;
+    }
+    VideoBar bar;
+    bar.position = static_cast<int>(std::max(0.0, drag_.target.value_or(video.Position())));
+    bar.duration = static_cast<int>(video.Duration());
+    bar.paused = video.Paused();
+    bar.volume = video.Volume();
+    bar.projection = mode.projection;
+    bar.stereo = mode.stereo;
+    bar.hover = hover_;
+    bar.page = page_;
+    bar.follow_captions = follow_captions;
+    if (menu) bar.settings = menu->SettingsLabel();
+    bar.ai = ai_phase_.empty() ? L"AI  \u2014" : ai_phase_ == "off" ? L"AI  Off"
+             : ai_phase_ == "missingModels" ? L"AI  No model"
+             : ai_phase_ == "failed" ? L"AI  Error"
+             : ai_phase_ == "loading" ? L"AI  Loading" : L"AI  On";
+    if (page_ == 0) {
+      bar.labels[0] = use_ai_ ? L"CC  AI" : L"CC  " + video.SubtitleLabel();
+      bar.labels[1] = L"Audio  " + video.AudioLabel();
+      wchar_t speed[16];
+      swprintf_s(speed, L"%.2f\u00D7", speed_ / 100.0);
+      bar.labels[2] = speed;
+      bar.labels[3] = loop_ ? L"Loop  On" : L"Loop  Off";
+      bar.labels[4] = L"More  \u203A";
+    } else if (page_ == 1) {
+      bar.labels[0] = L"CC  \u2212  0.25s";
+      bar.labels[1] = std::to_wstring(delay_ms_) + L" ms   +";
+      bar.labels[2] = L"Aa  " + std::to_wstring(caption_size_);
+      bar.labels[3] = sleep_minutes_ ? std::to_wstring(sleep_minutes_) + L" min" : L"Sleep  Off";
+      bar.labels[4] = L"Filters  \u203A";
+    } else {
+      bar.labels[0] = L"Light  " + std::to_wstring(filters_[0]);
+      bar.labels[1] = L"Contrast  " + std::to_wstring(filters_[1]);
+      bar.labels[2] = L"Color  " + std::to_wstring(filters_[2]);
+      bar.labels[3] = L"Snapshot";
+      bar.labels[4] = L"\u2039  Back";
+    }
+    const bool changed = pixels_.empty() || !(bar == drawn_);
+    if (changed) {
+      DrawVideoBar(bar, &pixels_);
+      drawn_ = bar;
+    }
+    xr.AddOverlay(3, pixels_.data(), bar.kWidth, bar.kHeight, changed, pose_, kWidth, kHeight);
+    if (hit_) {
+      // The menu and bar share the same cursor texture.
+      xr.AddOverlay(2, cursor.data(), kMenuCursorPixels, kMenuCursorPixels, false, cursor_,
+                    kMenuCursorWidth, kMenuCursorWidth);
+    }
+  }
+
+ private:
+  static constexpr float kWidth = 0.88f;
+  static constexpr float kHeight = kWidth * VideoBar::kHeight / VideoBar::kWidth;
+  static constexpr float kCaptionWidthM = 1.48f;
+  static constexpr float kCaptionHeightM = kCaptionWidthM * kCaptionHeight / kCaptionWidth;
+  const std::wstring& Caption(const MpvVideo& video) const {
+    return use_ai_ ? translated_ : video.Caption();
+  }
+  CaptionAnchor caption_anchor_;
+  bool mode_chosen_ = false;
+  bool caption_hit_ = false;
+  bool initial_ = true;
+  bool visible_ = false;
+  bool hit_ = false;
+  bool placed_ = false;
+  OverlayGrab grab_;
+  int page_ = 0;
+  int speed_ = 100;
+  bool loop_ = false;
+  int filters_[3]{};
+  int sleep_minutes_ = 0;
+  Clock::time_point sleep_until_{};
+  Clock::time_point next_clock_{};
+  int delay_ms_ = 0;
+  int caption_size_ = 60;
+  int drawn_size_ = 0;
+  bool ai_available_ = false;
+  bool use_ai_ = false;
+  bool toggle_ai_ = false;
+  std::string ai_phase_;
+  std::wstring translated_;
+  std::wstring last_caption_;
+  std::vector<uint32_t> caption_pixels_;
+  SeekFeedback seek_;
+  bool seek_dirty_ = false;
+  std::vector<uint32_t> seek_pixels_;
+  TimelineDrag drag_;
+  int saved_volume_ = 100;
+  Clock::time_point last_use_{};
+  XrPosef pose_{};
+  XrPosef cursor_{};
+  VideoAction hover_ = VideoAction::kNone;
+  VideoBar drawn_;
+  std::vector<uint32_t> pixels_;
+};
+
 // "screen <panel|video> <width> <distance> <height> <curved>" fields from [at].
 bool ParsePlacement(const std::vector<std::string>& fields, size_t at, Placement* out) {
   if (fields.size() < at + 4) return false;
@@ -502,10 +1025,11 @@ SceneInfo SceneFor(int environment, const Placement& screen, float screen_height
 
 // Panel mode: the app's window floats in the headset and the controllers
 // drive it. "Play in VR" from the app arrives over the bridge and switches
-// this session to the video, with the app window below it as a remote; B/Y
+// this session to the video, with the app window below it as a remote; Y
 // returns to the panel. Settings (screen size, surroundings, video mode)
 // come from the app; the other hand's stick moves and resizes the screen.
 int RunPanel(HINSTANCE instance, const Options& options) {
+  const bool direct = !options.source.empty();
   HWND app = reinterpret_cast<HWND>(static_cast<intptr_t>(options.window));
   if (!IsWindow(app)) return kExitBadArguments;
   Bridge bridge;
@@ -515,12 +1039,17 @@ int RunPanel(HINSTANCE instance, const Options& options) {
   XrPlayer xr;
   if (!xr.CreateInstance()) return kExitNoRuntime;
 
+  if (direct) {
+    CreateStatusWindow(instance, options);
+    SetStatus(options.text_waiting);
+  }
   bridge.Send("state\twaiting");
   std::vector<std::string> lines;
   const auto deadline =
       std::chrono::steady_clock::now() + std::chrono::seconds(options.wait_seconds);
   while (!xr.TryGetSystem()) {
     PumpMessages();
+    if (g_ui.close_requested) return kExitOk;
     lines.clear();
     if (!bridge.Receive(&lines)) return kExitOk;  // the app closed
     if (std::chrono::steady_clock::now() > deadline) return kExitNoHeadset;
@@ -541,7 +1070,9 @@ int RunPanel(HINSTANCE instance, const Options& options) {
   if (!xr.CreateSession(gl)) return kExitGraphics;
   EnvironmentRenderer environment;
   // Without it there are no surroundings, nothing else.
-  if (environment.Init()) environment.Preload(options.environment);
+  if (environment.Init() && !(direct && options.projection == kEquirect360)) {
+    environment.Preload(options.environment);
+  }
   const std::wstring audio_device = xr.AudioOutputDevice();
   VrMenu menu;
   const bool menu_ready = menu.Init();
@@ -556,7 +1087,6 @@ int RunPanel(HINSTANCE instance, const Options& options) {
   }
   bool passthrough_told = xr.passthrough_available();
   bridge.Send(passthrough_told ? "passthrough\t1" : "passthrough\t0");
-  bridge.Send("state\tpanel");
 
   // Until the app sends the saved place; LinkVrScreen.panelDefault.
   Placement panel_place{2.6f, 1.5f, 0.0f, false};
@@ -565,7 +1095,25 @@ int RunPanel(HINSTANCE instance, const Options& options) {
   std::unique_ptr<MpvVideo> video;
   VideoMode mode;
   bool video_started = false;
+  bool auto_paused = false;
   bool controls = false;  // the remote under the video
+  bool remote_placed = false;
+  XrPosef remote_pose{};
+  OverlayGrab remote_grab;
+  PlaybackOverlay playback;
+  bool follow_captions = true;
+  if (direct) {
+    video = std::make_unique<MpvVideo>();
+    if (!video->Open(gl, options, audio_device)) return kExitVideoFailed;
+    mode = VideoMode{options.projection, options.stereo};
+    playback = PlaybackOverlay(options.playback);
+    playback.detector = StereoDetector(options.detect_stereo);
+    playback.menu = &menu;
+    bridge.Send("state\tvideo");
+  } else {
+    bridge.Send("state\tpanel");
+  }
+  int exit_code = kExitOk;
   bool adjusting = false;
   // A resize handle held with the trigger: the corner follows the ray. Or the
   // move bar: pulling the controller in brings the screen nearer, pushing it
@@ -643,13 +1191,23 @@ int RunPanel(HINSTANCE instance, const Options& options) {
   auto back_to_panel = [&] {
     video.reset();
     controls = false;
+    remote_placed = false;
+    remote_grab.active = false;
     release_pointer();
     xr.InvalidatePanel();
-    bridge.Send("state\tpanel");
+    if (direct) {
+      xr.RequestExit();
+    } else {
+      bridge.Send("state\tpanel");
+    }
   };
 
   while (true) {
     PumpMessages();
+    if (direct && g_ui.close_requested) {
+      g_ui.close_requested = false;
+      xr.RequestExit();
+    }
     if (!xr.PollEvents()) break;
     lines.clear();
     if (!bridge.Receive(&lines)) xr.RequestExit();  // the app closed
@@ -662,6 +1220,11 @@ int RunPanel(HINSTANCE instance, const Options& options) {
         play.stereo = std::clamp(atoi(fields[2].c_str()), 0, 2);
         play.position_ms = std::max(0LL, _atoi64(fields[3].c_str()));
         play.source = Wide(fields[5]);
+        play.playback = {};
+        if (fields.size() >= 8 && !fields[7].empty() && !play.playback.Parse(fields[7])) {
+          bridge.Send("error\tvideo");
+          continue;
+        }
         video = std::make_unique<MpvVideo>();
         if (!video->Open(gl, play, audio_device)) {
           video.reset();
@@ -670,18 +1233,22 @@ int RunPanel(HINSTANCE instance, const Options& options) {
         }
         release_pointer();
         mode = VideoMode{play.projection, play.stereo};
+        playback = PlaybackOverlay(play.playback);
+        playback.follow_captions = follow_captions;
+        playback.detector = StereoDetector(fields.size() >= 9 && fields[8] == "1");
+        playback.menu = &menu;
+        if (fields.size() >= 7) playback.media_id = fields[6];
         video_started = false;
+        auto_paused = false;
         controls = false;
         bridge.Send("state\tvideo");
         Log("playing a video, projection %d, stereo %d", mode.projection, mode.stereo);
-      } else if (kind == "mode" && fields.size() >= 6) {
-        mode.projection = std::clamp(atoi(fields[1].c_str()), 0, 2);
-        mode.stereo = std::clamp(atoi(fields[2].c_str()), 0, 2);
-        mode.swap_eyes = fields[3] == "1";
-        mode.aspect = std::clamp(static_cast<float>(atof(fields[4].c_str())), 0.0f, 5.0f);
-        mode.stereo_size = std::clamp(atoi(fields[5].c_str()), 0, 2);
-        Log("app: mode %d %d swap %d aspect %.2f size %d", mode.projection, mode.stereo,
-            mode.swap_eyes ? 1 : 0, mode.aspect, mode.stereo_size);
+      } else if (kind == "caption" && video) {
+        playback.CaptionMessage(fields);
+      } else if (kind == "caption-follow" && fields.size() == 2) {
+        playback.follow_captions = follow_captions = fields[1] == "1";
+      } else if (kind == "mode") {
+        playback.ApplyMode(fields, mode);
       } else if (kind == "screen" && fields.size() >= 6) {
         Placement placement;
         if (ParsePlacement(fields, 2, &placement)) {
@@ -711,6 +1278,16 @@ int RunPanel(HINSTANCE instance, const Options& options) {
         set_menu_open(fields[1] == "1");
       }
     }
+    if (video_started && video) {
+      const bool focused = xr.running() && xr.focused();
+      if (!focused && !auto_paused && !video->Paused()) {
+        auto_paused = true;
+        video->SetPaused(true);
+      } else if (focused && auto_paused) {
+        auto_paused = false;
+        video->SetPaused(false);
+      }
+    }
     if (!xr.running()) {
       Sleep(10);
       continue;
@@ -722,9 +1299,15 @@ int RunPanel(HINSTANCE instance, const Options& options) {
     if (!xr.BeginFrame()) continue;
     // From here on every path reaches EndFrame.
     XrInput input = xr.ReadInput();
+    if (direct) {
+      input.toggle_play |= g_ui.toggle_play;
+      input.cycle_stereo |= g_ui.cycle_stereo;
+      if (input.seek == 0) input.seek = g_ui.seek;
+      g_ui.toggle_play = g_ui.cycle_stereo = false;
+      g_ui.seek = 0;
+    }
     // [input] as read; below, [input] loses what the floating menu took.
     const XrInput raw = input;
-    const bool captured = capture.Poll();
     // The menu button: a press opens or closes the floating menu, holding it
     // recenters.
     if (raw.menu) {
@@ -750,13 +1333,25 @@ int RunPanel(HINSTANCE instance, const Options& options) {
       bridge.Send("surroundings");
     }
 
+    // Consume B once in the foreground layer. Flutter knows which dialog
+    // or folder is on top. Only Y can end the browser session at its root.
+    if (input.back && !menu_open && !input.exit) {
+      input.back = input.trigger_pressed = input.grip_pressed = false;
+      if (!video || controls) {
+        bridge.Send("back");
+      } else if (!playback.BackPage(now)) {
+        back_to_panel();
+      }
+    }
     if (video) {
       video->PollEvents();
       if (video->state() == MpvVideo::State::kFailed) {
+        if (direct) exit_code = kExitVideoFailed;
         bridge.Send("error\tvideo");
         back_to_panel();
       } else if (input.exit && !menu_open) {  // with the menu open, B/Y closes it
         back_to_panel();
+        input.exit = false;  // consume it before handling the file browser
       }
     }
     // The floating menu, or its button under the file browser screen, comes
@@ -784,8 +1379,9 @@ int RunPanel(HINSTANCE instance, const Options& options) {
       menu.Prepare(menu_state);
       if (menu_open) {
         XrPosef head{};
-        if (menu_place_pending && !xr.recentering() && xr.HeadPose(&head)) {
-          menu_pose = PoseInFrontOf(head, kMenuDistance, kMenuDrop);
+        if (!xr.recentering() && xr.HeadPose(&head)) {
+          if (menu_place_pending) menu_pose = PoseInFrontOf(head, kMenuDistance, kMenuDrop);
+          FaceEyes(menu_pose, head.position);
           menu_place_pending = false;
         }
         overlay_pose = menu_pose;
@@ -898,8 +1494,9 @@ int RunPanel(HINSTANCE instance, const Options& options) {
       set_menu_open(false);
       swallow_trigger = true;
     }
-    if (menu_open && raw.exit) {
+    if (menu_open && (raw.back || raw.exit)) {
       set_menu_open(false);
+      input.back = false;
       input.exit = false;
     }
     if (on_menu) {
@@ -908,6 +1505,11 @@ int RunPanel(HINSTANCE instance, const Options& options) {
       input.toggle_play = false;
       input.scroll = 0.0f;
       input.seek = 0;
+    }
+    if (menu_shown && menu_state.open) {
+      input.toggle_play = input.cycle_stereo = input.grip_pressed = false;
+      input.volume = input.seek = 0;
+      input.trigger_pressed = false;
     }
     if (swallow_trigger) input.trigger = input.trigger_pressed = false;
     // The menu may have opened, closed or changed what it shows. Opened or
@@ -984,25 +1586,80 @@ int RunPanel(HINSTANCE instance, const Options& options) {
       if (!video_started && xr.focused()) {
         video_started = true;
         video->SetPaused(false);
+        if (direct) SetStatus(options.text_playing);
       }
-      if (input.toggle_play) video->TogglePause();
-      if (input.cycle_stereo) mode.stereo = (mode.stereo + 1) % 3;
-      const bool changed = video->Update();
+      // Grip toggles the full Flutter remote. The trigger operates the
+      // lightweight playback bar without needing window capture.
+      if (input.grip_pressed ||
+          (!menu_ready && !controls && input.trigger_pressed)) {
+        controls = !controls;
+        input.trigger_pressed = false;
+        bridge.Send(controls ? "controls\t1" : "controls\t0");
+      }
+      if (controls) input.grip = false;
+      playback.Handle(xr, *video, mode, input, menu_ready && !menu_open, controls, now);
+      if (follow_captions != playback.follow_captions) {
+        follow_captions = playback.follow_captions;
+        bridge.Send(follow_captions ? "caption-follow\t1" : "caption-follow\t0");
+      }
+      if (playback.settings_requested) {
+        playback.settings_requested = false;
+        controls = true;
+        input.trigger_pressed = false;
+        bridge.Send("controls\t1");
+      }
+      const bool changed = xr.UpdateVideo(*video, mode);
+      if (changed) playback.detector.Inspect(gl.gl(), *video, mode);
       const Placement shown_video =
           Staged(video_place, surroundings, VideoAspect(*video, mode));
       xr.AddVideo(*video, changed, mode, shown_video);
-      if (controls) {
-        pointer = xr.AddPanel(capture, captured, kRemotePlacement, input);
+      if (!controls || xr.recentering()) {
+        remote_placed = false;
+        remote_grab.active = false;
+      }
+      if (controls && !menu_open && !xr.recentering()) {
+        // Only copy the window when it will be displayed. While pointing
+        // at the full remote the stick scrolls its settings list.
+        XrPosef head{};
+        const XrVector3f origin{input.ray_origin[0], input.ray_origin[1], input.ray_origin[2]};
+        const XrVector3f direction{input.ray_direction[0], input.ray_direction[1], input.ray_direction[2]};
+        if (xr.HeadPose(&head)) {
+          if (!remote_placed) {
+            remote_pose = PoseInFrontOf(head, kRemotePlacement.distance, -kRemotePlacement.height);
+            remote_placed = true;
+            xr.InvalidatePanel();
+          }
+          remote_grab.Update(remote_pose, head.position, origin, direction,
+                             input.trigger && input.has_ray);
+        } else {
+          remote_grab.active = false;
+        }
+        if (remote_placed) {
+          const bool fresh = capture.Poll();
+          Placement size = kRemotePlacement;
+          if (capture.height() > 0 && capture.width() > 0) {
+            size.width = std::min(size.width, 1.05f * capture.width() / capture.height());
+          }
+          pointer = xr.AddPanel(capture, fresh, size, input,
+                                remote_grab.active ? Handles::kRemoteMoving : Handles::kRemote,
+                                &remote_pose);
+          if (pointer.bar && input.trigger_pressed) {
+            remote_grab.Begin(remote_pose, origin,
+                              {pointer.hit_point[0], pointer.hit_point[1], pointer.hit_point[2]});
+          }
+          if (remote_grab.active) pointer.hit = false;
+        }
+        if (!pointer.hit && input.seek) video->SeekRelative(input.seek * kSeekStepSeconds);
+        if (!pointer.hit && input.volume) video->AdjustVolume(input.volume * 5);
         panel_shown = true;
       }
-      // The trigger away from the remote shows or hides it.
-      if (input.trigger_pressed && !(controls && pointer.hit)) {
-        controls = !controls;
-        bridge.Send(controls ? "controls\t1" : "controls\t0");
+      if (controls && input.trigger_pressed && !pointer.hit && !pointer.bar && !menu_open) {
+        controls = false;
+        remote_placed = false;
+        bridge.Send("controls\t0");
       }
-      if (input.seek != 0 && !(controls && pointer.hit)) {
-        video->SeekRelative(input.seek * kSeekStepSeconds);
-      }
+      playback.SendClock(bridge, *video, mode, now);
+      if (menu_ready && !menu_open && !controls) playback.Draw(xr, *video, mode, cursor_pixels);
       if (now - last_status > std::chrono::milliseconds(250)) {
         last_status = now;
         snprintf(message, sizeof(message), "video\t%lld\t%lld\t%d\t%d\t%d",
@@ -1013,10 +1670,10 @@ int RunPanel(HINSTANCE instance, const Options& options) {
       }
       scene = SceneFor(surroundings, shown_video,
                        xr.video_screen_height(), 1.0f, time);
-    } else {
+    } else if (!direct) {
       // Staged again: a grab may have moved it since the menu's hit test.
       const Placement shown_panel = Staged(panel_place, surroundings, panel_aspect);
-      pointer = xr.AddPanel(capture, captured, shown_panel, input,
+      pointer = xr.AddPanel(capture, capture.Poll(), shown_panel, input,
                             !grab.active ? Handles::kShown
                             : grab.move  ? Handles::kMoving
                                          : Handles::kGrabbed);
@@ -1064,7 +1721,7 @@ int RunPanel(HINSTANCE instance, const Options& options) {
     }
     // The floating menu, over everything else. Re-laid out if an action
     // above opened or closed it.
-    if (menu_ready && (menu_open || !video)) {
+    if (menu_ready && (menu_open || (!video && !direct))) {
       const Placement& shown_panel = menu_panel;
       const bool menu_changed = menu.Update(menu_state);
       if (menu_open) {
@@ -1099,7 +1756,11 @@ int RunPanel(HINSTANCE instance, const Options& options) {
       }
     }
     // A 360° video covers everything.
-    if (!(video && mode.projection == kEquirect360)) xr.AddEnvironment(environment, scene);
+    if (video && mode.projection == kEquirect360) {
+      environment.Update(kEnvNone);
+    } else {
+      xr.AddEnvironment(environment, scene);
+    }
     xr.EndFrame();
     if (passthrough_told != xr.passthrough_available()) {
       passthrough_told = !passthrough_told;
@@ -1215,7 +1876,7 @@ int RunPanel(HINSTANCE instance, const Options& options) {
     last_client = client;
     last = current;
   }
-  return kExitOk;
+  return exit_code;
 }
 
 int Play(HINSTANCE instance, const Options& options) {
@@ -1249,11 +1910,21 @@ int Play(HINSTANCE instance, const Options& options) {
   }
 
   if (!video.Open(gl, options, xr.AudioOutputDevice())) return kExitVideoFailed;
+  Bridge subtitles;
+  if (options.bridge_port > 0) subtitles.Connect(options.bridge_port, Utf8(options.token));
+  std::vector<std::string> messages;
   if (!xr.CreateSession(gl)) return kExitGraphics;
   EnvironmentRenderer environment;
-  if (environment.Init()) environment.Preload(options.environment);
+  if (environment.Init() && options.projection != kEquirect360) {
+    environment.Preload(options.environment);
+  }
 
   VideoMode mode{options.projection, options.stereo};
+  VrMenu graphics;
+  const bool bar_ready = graphics.Init();
+  PlaybackOverlay playback(options.playback);
+  playback.detector = StereoDetector(options.detect_stereo);
+  const auto cursor = CursorPixels();
   Placement screen{3.2f, 2.6f, 0.0f, false};
   bool started = false;
   bool auto_paused = false;  // paused because the headset lost focus
@@ -1274,7 +1945,7 @@ int Play(HINSTANCE instance, const Options& options) {
     }
     // Headset taken off or the Meta menu opened: hold playback until back.
     const bool focused = xr.running() && xr.focused();
-    if (started && !focused && !auto_paused) {
+    if (started && !focused && !auto_paused && !video.Paused()) {
       auto_paused = true;
       video.SetPaused(true);
     } else if (auto_paused && focused) {
@@ -1292,7 +1963,7 @@ int Play(HINSTANCE instance, const Options& options) {
       video.SetPaused(false);
       SetStatus(options.text_playing.empty()
                     ? L"Playing in the headset. A/X: play or pause, stick: "
-                      L"seek, B/Y: exit."
+                      L"seek, B: back, Y: exit."
                     : options.text_playing);
     }
     const auto now = std::chrono::steady_clock::now();
@@ -1305,17 +1976,29 @@ int Play(HINSTANCE instance, const Options& options) {
     if (input.seek == 0) input.seek = g_ui.seek;
     g_ui.toggle_play = g_ui.cycle_stereo = false;
     g_ui.seek = 0;
-    if (input.toggle_play) video.TogglePause();
-    if (input.seek != 0) video.SeekRelative(input.seek * kSeekStepSeconds);
-    if (input.cycle_stereo) mode.stereo = (mode.stereo + 1) % 3;
-    if (input.exit) xr.RequestExit();
+    if (input.exit || (input.back && !playback.BackPage(now))) xr.RequestExit();
     if (input.menu) xr.Recenter();
     AdjustScreen(input, seconds, &screen);
 
-    const bool changed = video.Update();
+    playback.Handle(xr, video, mode, input, bar_ready, false, now);
+    if (subtitles.connected()) {
+      messages.clear();
+      subtitles.Receive(&messages);
+      for (const auto& line : messages) {
+        const auto fields = SplitFields(line);
+        if (fields[0] == "caption") playback.CaptionMessage(fields);
+        if (fields[0] == "mode") playback.ApplyMode(fields, mode);
+      }
+      playback.SendClock(subtitles, video, mode, now);
+    }
+    const bool changed = xr.UpdateVideo(video, mode);
+    if (changed) playback.detector.Inspect(gl.gl(), video, mode);
     const Placement shown = Staged(screen, options.environment, VideoAspect(video, mode));
     xr.AddVideo(video, changed, mode, shown);
-    if (mode.projection != kEquirect360) {
+    if (bar_ready) playback.Draw(xr, video, mode, cursor);
+    if (mode.projection == kEquirect360) {
+      environment.Update(kEnvNone);
+    } else {
       xr.AddEnvironment(environment,
                         SceneFor(options.environment, shown, xr.video_screen_height(), 1.0f,
                                  std::chrono::duration<float>(now - start).count()));

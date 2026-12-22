@@ -1,6 +1,9 @@
 #include "mpv_video.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cstring>
+#include <shlobj.h>
 #include <cstdio>
 #include <string>
 
@@ -41,7 +44,9 @@ bool mpv::Api::Load() {
          Bind(module, "mpv_set_option_string", &set_option_string) &&
          Bind(module, "mpv_set_property_string", &set_property_string) &&
          Bind(module, "mpv_get_property", &get_property) &&
+         Bind(module, "mpv_observe_property", &observe_property) &&
          Bind(module, "mpv_command", &command) &&
+         Bind(module, "mpv_command_async", &command_async) &&
          Bind(module, "mpv_wait_event", &wait_event) &&
          Bind(module, "mpv_error_string", &error_string) &&
          Bind(module, "mpv_free", &free) &&
@@ -96,15 +101,19 @@ bool MpvVideo::Open(const GlContext& gl, const Options& options,
 
   char start[32];
   snprintf(start, sizeof(start), "%.3f", options.position_ms / 1000.0);
+  const auto* vendor = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
   const char* settings[][2] = {
       {"vo", "libmpv"},
-      // Copy-back decoding works with any GL context; zero-copy D3D11 into a
-      // WGL context is not dependable through libmpv's OpenGL renderer.
-      {"hwdec", "auto-copy"},
+      // Prefer CUDA/GL interop to copying 8K frames through system memory.
+      {"hwdec", vendor && std::strstr(vendor, "NVIDIA") ? "nvdec,auto-copy" : "auto-copy"},
       {"keep-open", "yes"},
       {"pause", "yes"},  // until the headset session has focus
       {"start", start},
       {"input-default-bindings", "no"},
+      // A burnt-in subtitle would be cut in two by SBS or warped on a sphere.
+      {"sub-visibility", "no"},
+      {"sub-auto", "exact"},
+      {"osd-level", "0"},
       {"terminal", "no"},
       // Render returns at once (see Update); keep A/V sync without the wait.
       {"video-timing-offset", "0"},
@@ -113,11 +122,32 @@ bool MpvVideo::Open(const GlContext& gl, const Options& options,
     const int error = api_.set_option_string(mpv_, setting[0], setting[1]);
     if (error < 0) Log("mpv option %s: %s", setting[0], api_.error_string(error));
   }
+  // Configure before opening the file so a muted handoff stays silent.
+  const auto& state = options.playback;
+  volume_ = state.muted ? 0 : state.volume;
+  auto set = [&](const char* key, const std::string& value) {
+    const int result = api_.set_option_string(mpv_, key, value.c_str());
+    if (result < 0) Log("mpv option %s: %s", key, api_.error_string(result));
+  };
+  set("volume", std::to_string(volume_));
+  if (state.speed != 100) set("speed", std::to_string(state.speed / 100.0));
+  if (state.loop) set("loop-file", "inf");
+  if (state.audio_id) set("aid", std::to_string(state.audio_id));
+  const char* filters[] = {"brightness", "contrast", "saturation"};
+  for (int i = 0; i < 3; ++i) {
+    if (state.filters[i]) set(filters[i], std::to_string(state.filters[i]));
+  }
   if (api_.initialize(mpv_) < 0) {
     Log("mpv_initialize failed");
     return false;
   }
   UseAudioDevice(audio_device);
+  // No synchronous property reads from the headset loop for the HUD or remote.
+  api_.observe_property(mpv_, 1, "time-pos", mpv::kFormatDouble);
+  api_.observe_property(mpv_, 2, "duration", mpv::kFormatDouble);
+  api_.observe_property(mpv_, 3, "pause", mpv::kFormatFlag);
+  api_.observe_property(mpv_, 4, "hwdec-current", mpv::kFormatString);
+  api_.observe_property(mpv_, 5, "sub-text", mpv::kFormatString);
 
   mpv::OpenGlInitParams init{&GlContext::GetProcAddress, nullptr};
   mpv::RenderParam params[] = {
@@ -160,10 +190,30 @@ void MpvVideo::PollEvents() {
     mpv::Event* event = api_.wait_event(mpv_, 0);
     if (event == nullptr || event->event_id == mpv::kEventNone) return;
     switch (event->event_id) {
+      case mpv::kEventPropertyChange: {
+        const auto* property = static_cast<const mpv::EventProperty*>(event->data);
+        if (event->reply_userdata == 5) {
+          const char* text = property && property->format == mpv::kFormatString && property->data
+                                 ? *static_cast<char**>(property->data) : nullptr;
+          caption_ = text ? Wide(text) : L"";
+          break;
+        }
+        if (!property || !property->data) break;
+        if (event->reply_userdata == 1 && property->format == mpv::kFormatDouble)
+          position_ = *static_cast<double*>(property->data);
+        if (event->reply_userdata == 2 && property->format == mpv::kFormatDouble)
+          duration_ = *static_cast<double*>(property->data);
+        if (event->reply_userdata == 3 && property->format == mpv::kFormatFlag)
+          paused_ = *static_cast<int*>(property->data) != 0;
+        if (event->reply_userdata == 4 && property->format == mpv::kFormatString)
+          Log("video decoder: %s", *static_cast<char**>(property->data));
+        break;
+      }
       case mpv::kEventVideoReconfig:
         Resize();
         break;
       case mpv::kEventFileLoaded:
+        ReadTracks();
         Log("file loaded");
         break;
       case mpv::kEventEndFile: {
@@ -183,6 +233,78 @@ void MpvVideo::PollEvents() {
   }
 }
 
+std::string MpvVideo::Property(const std::string& name) const {
+  char* value = nullptr;
+  if (api_.get_property(mpv_, name.c_str(), mpv::kFormatString, &value) < 0 || !value)
+    return {};
+  std::string result(value);
+  api_.free(value);
+  return result;
+}
+
+void MpvVideo::ReadTracks() {
+  audio_.clear();
+  subtitles_.clear();
+  audio_index_ = 0;
+  subtitle_index_ = -1;
+  const int count = atoi(Property("track-list/count").c_str());
+  for (int i = 0; i < count; i++) {
+    const auto path = "track-list/" + std::to_string(i) + "/";
+    const auto type = Property(path + "type");
+    if (type != "audio" && type != "sub") continue;
+    const bool sub = type == "sub";
+    if (sub) {
+      const auto codec = Property(path + "codec");
+      // Bitmap tracks have no sub-text representation.
+      if (codec == "hdmv_pgs_subtitle" || codec == "dvd_subtitle" || codec == "dvb_subtitle")
+        continue;
+    }
+    auto& tracks = sub ? subtitles_ : audio_;
+    const auto id = Property(path + "id");
+    auto label = Property(path + "lang");
+    if (label.empty()) label = Property(path + "title");
+    if (label.empty()) label = id;
+    if (Property(path + "selected") == "yes")
+      (sub ? subtitle_index_ : audio_index_) = static_cast<int>(tracks.size());
+    tracks.push_back({id, Wide(label)});
+  }
+  if (!subtitles_.empty() && subtitle_index_ < 0) NextSubtitle();
+  Log("tracks: %zu audio, %zu text subtitles, selected audio #%d", audio_.size(),
+      subtitles_.size(), audio_index_ + 1);
+}
+
+void MpvVideo::NextAudio() {
+  if (audio_.size() < 2) return;
+  audio_index_ = (audio_index_ + 1) % static_cast<int>(audio_.size());
+  SetOption("aid", audio_[audio_index_].id);
+}
+
+void MpvVideo::NextSubtitle() {
+  caption_.clear();
+  if (++subtitle_index_ >= static_cast<int>(subtitles_.size())) subtitle_index_ = -1;
+  SetOption("sid", HasSubtitle() ? subtitles_[subtitle_index_].id : "no");
+}
+
+std::wstring MpvVideo::SubtitleLabel() const {
+  return HasSubtitle() ? subtitles_[subtitle_index_].label : L"Off";
+}
+
+std::wstring MpvVideo::AudioLabel() const {
+  return audio_.empty() ? L"-" : audio_[audio_index_].label;
+}
+
+void MpvVideo::SetOption(const char* name, const std::string& value) {
+  Command("set", name, value.c_str());
+}
+
+void MpvVideo::Snapshot() {
+  wchar_t pictures[MAX_PATH];
+  if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_MYPICTURES, nullptr, 0, pictures))) {
+    SetOption("screenshot-directory", Utf8(pictures));
+    Command("screenshot", "video");
+  }
+}
+
 void MpvVideo::Resize() {
   int64_t width = 0;
   int64_t height = 0;
@@ -191,11 +313,11 @@ void MpvVideo::Resize() {
       width <= 0 || height <= 0) {
     return;
   }
-  if (width == width_ && height == height_) return;
-  width_ = static_cast<int>(width);
-  height_ = static_cast<int>(height);
-  Log("video %dx%d", width_, height_);
+  source_width_ = static_cast<int>(width);
+  source_height_ = static_cast<int>(height);
+}
 
+void MpvVideo::AllocateTarget() {
   if (texture_ == 0) glGenTextures(1, &texture_);
   glBindTexture(GL_TEXTURE_2D, texture_);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -216,13 +338,25 @@ void MpvVideo::Resize() {
   gl_->BindFramebuffer(CBGL_FRAMEBUFFER, 0);
 }
 
-bool MpvVideo::Update() {
+bool MpvVideo::Update(int max_width, int max_height) {
   if (render_ == nullptr) return false;
-  if ((api_.render_context_update(render_) & mpv::kRenderUpdateFrame) == 0) {
+  const bool changed = (api_.render_context_update(render_) & mpv::kRenderUpdateFrame) != 0;
+  if (changed && !source_width_) Resize();
+  if (!source_width_ || (!changed && !fbo_)) return false;
+  const double scale = max_width > 0 && max_height > 0
+                           ? std::min({1.0, static_cast<double>(max_width) / source_width_,
+                                       static_cast<double>(max_height) / source_height_})
+                           : 1.0;
+  const int width = std::max(1, static_cast<int>(source_width_ * scale));
+  const int height = std::max(1, static_cast<int>(source_height_ * scale));
+  if (width != width_ || height != height_) {
+    width_ = width;
+    height_ = height;
+    Log("video %dx%d -> %dx%d", source_width_, source_height_, width_, height_);
+    AllocateTarget();
+  } else if (!changed) {
     return false;
   }
-  if (fbo_ == 0) Resize();
-  if (fbo_ == 0) return false;
   mpv::OpenGlFbo target{static_cast<int>(fbo_), width_, height_, CBGL_RGBA8};
   // Flipped like a window back buffer: row 0 is the bottom of the picture,
   // the usual OpenGL texture orientation.
@@ -235,7 +369,7 @@ bool MpvVideo::Update() {
       {mpv::kRenderParamBlockForTargetTime, &block},
       {mpv::kRenderParamInvalid, nullptr},
   };
-  api_.render_context_render(render_, params);
+  if (api_.render_context_render(render_, params) < 0) return false;
   if (state_ == State::kLoading) state_ = State::kPlaying;
   return true;
 }
@@ -243,7 +377,8 @@ bool MpvVideo::Update() {
 void MpvVideo::Command(const char* a, const char* b, const char* c) {
   if (mpv_ == nullptr) return;
   const char* args[] = {a, b, c, nullptr};
-  api_.command(mpv_, args);
+  const int result = api_.command_async(mpv_, 0, args);
+  if (result < 0) Log("mpv %s: %s", a, api_.error_string(result));
 }
 
 void MpvVideo::SetPaused(bool paused) {
@@ -264,28 +399,12 @@ void MpvVideo::SeekAbsolute(double seconds) {
   Command("seek", amount, "absolute");
 }
 
-double MpvVideo::Position() const {
-  double value = 0;
-  if (mpv_ == nullptr || api_.get_property(mpv_, "time-pos", mpv::kFormatDouble, &value) < 0) {
-    return 0;
+void MpvVideo::AdjustVolume(int delta) {
+  const int next = std::clamp(volume_ + delta, 0, 100);
+  if (next != volume_ && mpv_) {
+    Command("set", "volume", std::to_string(next).c_str());
+    volume_ = next;
   }
-  return value;
-}
-
-double MpvVideo::Duration() const {
-  double value = 0;
-  if (mpv_ == nullptr || api_.get_property(mpv_, "duration", mpv::kFormatDouble, &value) < 0) {
-    return 0;
-  }
-  return value;
-}
-
-bool MpvVideo::Paused() const {
-  int value = 0;
-  if (mpv_ == nullptr || api_.get_property(mpv_, "pause", mpv::kFormatFlag, &value) < 0) {
-    return false;
-  }
-  return value != 0;
 }
 
 }  // namespace cbvr
