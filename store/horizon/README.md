@@ -3,6 +3,8 @@
 This kit covers what is needed to submit the Quest build described in
 [docs/features/13-meta-quest.md](../../docs/features/13-meta-quest.md).
 
+- The Windows build goes to the Link PC-VR store as a separate app: see
+  [store/link-pcvr](../link-pcvr/README.md).
 - Nothing here uploads by itself.
 - The upload recipe needs the app's own credentials and an explicit run.
 

@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 
 /// Helper class for common video library operations
@@ -7,7 +7,7 @@ class VideoLibraryHelpers {
   /// Pick a directory using FilePicker
   static Future<String?> pickDirectory() async {
     try {
-      return await FilePicker.getDirectoryPath();
+      return await pickDirectoryPath();
     } catch (e) {
       debugPrint('Error picking directory: $e');
       return null;

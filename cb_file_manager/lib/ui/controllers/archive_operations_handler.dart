@@ -7,7 +7,7 @@ import 'package:cb_file_manager/ui/controllers/operation_progress_controller.dar
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_bloc.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_event.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -37,9 +37,7 @@ class ArchiveOperationsHandler {
     final l10n = AppLocalizations.of(context)!;
     final dest =
         destinationDir ??
-        await FilePicker.getDirectoryPath(
-          dialogTitle: l10n.archiveExtractToTitle,
-        );
+        await pickDirectoryPath(dialogTitle: l10n.archiveExtractToTitle);
     if (dest == null || dest.isEmpty) return;
     if (!context.mounted) return;
 

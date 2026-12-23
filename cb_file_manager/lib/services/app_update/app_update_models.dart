@@ -14,8 +14,9 @@ enum AppDistribution {
   /// macOS app bundle copied out of the release DMG.
   macosDmg,
 
-  /// No supported update path: debug builds, sideloaded APKs, Linux, iOS,
-  /// or an app launched straight from the mounted DMG.
+  /// No update path of our own: debug builds, sideloaded APKs, Linux, iOS,
+  /// an app launched straight from the mounted DMG, or a Meta store build
+  /// (Quest, Link PC-VR), which the store updates.
   unsupported;
 
   bool get isStore => this == microsoftStore || this == googlePlay;

@@ -462,10 +462,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_edge_ai
-      sha256: "2ea9f8a0f1458d4dc63b89caf3c14df86d5ed330f354896a1899e7d486bbf43d"
+      sha256: "46164ec6cdfb253031f41b16153566a0b7d93db153144b25f578094c8d2aac3e"
       url: "https://pub.dev"
     source: hosted
-    version: "2.9.4"
+    version: "2.5.2"
   flutter_edge_ai_litertlm:
     dependency: "direct main"
     description:

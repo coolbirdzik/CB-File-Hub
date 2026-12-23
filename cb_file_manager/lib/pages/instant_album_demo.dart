@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
 import 'dart:io';
 import 'dart:async';
@@ -191,7 +191,7 @@ class _InstantAlbumDemoState extends State<InstantAlbumDemo> {
   }
 
   void _selectDirectory() async {
-    final selectedDirectory = await FilePicker.getDirectoryPath();
+    final selectedDirectory = await pickDirectoryPath();
     if (selectedDirectory == null) return;
 
     setState(() {

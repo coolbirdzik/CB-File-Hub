@@ -555,6 +555,10 @@ double pull on their buttons would close them again or pick a tile.
   and the capture path (GPU interop or CPU copy), and saves the picture as
   `<file>.capture.bmp`.
 
+**Link PC-VR store.** `just windows-link` builds and checks the store package,
+which the store starts with a bare `--vr` (next paragraph). See
+[store/link-pcvr](../../store/link-pcvr/README.md).
+
 **Started from Link's app list.** Meta Horizon Link remembers the command
 line of an OpenXR app that ran once, lists it (as CB File Hub, under
 unknown sources), and runs that command line again when it is picked there.

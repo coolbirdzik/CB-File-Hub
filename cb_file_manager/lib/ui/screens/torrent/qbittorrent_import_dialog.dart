@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -259,7 +259,7 @@ class _QbittorrentImportDialogState extends State<QbittorrentImportDialog> {
                       onPressed: _busy
                           ? null
                           : () async {
-                              final path = await FilePicker.getDirectoryPath(
+                              final path = await pickDirectoryPath(
                                 dialogTitle: l.qbittorrentChooseSource,
                               );
                               if (path != null && mounted) {
@@ -294,7 +294,7 @@ class _QbittorrentImportDialogState extends State<QbittorrentImportDialog> {
                   onPressed: _busy
                       ? null
                       : () async {
-                          final path = await FilePicker.getDirectoryPath(
+                          final path = await pickDirectoryPath(
                             dialogTitle: l.torrentStorage,
                           );
                           if (path != null && mounted) {

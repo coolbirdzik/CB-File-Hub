@@ -115,7 +115,9 @@ dependencies:
   flutter_markdown_plus: ^1.0.12 # Continues the discontinued flutter_markdown
   flutter_secure_storage: ^11.2.0 # Secure token storage for local AI advisor
   # Successor of flutter_gemma (renamed upstream; flutter_gemma is discontinued).
-  flutter_edge_ai: ^2.5.2
+  # Capped: 2.6.0+ breaks the engine SPI that the vendored litertlm 1.17.0 below
+  # implements. Raise it together with third_party/flutter_edge_ai_litertlm.
+  flutter_edge_ai: '>=2.5.2 <2.6.0'
   flutter_edge_ai_litertlm: ^1.17.0
   google_fonts: ^9.0.0
   highlight: ^0.7.0

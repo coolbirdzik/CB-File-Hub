@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as path;
 
@@ -1588,7 +1589,7 @@ class UserPreferences {
   Future<String?> exportAllData() async {
     try {
       // Ask user to select export directory
-      String? customDir = await FilePicker.getDirectoryPath(
+      String? customDir = await pickDirectoryPath(
         dialogTitle: 'Select folder to save backup',
       );
 
@@ -1664,7 +1665,7 @@ class UserPreferences {
   Future<bool> importAllData() async {
     try {
       // Ask user to select the export directory to import from
-      String? importDirPath = await FilePicker.getDirectoryPath(
+      String? importDirPath = await pickDirectoryPath(
         dialogTitle: 'Select backup folder to import',
       );
 

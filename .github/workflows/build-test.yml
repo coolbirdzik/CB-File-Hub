@@ -45,6 +45,7 @@ jobs:
           node --test scripts/tests/windows_build.test.mjs
           node --test scripts/tests/windows_ffmpeg.test.mjs
           node --test scripts/tests/linux_package.test.mjs
+          node --test scripts/tests/package_link_store.test.mjs
           node --test scripts/tests/macos_subtitle_bundle.test.mjs
 
   # Analyze and test

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -583,7 +583,7 @@ class _LocalAiAdvisorSettingsSectionState
 
   Future<void> _pickModelStorageDirectory() async {
     final l = AppLocalizations.of(context)!;
-    final dir = await FilePicker.getDirectoryPath(
+    final dir = await pickDirectoryPath(
       dialogTitle: l.localAiModelStorage,
       initialDirectory: Directory(_modelStorageDir).existsSync()
           ? _modelStorageDir

@@ -1,4 +1,4 @@
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -41,7 +41,7 @@ class _PcLinkSettingsSectionState extends State<PcLinkSettingsSection> {
   }
 
   Future<void> _addFolder() async {
-    final path = await FilePicker.getDirectoryPath(
+    final path = await pickDirectoryPath(
       dialogTitle: context.tr.pcLinkAddFolder,
     );
     if (path != null && path.isNotEmpty) {

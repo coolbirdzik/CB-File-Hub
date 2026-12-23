@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:archive/archive_io.dart';
+import 'package:archive/archive_io.dart' hide ArchiveFormat;
 import 'package:cb_file_manager/services/archive/archive_format.dart';
 import 'package:cb_file_manager/services/archive/archive_service.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';

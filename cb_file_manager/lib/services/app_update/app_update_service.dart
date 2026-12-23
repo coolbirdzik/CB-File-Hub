@@ -36,6 +36,10 @@ class AppUpdateService extends ChangeNotifier {
   /// never overwrites its own build folder.
   static const bool _debugOverride = bool.fromEnvironment('CB_UPDATER_DEBUG');
 
+  /// Set by `just windows-link` for Meta's Link PC-VR store, which updates the
+  /// app itself; the GitHub installer would replace the store's files.
+  static const bool _linkStoreBuild = bool.fromEnvironment('CB_LINK_STORE');
+
   static const MethodChannel _storeChannel = MethodChannel(
     'cb_file_manager/store_update',
   );
@@ -134,6 +138,7 @@ class AppUpdateService extends ChangeNotifier {
             : AppDistribution.unsupported;
       }
       if (Platform.isWindows) {
+        if (_linkStoreBuild) return AppDistribution.unsupported;
         final packaged =
             await _storeChannel.invokeMethod<bool>('isPackaged') ?? false;
         if (packaged) return AppDistribution.microsoftStore;

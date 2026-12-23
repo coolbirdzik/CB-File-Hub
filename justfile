@@ -302,6 +302,25 @@ android-quest-upload channel="alpha":
     else echo "META_AGE_GROUP unset: Meta keeps this upload as a draft"; fi
     ovr-platform-util upload-quest-build --app-id "$META_APP_ID" "${auth[@]}" "${age[@]}" --apk "$apk" --channel "{{channel}}" --notes "CB File Hub $(basename "$apk" .apk)"
 
+# Build and check the Windows package for Meta's Link PC-VR store (no GitHub self-updater; see store/link-pcvr/README.md)
+windows-link: deps fetch-llama fetch-aria2 fetch-vr-textures
+    cd {{project_dir}} && {{flutter}} build windows --release --no-pub --dart-define=CB_LINK_STORE=true {{dart_env}}
+    node scripts/package_link_store.mjs "{{build_dir}}/windows/x64/runner/Release" "{{build_dir}}/windows/link-store/CBFileHub"
+
+# Upload the Link PC-VR package to a release channel (needs META_LINK_APP_ID + META_LINK_APP_SECRET or META_TOKEN)
+windows-link-upload channel="alpha":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    package="{{build_dir}}/windows/link-store/CBFileHub"
+    [ -f "$package/cb_file_hub.exe" ] || { echo "No package: run 'just windows-link' first" >&2; exit 1; }
+    [ -n "${META_LINK_APP_ID:-}" ] || { echo "META_LINK_APP_ID is not set (not the Quest app's META_APP_ID)" >&2; exit 1; }
+    if [ -n "${META_LINK_APP_SECRET:-}" ]; then auth=(--app-secret "$META_LINK_APP_SECRET");
+    elif [ -n "${META_TOKEN:-}" ]; then auth=(--token "$META_TOKEN");
+    else echo "Set META_LINK_APP_SECRET or META_TOKEN" >&2; exit 1; fi
+    version=$(bash scripts/version.sh name)
+    # A bare --vr opens the whole app in the headset (windows/vr_mode/vr_mode.cpp).
+    ovr-platform-util upload-rift-build --app-id "$META_LINK_APP_ID" "${auth[@]}" --build-dir "$(cygpath -aw "$package")" --launch-file cb_file_hub.exe --launch-params=--vr --channel "{{channel}}" --version "$version" --notes "CB File Hub $version"
+
 # Build Linux portable tar.gz and .deb (Debian/Ubuntu; .deb needs dpkg-deb)
 linux:
     bash scripts/build.sh linux

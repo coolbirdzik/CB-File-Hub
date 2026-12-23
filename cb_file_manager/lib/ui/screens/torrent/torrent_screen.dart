@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../../bloc/selection/selection.dart';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
@@ -559,9 +560,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
     if (_service.storageMode == 'index' || _service.libraryDirectory != null) {
       return true;
     }
-    final dir = await FilePicker.getDirectoryPath(
-      dialogTitle: l.torrentStorage,
-    );
+    final dir = await pickDirectoryPath(dialogTitle: l.torrentStorage);
     if (dir == null) return false;
     if (_service.storageMode == 'move') {
       final plan = await _service.previewMove(destination: dir);
@@ -757,9 +756,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
 
   Future<void> _scanFolder() => _run(() async {
     if (!await _storageReady() || !mounted) return;
-    final dir = await FilePicker.getDirectoryPath(
-      dialogTitle: l.torrentScanFolder,
-    );
+    final dir = await pickDirectoryPath(dialogTitle: l.torrentScanFolder);
     if (dir == null) return;
     await _service.setScanRoots([..._service.scanRoots, dir]);
     await _service.scanDirectories([dir]);
@@ -2316,7 +2313,7 @@ class _TorrentSettingsDialogState extends State<_TorrentSettingsDialog> {
     final value = _downloadDirectory.text.trim();
     final exists = p.isAbsolute(value) && await Directory(value).exists();
     if (!mounted) return;
-    final directory = await FilePicker.getDirectoryPath(
+    final directory = await pickDirectoryPath(
       dialogTitle: l.torrentColumn('destination'),
       initialDirectory: exists ? value : null,
       windowsOptions: const WindowsOptions(lockParentWindow: true),
@@ -2326,9 +2323,7 @@ class _TorrentSettingsDialogState extends State<_TorrentSettingsDialog> {
   }
 
   Future<void> _addScanRoot() async {
-    final path = await FilePicker.getDirectoryPath(
-      dialogTitle: l.torrentSources,
-    );
+    final path = await pickDirectoryPath(dialogTitle: l.torrentSources);
     if (path == null || !mounted || _scanRoots.contains(path)) return;
     setState(() => _scanRoots = [..._scanRoots, path]);
   }
@@ -2600,9 +2595,7 @@ class _TorrentOrganizeDialogState extends State<_TorrentOrganizeDialog> {
   AppLocalizations get l => AppLocalizations.of(context)!;
 
   Future<void> _chooseFolder() async {
-    final folder = await FilePicker.getDirectoryPath(
-      dialogTitle: l.torrentStorage,
-    );
+    final folder = await pickDirectoryPath(dialogTitle: l.torrentStorage);
     if (folder != null && mounted) setState(() => _folder = folder);
   }
 

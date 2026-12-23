@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -419,7 +420,7 @@ class _BackupSyncScreenState extends State<BackupSyncScreen> {
     final tr = context.tr;
     final parts = await _chooseParts(importing: !upload);
     if (parts == null) return;
-    final directory = await FilePicker.getDirectoryPath(
+    final directory = await pickDirectoryPath(
       dialogTitle: tr.chooseCloudSyncFolder,
     );
     if (directory == null) return;

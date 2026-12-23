@@ -58,6 +58,7 @@ import '../ssh/sftp_browser_actions.dart';
 import '../ssh/sftp_name_dialog.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import '../../utils/route.dart';
 import '../../components/common/shared_file_context_menu.dart';
 import '../../components/common/app_toast.dart';
@@ -742,7 +743,7 @@ class _NetworkBrowserScreenState extends State<NetworkBrowserScreen>
 
   Future<void> _downloadSelection(List<String> paths) async {
     if (_sftpActions == null || _sftpActions!.busy || paths.isEmpty) return;
-    final directory = await FilePicker.getDirectoryPath(
+    final directory = await pickDirectoryPath(
       dialogTitle: context.tr.selectDownloadLocation,
     );
     if (directory == null || !mounted) return;

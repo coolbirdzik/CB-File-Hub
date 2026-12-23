@@ -31,7 +31,7 @@ import 'package:cb_file_manager/ui/components/common/shared_file_context_menu.da
 import 'package:cb_file_manager/services/smart_album_service.dart';
 import 'package:cb_file_manager/services/album_auto_rule_service.dart';
 import 'auto_rules_screen.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
 import 'package:cb_file_manager/ui/utils/grid_zoom_constraints.dart';
@@ -710,7 +710,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       onPressed: () async {
-                        final dir = await FilePicker.getDirectoryPath();
+                        final dir = await pickDirectoryPath();
                         if (dir != null && dir.isNotEmpty) {
                           setState(() {
                             if (!localRoots.contains(dir)) localRoots.add(dir);

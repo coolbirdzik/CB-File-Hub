@@ -10,7 +10,7 @@ import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:cb_file_manager/ui/utils/route.dart';
 import 'package:cb_file_manager/services/smart_album_service.dart';
 import 'package:cb_file_manager/ui/screens/video_library/widgets/directory_list_widget.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:cb_file_manager/config/translation_helper.dart';
 
 class CreateAlbumDialog extends StatefulWidget {
@@ -93,7 +93,7 @@ class _CreateAlbumDialogState extends State<CreateAlbumDialog> {
 
   Future<void> _pickDirectory() async {
     final directory =
-        await (widget.directoryPicker?.call() ?? FilePicker.getDirectoryPath());
+        await (widget.directoryPicker?.call() ?? pickDirectoryPath());
     if (!mounted || directory == null || directory.isEmpty) return;
     if (!_selectedDirectories.contains(directory)) {
       setState(() => _selectedDirectories.add(directory));

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -98,7 +98,7 @@ class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
   void _update(SubtitleBatchRule rule) => setState(() => _rule = rule);
 
   Future<void> _addFolder() async {
-    final folder = await FilePicker.getDirectoryPath();
+    final folder = await pickDirectoryPath();
     if (folder == null || _rule.folders.contains(folder)) return;
     setState(() {
       _rule = _rule.copyWith(folders: [..._rule.folders, folder]);

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -61,7 +62,7 @@ class _TorrentClientImportDialogState extends State<TorrentClientImportDialog> {
     try {
       final initial = _source.text.trim();
       final exists = initial.isNotEmpty && await Directory(initial).exists();
-      final selected = await FilePicker.getDirectoryPath(
+      final selected = await pickDirectoryPath(
         dialogTitle: l.selectFolder,
         initialDirectory: exists ? initial : null,
         windowsOptions: const WindowsOptions(lockParentWindow: true),

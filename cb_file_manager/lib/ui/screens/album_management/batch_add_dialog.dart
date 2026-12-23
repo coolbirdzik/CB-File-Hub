@@ -2,6 +2,7 @@ import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:cb_file_manager/services/album_service.dart';
 import 'package:cb_file_manager/config/translation_helper.dart';
 
@@ -20,7 +21,7 @@ class _BatchAddDialogState extends State<BatchAddDialog> {
 
   Future<void> _addFromFolder() async {
     try {
-      final directoryPath = await FilePicker.getDirectoryPath();
+      final directoryPath = await pickDirectoryPath();
       if (directoryPath != null) {
         // Chạy thêm vào album ở background, không chặn UI
         AlbumService.instance.addFilesFromDirectoryInBackground(

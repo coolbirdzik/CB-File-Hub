@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive.dart' hide ArchiveFormat;
 import 'package:archive/archive_io.dart' as archive_io;
 import 'package:cb_native/cb_native.dart';
 import 'package:path/path.dart' as p;

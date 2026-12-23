@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -305,9 +306,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
       final inPlace = location == VideoCutExportLocation.besideSource;
       final destination = inPlace
           ? p.dirname(p.absolute(widget.source))
-          : await FilePicker.getDirectoryPath(
-              dialogTitle: context.tr.cutOutputFolder,
-            );
+          : await pickDirectoryPath(dialogTitle: context.tr.cutOutputFolder);
       if (!mounted || destination == null) return;
       final outputs = await _service.export(
         executable: _executable!,

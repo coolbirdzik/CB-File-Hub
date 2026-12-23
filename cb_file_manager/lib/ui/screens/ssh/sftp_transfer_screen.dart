@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dartssh2/dartssh2.dart' show SSHClient, SftpClient;
-import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -430,7 +430,7 @@ class _SftpTransferScreenState extends State<SftpTransferScreen> {
     try {
       picked =
           await (widget.directoryPicker?.call() ??
-              FilePicker.getDirectoryPath(
+              pickDirectoryPath(
                 dialogTitle: context.tr.selectFolder,
                 initialDirectory: current.isEmpty ? null : current,
               ));

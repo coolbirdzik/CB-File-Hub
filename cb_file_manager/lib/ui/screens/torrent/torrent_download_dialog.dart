@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:cb_file_manager/helpers/files/directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -93,7 +94,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
         }
       }
       if (!mounted) return;
-      final directory = await FilePicker.getDirectoryPath(
+      final directory = await pickDirectoryPath(
         dialogTitle: AppLocalizations.of(context)!.torrentColumn('destination'),
         initialDirectory: initial,
         windowsOptions: const WindowsOptions(lockParentWindow: true),
