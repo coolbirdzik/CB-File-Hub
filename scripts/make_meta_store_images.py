@@ -12,21 +12,29 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from make_promo_images import LOGO_PATH, ROOT, contain_resize, create_background, draw_shadow, load_font
+from make_promo_images import (
+    LOGO_PATH,
+    ROOT,
+    STORE_HERO_CARD_STYLES,
+    contain_resize,
+    create_background,
+    draw_shadow,
+    load_font,
+)
 
 TITLE = "CB File Hub"
 OUTPUT = ROOT / "store" / "meta-assets"
 BLUE = (54, 166, 255)
 
-# File cards around the centre: offset (share of width, height), size (share of
-# the short side), colour, tilt.
+# File cards around the centre: offset (share of width, height) and size
+# (share of the short side). The colours and tilt come from the shared hero art.
 CARDS = [
-    (-0.36, -0.27, 0.20, BLUE, -8),
-    (-0.40, 0.27, 0.17, (250, 169, 64), 6),
-    (0.37, -0.29, 0.18, (138, 112, 255), 7),
-    (0.39, 0.25, 0.21, (92, 219, 149), -5),
-    (-0.13, -0.42, 0.12, (255, 214, 102), 4),
-    (0.14, 0.43, 0.13, (255, 107, 107), -7),
+    (-0.36, -0.27, 0.20),
+    (-0.40, 0.27, 0.17),
+    (0.37, -0.29, 0.18),
+    (0.39, 0.25, 0.21),
+    (-0.13, -0.42, 0.12),
+    (0.14, 0.43, 0.13),
 ]
 
 
@@ -39,7 +47,7 @@ def background(size: tuple[int, int]) -> Image.Image:
 def add_cards(image: Image.Image) -> None:
     width, height = image.size
     short = min(width, height)
-    for dx, dy, scale, color, tilt in CARDS:
+    for (dx, dy, scale), (color, tilt) in zip(CARDS, STORE_HERO_CARD_STYLES, strict=True):
         if width <= height and abs(dx) > 0.3:
             dy = 0.40 if dy > 0 else -0.34  # keep the side cards clear of the title
         card_w, card_h = round(short * scale * 1.4), round(short * scale)
@@ -57,7 +65,7 @@ def add_cards(image: Image.Image) -> None:
         image.alpha_composite(layer)
 
 
-def cover(size: tuple[int, int], stacked: bool) -> Image.Image:
+def cover(size: tuple[int, int], stacked: bool, max_title_width: int | None = None) -> Image.Image:
     """Logo above the title (stacked) or beside it, centred in the safe area."""
     width, height = size
     image = background(size)
@@ -70,6 +78,9 @@ def cover(size: tuple[int, int], stacked: bool) -> Image.Image:
     font = load_font(font_size, bold=True)
     draw = ImageDraw.Draw(image)
     left, top, right, bottom = draw.textbbox((0, 0), TITLE, font=font)
+    if max_title_width is not None and right - left > max_title_width:
+        font = load_font(round(font_size * max_title_width / (right - left)), bold=True)
+        left, top, right, bottom = draw.textbbox((0, 0), TITLE, font=font)
     text_w, text_h = right - left, bottom - top
 
     if stacked:
@@ -124,6 +135,8 @@ def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     back, front = icon_layers()
     images = {
+        # Meta center-crops this source into 1008 px for the portrait cover.
+        "cover_source": cover((2560, 1440), stacked=True, max_title_width=800).convert("RGB"),
         "hero_cover": cover((3000, 900), stacked=False).convert("RGB"),
         "cover_landscape": cover((2560, 1440), stacked=True).convert("RGB"),
         "cover_square": cover((1440, 1440), stacked=True).convert("RGB"),

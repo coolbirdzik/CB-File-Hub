@@ -25,6 +25,16 @@ FEATURE_SIZE = (1024, 500)
 STORE_HERO_SIZE = (1920, 1080)
 LOGO_PATH = ROOT / "cb_file_manager" / "assets" / "images" / "logo_circle.png"
 
+# Shared by the Microsoft Store and Meta cover layouts, in placement order.
+STORE_HERO_CARD_STYLES = (
+    ((54, 166, 255), -8),
+    ((250, 169, 64), 6),
+    ((138, 112, 255), 7),
+    ((92, 219, 149), -5),
+    ((255, 214, 102), 4),
+    ((255, 107, 107), -7),
+)
+
 DESKTOP_SOURCE_NAMES = [
     "002_showcase_file_browser_result.png",
     "004_showcase_gallery_hub_result.png",
@@ -506,14 +516,14 @@ def create_store_hero(output: Path) -> None:
     image = Image.alpha_composite(image, overlay)
     # Abstract file cards around the logo, in the promo accent colors.
     cards = [
-        (-560, -170, 210, 150, (54, 166, 255), -8),
-        (-470, 150, 180, 128, (250, 169, 64), 6),
-        (370, -230, 190, 136, (138, 112, 255), 7),
-        (420, 110, 220, 156, (92, 219, 149), -5),
-        (-250, -330, 130, 94, (255, 214, 102), 4),
-        (190, 250, 140, 100, (255, 107, 107), -7),
+        (-560, -170, 210, 150),
+        (-470, 150, 180, 128),
+        (370, -230, 190, 136),
+        (420, 110, 220, 156),
+        (-250, -330, 130, 94),
+        (190, 250, 140, 100),
     ]
-    for dx, dy, card_w, card_h, color, tilt in cards:
+    for (dx, dy, card_w, card_h), (color, tilt) in zip(cards, STORE_HERO_CARD_STYLES, strict=True):
         card = Image.new("RGBA", (card_w + 60, card_h + 60), (0, 0, 0, 0))
         card_draw = ImageDraw.Draw(card)
         card_draw.rounded_rectangle((30, 30, 30 + card_w, 30 + card_h), radius=22, fill=(*color, 70), outline=(*color, 150), width=3)
