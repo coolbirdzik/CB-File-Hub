@@ -39,9 +39,8 @@ The recipe:
 It uses the same build folder as the other Windows recipes. Rebuild before you
 package a GitHub or Microsoft Store release.
 
-CI builds the same thing: the **Build and upload Meta VR apps** workflow
-(`.github/workflows/meta-vr.yml`) runs on version tags or by hand and keeps
-the checked package as the `meta-link-pcvr` artifact. Unzip it into
+CI builds the same thing: the `build-meta-link-pcvr` job of the **Build and
+Release** workflow (`.github/workflows/release.yml`) keeps the checked package as the `meta-link-pcvr` artifact. Unzip it into
 `cb_file_manager/build/windows/link-store/CBFileHub` to upload it with the recipe
 below.
 
@@ -58,10 +57,9 @@ Open the **Link PC VR** app under **Development → API** in Meta's Developer Da
 | Variable or secret `META_LINK_APP_ID` | The Link PC VR App ID from the API page. |
 | Secret `META_LINK_APP_SECRET` | The Link PC VR App secret from the same page. |
 
-Run **Build and upload Meta VR apps** with `app: link-pcvr` or `both` and
-**Upload the builds to the private Meta Alpha channels** enabled. Pushing a
-`v*.*.*` tag also builds and uploads both Link PC VR and
-[Quest](../horizon/README.md#github-actions) to Alpha. Confirm the Build ID in
+Every release (a `v*.*.*` tag, or **Build and Release** started by hand) builds
+and uploads both Link PC VR and [Quest](../horizon/README.md#github-actions) to
+Alpha. Confirm the Build ID in
 **Distribution → Builds**, then select a build for manual submission when ready.
 
 ### Local upload

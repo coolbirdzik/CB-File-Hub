@@ -98,6 +98,7 @@ export function describeAsset(name) {
     return { platform: "linux", label, ext };
   }
   if (lower.endsWith(".apk")) {
+    if (lower.includes("-quest-")) return { platform: "quest", label: "Meta Quest 3 / 3S", ext: "apk" };
     const arch = lower.match(/(arm64-v8a|armeabi-v7a|x86_64)/)?.[1] ?? "universal";
     return { platform: "android", label: `APK ${arch}`, ext: "apk" };
   }

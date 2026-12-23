@@ -1,6 +1,6 @@
 import * as React from "react";
 import { motion } from "motion/react";
-import { AppleLogo, ArrowUpRight, GooglePlayLogo, LinuxLogo, WindowsLogo, type Icon } from "@phosphor-icons/react";
+import { AppleLogo, ArrowUpRight, GooglePlayLogo, LinuxLogo, MetaLogo, WindowsLogo, type Icon } from "@phosphor-icons/react";
 import { T } from "./lang";
 import { Reveal, SplitText, easeOut } from "./motion";
 import { links } from "./site";
@@ -79,6 +79,9 @@ export function Download() {
           <StoreButton href={links.macos} icon={AppleLogo} small={{ en: "Download for", vi: "Tải cho" }} name="macOS" />
           {links.linux && (
             <StoreButton href={links.linux} icon={LinuxLogo} small={{ en: "Debian/Ubuntu .deb", vi: "Gói .deb Debian/Ubuntu" }} name="Linux" />
+          )}
+          {links.quest && (
+            <StoreButton href={links.quest} icon={MetaLogo} small={{ en: "Sideload APK", vi: "APK cài thủ công" }} name="Meta Quest" />
           )}
         </motion.div>
       </div>

@@ -50,9 +50,9 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: "22"
-      - name: Validate shared Microsoft Store and Google Play listings and images
+      - name: Validate Microsoft Store, Google Play and Meta listings and images
         run: |
-          node --test scripts/tests/store_listings.test.mjs scripts/tests/google_play_listings.test.mjs
+          node --test scripts/tests/store_listings.test.mjs scripts/tests/google_play_listings.test.mjs scripts/tests/meta_listings.test.mjs
           node scripts/bundle_store_listings.mjs "$RUNNER_TEMP/store-submission/listings"
           node scripts/store_listings.mjs "$RUNNER_TEMP/store-submission/listings" > "$RUNNER_TEMP/store-submission/preview.json"
       - name: Test desktop build tooling
@@ -61,6 +61,7 @@ jobs:
           node --test scripts/tests/windows_build.test.mjs
           node --test scripts/tests/windows_ffmpeg.test.mjs
           node --test scripts/tests/linux_package.test.mjs
+          node --test scripts/tests/package_link_store.test.mjs
           node --test scripts/tests/macos_subtitle_bundle.test.mjs
       - uses: actions/upload-artifact@v7.0.1
         with:
@@ -197,6 +198,9 @@ jobs:
           echo "- **APK**: \`CBFileHub-$VERSION-x86_64.apk\` (64-bit Intel/emulator)" >> release_notes.md
           echo "- **AAB**: \`CBFileHub-$VERSION.aab\` (For Google Play)" >> release_notes.md
           echo "" >> release_notes.md
+          echo "### Meta Quest 3 / 3S" >> release_notes.md
+          echo "- **APK**: \`CBFileHub-quest-$VERSION.apk\` - Sideload onto the headset" >> release_notes.md
+          echo "" >> release_notes.md
           echo "### macOS" >> release_notes.md
           echo "- **DMG**: \`CBFileHub-$VERSION-macos-arm64.dmg\` (Apple Silicon), \`CBFileHub-$VERSION-macos-x64.dmg\` (Intel), macOS 12+" >> release_notes.md
           echo "" >> release_notes.md
@@ -227,6 +231,9 @@ jobs:
           echo "### Android" >> release_notes.md
           echo "- Download and install the \`.apk\` file" >> release_notes.md
           echo "- Enable \"Install from Unknown Sources\" if needed" >> release_notes.md
+          echo "" >> release_notes.md
+          echo "### Meta Quest 3 / 3S" >> release_notes.md
+          echo "- Turn on developer mode for the headset, connect it by USB and run \`adb install -r CBFileHub-quest-$VERSION.apk\`" >> release_notes.md
           echo "" >> release_notes.md
           echo "### macOS" >> release_notes.md
           echo "The app is not notarized by Apple, so macOS asks you to allow it once:" >> release_notes.md
@@ -1066,6 +1073,214 @@ jobs:
           name: android-aab
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/*.aab
 
+  # Standalone Quest 3 / 3S app (Meta Horizon Store).
+  build-meta-quest:
+    runs-on: ubuntu-latest
+    needs: generate-release-notes
+    # Holds the Android signing secrets, as for the Google Play bundle.
+    environment: Production
+    timeout-minutes: 90
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      # Without these Gradle falls back to the debug key, and an app uploaded
+      # with one key cannot be updated with another.
+      - name: Restore Android signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing signing secret: $name"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+          KEYSTORE_PATH="$RUNNER_TEMP/android-upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+
+      # Release lintVital needs Gradle on JDK 21.
+      - name: Setup Java
+        uses: actions/setup-java@v6.0.0
+        with:
+          distribution: "zulu"
+          java-version: "21"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: "stable"
+          cache: true
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ hashFiles('cb_native/rust/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Setup Rust Android targets (cb_native)
+        run: bash scripts/ci/setup_rust_android.sh
+
+      # Meta needs a higher versionCode for every upload, but pubspec's build
+      # number restarts at 1 with each version. This workflow's run number only
+      # grows; 1000 keeps it above builds uploaded by hand. Renaming this file
+      # restarts the run number, so raise the offset if that ever happens.
+      - name: Build Quest APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name "${{ needs.generate-release-notes.outputs.version_name }}" \
+            --build-number "$((1000 + GITHUB_RUN_NUMBER))" \
+            --dart-define=CB_QUEST=true \
+            --dart-define=GOOGLE_DRIVE_CLIENT_ID="$GOOGLE_DRIVE_CLIENT_ID" \
+            --dart-define=GOOGLE_DRIVE_CLIENT_SECRET="$GOOGLE_DRIVE_CLIENT_SECRET" \
+            --dart-define=GOOGLE_DRIVE_SERVER_CLIENT_ID="$GOOGLE_DRIVE_SERVER_CLIENT_ID" \
+            --dart-define=DROPBOX_APP_KEY="$DROPBOX_APP_KEY" \
+            --dart-define=ONEDRIVE_CLIENT_ID="$ONEDRIVE_CLIENT_ID"
+
+      - name: Check Horizon Store manifest rules
+        run: |
+          node --test scripts/check_quest_manifest.test.mjs
+          manifest="$(find "$PROJECT_DIR/build/app/intermediates/merged_manifest/release" -name AndroidManifest.xml | head -n 1)"
+          node scripts/check_quest_manifest.mjs "$manifest"
+
+      - name: Check native ABI and name the APK
+        run: |
+          cd "$PROJECT_DIR/build/app/outputs/flutter-apk"
+          python "$GITHUB_WORKSPACE/scripts/audit_bundle_size.py" app-release.apk --expect-abis arm64-v8a --json "$RUNNER_TEMP/quest-size.json"
+          mv app-release.apk "CBFileHub-quest-${{ needs.generate-release-notes.outputs.version_name }}.apk"
+
+      - name: Upload Quest APK
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: meta-quest-apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/CBFileHub-quest-*.apk
+          if-no-files-found: error
+
+  # Windows app for Meta's Link PC-VR store. Not attached to the GitHub release:
+  # the regular Windows packages there already include PC VR mode.
+  build-meta-link-pcvr:
+    runs-on: windows-latest
+    needs: [generate-release-notes, windows-ffmpeg]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Download source-built FFmpeg
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: windows-ffmpeg-runtime
+          path: cb_file_manager/windows/ffmpeg-slim
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: "stable"
+          cache: true
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Patch pdfx CMake compatibility
+        shell: pwsh
+        run: |
+          $pdfxDir = "${{ env.PROJECT_DIR }}/windows/flutter/ephemeral/.plugin_symlinks/pdfx/windows"
+          Get-ChildItem -Path $pdfxDir -Include "*.cmake","*.txt","*.in" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+            (Get-Content $_.FullName) -replace 'cmake_minimum_required\(VERSION [0-9.]+\)', 'cmake_minimum_required(VERSION 3.14)' | Set-Content $_.FullName
+          }
+
+      # Same cache keys as build-test.yml, so the two workflows share them.
+      - name: Cache subtitle Vulkan build tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.PROJECT_DIR }}/windows/subtitle-vulkan/Bin
+            ${{ env.PROJECT_DIR }}/windows/subtitle-vulkan/Include
+            ${{ env.PROJECT_DIR }}/windows/subtitle-vulkan/Lib
+            ${{ env.PROJECT_DIR }}/windows/subtitle-vulkan/LICENSE-VulkanRT.txt
+            ${{ env.PROJECT_DIR }}/windows/subtitle-vulkan/.ready
+          key: subtitle-vulkan-windows-x64-${{ hashFiles('scripts/fetch_subtitle_vulkan.py') }}
+
+      - name: Cache llama.cpp and aria2 runtimes
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.PROJECT_DIR }}/windows/llama
+            ${{ env.PROJECT_DIR }}/windows/aria2
+          key: windows-runtimes-${{ hashFiles('scripts/fetch_llama_runtime.sh', 'scripts/fetch_aria2_runtime.sh', 'scripts/windows_runtime_zip.sh') }}
+
+      - name: Cache VR textures
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.PROJECT_DIR }}/windows/vr_textures
+          key: vr-textures-${{ hashFiles('scripts/fetch_vr_textures.sh', 'scripts/vr_sky_from_panorama.ps1', 'scripts/vr_panorama_from_hdr.ps1') }}
+
+      - name: Fetch runtimes and VR textures
+        shell: bash
+        run: |
+          bash scripts/fetch_llama_runtime.sh
+          bash scripts/fetch_aria2_runtime.sh
+          bash scripts/fetch_vr_textures.sh
+
+      # CB_LINK_STORE turns off the GitHub self-updater: the store updates the app.
+      - name: Build Windows app
+        shell: bash
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          flutter build windows --release \
+            --build-name "${{ needs.generate-release-notes.outputs.version_name }}" \
+            --build-number "${{ needs.generate-release-notes.outputs.version_code }}" \
+            --dart-define=CB_LINK_STORE=true \
+            --dart-define=GOOGLE_DRIVE_CLIENT_ID="$GOOGLE_DRIVE_CLIENT_ID" \
+            --dart-define=GOOGLE_DRIVE_CLIENT_SECRET="$GOOGLE_DRIVE_CLIENT_SECRET" \
+            --dart-define=GOOGLE_DRIVE_SERVER_CLIENT_ID="$GOOGLE_DRIVE_SERVER_CLIENT_ID" \
+            --dart-define=DROPBOX_APP_KEY="$DROPBOX_APP_KEY" \
+            --dart-define=ONEDRIVE_CLIENT_ID="$ONEDRIVE_CLIENT_ID"
+
+      - name: Package and check for the Link PC-VR store
+        shell: bash
+        run: node scripts/package_link_store.mjs "$PROJECT_DIR/build/windows/x64/runner/Release" "$PROJECT_DIR/build/windows/link-store/CBFileHub"
+
+      - name: Upload Link PC-VR package
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: meta-link-pcvr
+          path: ${{ env.PROJECT_DIR }}/build/windows/link-store/CBFileHub/
+          include-hidden-files: true
+          if-no-files-found: error
+
   # Create GitHub Release
   # Everything below runs only after every build and check passed, so a failed
   # platform never leaves the stores on a version the GitHub release lacks.
@@ -1081,6 +1296,8 @@ jobs:
       - build-macos
       - build-android-apk
       - build-android-aab
+      - build-meta-quest
+      - build-meta-link-pcvr
       - build-linux
       - test-linux-packages
     permissions:
@@ -1109,6 +1326,7 @@ jobs:
             artifacts/macos-dmg/*.dmg
             artifacts/android-apk/*.apk
             artifacts/android-aab/*.aab
+            artifacts/meta-quest-apk/*.apk
             artifacts/linux-*/*.deb
             artifacts/linux-*/*.tar.gz
             artifacts/linux-*/*.tar.xz
@@ -1230,6 +1448,50 @@ jobs:
           # Waits for Partner Center to finish processing the commit and fails on CommitFailed.
           SUBMISSION_ID="$(node scripts/partner_center_msix.mjs submit)"
           echo "Partner Center submission committed for automatic publishing after certification: $SUBMISSION_ID"
+
+  # Meta's two stores. Builds go to the private Alpha channels; submitting them
+  # for review stays manual in the Meta Dashboard.
+  publish-meta-quest:
+    runs-on: windows-latest
+    needs: [build-meta-quest, create-release]
+    environment: Production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: meta-quest-apk
+          path: meta-quest-apk
+      - name: Upload signed Quest APK
+        env:
+          META_APP_ID: ${{ vars.META_QUEST_APP_ID || secrets.META_QUEST_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_QUEST_APP_SECRET }}
+          META_CHANNEL: alpha
+          META_AGE_GROUP: ${{ vars.META_QUEST_AGE_GROUP }}
+        run: ./scripts/upload_meta_build.ps1 -Platform quest -ArtifactDirectory meta-quest-apk
+
+  publish-meta-link-pcvr:
+    runs-on: windows-latest
+    needs: [generate-release-notes, build-meta-link-pcvr, create-release]
+    environment: Production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: meta-link-pcvr
+          path: meta-link-pcvr
+      - name: Upload Link PC-VR package
+        env:
+          META_APP_ID: ${{ vars.META_LINK_APP_ID || secrets.META_LINK_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_LINK_APP_SECRET }}
+          META_CHANNEL: alpha
+          META_BUILD_VERSION: ${{ needs.generate-release-notes.outputs.version_name }}
+        run: ./scripts/upload_meta_build.ps1 -Platform link-pcvr -ArtifactDirectory meta-link-pcvr
 
   # Persist the released build number on main, only once the release exists.
   # Keeps main's version name (it may already be the next version) and only

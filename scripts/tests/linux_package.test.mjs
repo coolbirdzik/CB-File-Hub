@@ -40,6 +40,13 @@ test('macOS downloads distinguish Apple Silicon, Intel and legacy packages', () 
   }
 });
 
+test('the Quest APK is not listed as a phone download', () => {
+  assert.deepEqual(describeAsset('CBFileHub-quest-1.1.40.apk'), {
+    platform: 'quest', label: 'Meta Quest 3 / 3S', ext: 'apk',
+  });
+  assert.equal(describeAsset('CBFileHub-1.1.40-arm64-v8a.apk').platform, 'android');
+});
+
 test('dependency discovery failure cannot produce a package with a broken worker', {
   skip: process.platform !== 'linux' ? 'Requires Linux dpkg tooling' : false,
 }, (t) => {

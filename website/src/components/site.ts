@@ -11,6 +11,8 @@ const latestMacAssets = data.releases.find((r) => r.assets.some((a) => a.platfor
   ?.assets.filter((a) => a.platform === "macos") ?? [];
 const latestDmg = latestMacAssets[0];
 const latestMsi = assets.find((a) => a.platform === "windows" && a.ext === "msi");
+// Older releases have no Quest APK; the button stays hidden until one does.
+const latestQuestApk = assets.find((a) => a.platform === "quest");
 // Linux packages have different FFmpeg ABIs. Let users choose their distro on
 // the releases page instead of sending everyone the Debian 12 package.
 const hasLinuxPackage = assets.some((a) => a.platform === "linux" && a.ext === "deb");
@@ -21,6 +23,7 @@ export const links = {
   windows: latestMsi?.url ?? `${github}/releases/latest`,
   macos: latestMacAssets.length > 1 ? "/releases/" : latestDmg?.url ?? `${github}/releases/latest`,
   linux: hasLinuxPackage ? "/releases/" : undefined,
+  quest: latestQuestApk?.url,
   privacy: "/privacy",
   terms: "/terms",
   releases: "/releases/",

@@ -11,6 +11,7 @@ import {
   GithubLogo,
   Lightning,
   LinuxLogo,
+  MetaLogo,
   Sparkle,
   Wrench,
   WindowsLogo,
@@ -104,7 +105,9 @@ function Downloads({ release }: { release: Release }) {
                 ? AppleLogo
                 : a.platform === "linux"
                   ? LinuxLogo
-                  : AndroidLogo;
+                  : a.platform === "quest"
+                    ? MetaLogo
+                    : AndroidLogo;
           return (
             <li key={a.name}>
               <a

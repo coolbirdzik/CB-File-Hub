@@ -23,9 +23,10 @@ just android-quest   # JDK 21+; produces build/app/outputs/flutter-apk/CBFileHub
 - Run the device checklist in the feature doc before promoting past a test
   channel.
 
-CI builds the same thing: the **Build and upload Meta VR apps** workflow
-(`.github/workflows/meta-vr.yml`) runs on version tags or by hand and keeps
-the signed APK as the `meta-quest-apk` artifact. Its versionCode is 1000 plus the
+CI builds the same thing: the `build-meta-quest` job of the **Build and
+Release** workflow (`.github/workflows/release.yml`) keeps the signed APK as the
+`meta-quest-apk` artifact and attaches it to the GitHub release, where the
+website's Meta Quest button finds it. Its versionCode is 1000 plus the
 run number, because Meta needs a higher one for every upload. The build uses
 the Android signing secrets from the GitHub `Production` environment.
 
@@ -43,11 +44,11 @@ the **Meta Horizon Store** app and go to **Development → API**.
 | Secret `META_QUEST_APP_SECRET` | The Quest App secret from the same API page. |
 | Variable `META_QUEST_AGE_GROUP` | The self-certified age group from the publisher. If unset, CI uploads a draft. |
 
-Run **Build and upload Meta VR apps** from Actions with `app: quest` or `both`
-and **Upload the builds to the private Meta Alpha channels** enabled. Pushing a
-`v*.*.*` tag also builds both apps and uploads to Alpha automatically. Both
-upload jobs use the GitHub `Production` environment and run after their own
-build and package checks. Confirm the Build ID under **Distribution → Builds**.
+Every release (a `v*.*.*` tag, or **Build and Release** started by hand) builds
+both Meta apps and uploads them to the private Alpha channels, in the
+`publish-meta-quest` and `publish-meta-link-pcvr` jobs. Like the other stores,
+they run only after the GitHub release exists. To upload one app without a
+release, use the local upload below. Confirm the Build ID under **Distribution → Builds**.
 Select a build and submit it for review manually in the Meta Dashboard.
 
 ### Local upload
