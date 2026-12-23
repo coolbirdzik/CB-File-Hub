@@ -93,6 +93,15 @@ export function checkQuestManifest(xml) {
 
   const allActivities = activities(text);
   const immersive = allActivities.some((block) => block.includes('com.oculus.intent.category.VR'));
+  const features = elements(text, 'uses-feature');
+  const hasGraphicsVersion = features.some((element) =>
+    Number(attr(element, 'android:glEsVersion')) > 0 ||
+    (attr(element, 'android:name') === 'android.hardware.vulkan.version' &&
+      Number(attr(element, 'android:version')) > 0),
+  );
+  if (!hasGraphicsVersion) {
+    errors.push('declare an OpenGL ES or Vulkan version in <uses-feature>');
+  }
 
   const usesSdk = elements(text, 'uses-sdk')[0] ?? '';
   const minSdk = Number(attr(usesSdk, 'android:minSdkVersion'));
@@ -107,7 +116,7 @@ export function checkQuestManifest(xml) {
   }
 
   if (immersive) {
-    const headtracking = elements(text, 'uses-feature').find(
+    const headtracking = features.find(
       (element) => attr(element, 'android:name') === 'android.hardware.vr.headtracking',
     );
     if (!headtracking) {

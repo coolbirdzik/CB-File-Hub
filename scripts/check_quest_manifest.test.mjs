@@ -9,12 +9,14 @@ function manifest({
   targetSdk = 34,
   immersive = true,
   headtracking = true,
+  graphics = '<uses-feature android:glEsVersion="0x00030000" android:required="true" />',
   excludeFromRecents = true,
   layout = true,
 } = {}) {
   return `<manifest xmlns:android="http://schemas.android.com/apk/res/android"
     ${installLocation ? `android:installLocation="${installLocation}"` : ''}>
   <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="${targetSdk}" />
+  ${graphics}
   ${headtracking ? '<uses-feature android:name="android.hardware.vr.headtracking" android:required="true" />' : ''}
   ${permissions.map((p) => `<uses-permission android:name="${p}" />`).join('\n')}
   <application android:label="CB File Hub">
@@ -38,6 +40,15 @@ function manifest({
 
 test('a store-ready hybrid manifest passes', () => {
   assert.deepEqual(checkQuestManifest(manifest()), []);
+});
+
+test('a graphics API version is required', () => {
+  assert.deepEqual(checkQuestManifest(manifest({ graphics: '' })), [
+    'declare an OpenGL ES or Vulkan version in <uses-feature>',
+  ]);
+  assert.deepEqual(checkQuestManifest(manifest({
+    graphics: '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x00400000" />',
+  })), []);
 });
 
 test('prohibited permissions fail, including ones in comments only when live', () => {
