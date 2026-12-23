@@ -2512,6 +2512,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Each row is clicked only once: double-clicks are timed by the wall
+    // clock, so on a fast machine a second click on a row would open it.
+
     // Shrinking: the range stays anchored at 179.
     await click('Torrent 179.mp4');
     await click('Torrent 176.mp4', shift: true);
@@ -2525,18 +2528,18 @@ void main() {
     expect(selection().selectedFilePaths, {'/179.torrent', '/178.torrent'});
 
     // Crossing the anchor drops the items on the other side.
-    await click('Torrent 177.mp4');
-    await click('Torrent 175.mp4', shift: true);
+    await click('Torrent 175.mp4');
+    await click('Torrent 173.mp4', shift: true);
+    expect(selection().selectedFilePaths, {
+      '/175.torrent',
+      '/174.torrent',
+      '/173.torrent',
+    });
+    await click('Torrent 177.mp4', shift: true);
     expect(selection().selectedFilePaths, {
       '/177.torrent',
       '/176.torrent',
       '/175.torrent',
-    });
-    await click('Torrent 179.mp4', shift: true);
-    expect(selection().selectedFilePaths, {
-      '/179.torrent',
-      '/178.torrent',
-      '/177.torrent',
     });
 
     // A plain click replaces the range.

@@ -173,6 +173,10 @@ void main() {
           'flutter.b': 2,
         });
       },
+      // Two stores here stand in for two processes. That only works where a
+      // file lock belongs to the handle; POSIX locks belong to the process,
+      // so both stores would hold the lock at once.
+      skip: Platform.isWindows ? false : 'File locks are per process on POSIX',
     );
 
     test('a store with an overridden file never reads AppData', () async {
