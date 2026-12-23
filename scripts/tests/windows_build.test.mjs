@@ -175,7 +175,7 @@ function runBuild(t, failures, fail7z = false) {
   fs.mkdirSync(path.join(project, 'build/windows/x64/runner/Release'), { recursive: true });
   const scripts = path.join(temporary, 'scripts');
   fs.mkdirSync(scripts);
-  for (const name of ['fetch_llama_runtime.sh', 'fetch_aria2_runtime.sh']) {
+  for (const name of ['fetch_llama_runtime.sh', 'fetch_aria2_runtime.sh', 'fetch_vr_textures.sh']) {
     fs.writeFileSync(path.join(scripts, name), 'exit 0\n');
   }
   const fixture = `
