@@ -213,14 +213,19 @@ of its target distro and checks all bundled ELF files, including the worker.
 For beta or hotfix scenarios where the version stays the same but you need multiple CI builds with incrementing build numbers:
 
 ```bash
-# Specific version (recommended)
-bash scripts/retag.sh v1.2.3
+# Pick one of the 10 latest tags (Enter takes the newest), push to origin
+just retag
 
-# Interactive (detects latest tag automatically)
-make retag
+# Specific version, no list
+just retag v1.2.3
+
+# Pick the remote too; RETAG_COUNT changes how many tags are listed
+RETAG_COUNT=20 just retag-one
 ```
 
-Both recreate the annotated tag and force-push it. Each run increments the build number:
+These recreate the annotated tag **on HEAD** and force-push it. A tag that
+differs from the version in `pubspec.yaml` fails the release build, so the
+script asks before it moves one. Each run increments the build number:
 ```
 v1.2.3 push #1 → build_number: +2
 v1.2.3 push #2 → build_number: +3
@@ -242,7 +247,7 @@ v1.2.3 push #3 → build_number: +4  (beta 3)
 | `make release-patch` | Run verify, bump patch, create tag, commit |
 | `make release-minor` | Run verify, bump minor, create tag, commit |
 | `make release-major` | Run verify, bump major, create tag, commit |
-| `make retag` | Interactive — recreate & push annotated tag |
+| `just retag` | Pick one of the latest tags, recreate it on HEAD and push |
 | `bash scripts/retag.sh v1.2.3` | Recreate annotated tag and force-push |
 
 ---

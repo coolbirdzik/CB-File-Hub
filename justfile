@@ -406,14 +406,13 @@ release-minor: verify
 release-major: verify
     PUBSPEC={{pubspec}} bash scripts/release.sh major
 
-# Retag: recreate annotated tag and force-push (interactive)
-retag tag remote="origin":
-    git tag -f -a "{{tag}}" -m "Rebuild {{tag}} - auto-incremented build number"
-    git push "{{remote}}" "{{tag}}" -f
+# Retag HEAD and force-push to origin: `just retag` lists the latest tags to pick from, `just retag v1.2.3` skips the list
+retag tag="" remote="origin":
+    bash scripts/retag.sh "{{tag}}" "{{remote}}"
 
-# Retag with interactive remote selection (lists available remotes)
-retag-one tag:
-    bash scripts/retag.sh {{tag}}
+# Same as retag, but also lets you pick the remote
+retag-one tag="":
+    bash scripts/retag.sh "{{tag}}"
 
 # =============================================================================
 # Git shortcuts

@@ -486,7 +486,7 @@
     {
       "label": "just: retag",
       "type": "shell",
-      "command": "just retag \"${input:tag}\" \"${input:remote}\"",
+      "command": "just retag",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -495,7 +495,7 @@
     {
       "label": "just: retag-one",
       "type": "shell",
-      "command": "just retag-one \"${input:tag}\"",
+      "command": "just retag-one",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -552,17 +552,6 @@
       "id": "newVersion",
       "type": "promptString",
       "description": "New version (x.y.z)"
-    },
-    {
-      "id": "tag",
-      "type": "promptString",
-      "description": "Git tag"
-    },
-    {
-      "id": "remote",
-      "type": "promptString",
-      "description": "Git remote",
-      "default": "origin"
     }
   ]
 }
