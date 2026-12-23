@@ -1,0 +1,38 @@
+{
+  "app": "CB File Hub (Quest)",
+  "platform": "Meta Horizon Store",
+  "appId": "1464226065691251",
+  "locales": {
+    "en": {
+      "name": "CB File Hub",
+      "shortDescription": "A full file manager for your headset. Browse, sort and tag files in tabs, open network shares, stream from your PC, and watch 180°, 360° and 3D videos in an immersive player.",
+      "longDescription": "CB File Hub brings a full file manager to your headset. Work in tabs, sort and tag files, and browse your photos and videos from a resizable panel.\n\nOpen a 180°, 360° or 3D video and it plays in an immersive player: 180° and 360° in mono, side-by-side or top-bottom, and 3D movies on a large virtual screen. The layout is detected from the file name, and you can change it before playback. Use controllers or hand pinch to play and pause.\n\n- Tabs, search, tags and actions on many files at once\n- Photo gallery, albums, video library and a video player in the panel\n- Immersive player for 180°, 360° and 3D videos\n- Network shares: SMB, FTP, SFTP and WebDAV\n- PC Link: browse folders you share from CB File Hub on your Windows PC over Wi-Fi or USB, and play their videos without copying them first\n- Optional backup of settings and tags to Google Drive, Dropbox or OneDrive\n- Light and dark themes. English, Vietnamese, Turkish and Simplified Chinese\n\nNo account, no ads and no analytics. Your files stay on your devices unless you connect a network share or a backup service.\n\nThe immersive player opens videos stored on the headset and videos from PC Link. Videos on SMB, FTP and WebDAV shares play in the panel. PC Link needs the free CB File Hub app on the PC and shares files read-only.",
+      "keywords": ["file manager", "video player", "360 video", "3D movies", "SMB"]
+    },
+    "vi": {
+      "name": "CB File Hub",
+      "shortDescription": "Trình quản lý tệp đầy đủ ngay trong kính. Duyệt, sắp xếp và gắn thẻ tệp theo tab, mở thư mục mạng, phát tệp từ PC và xem video 180°, 360°, 3D trong trình phát nhập vai.",
+      "longDescription": "CB File Hub đưa một trình quản lý tệp đầy đủ vào kính của bạn. Làm việc theo tab, sắp xếp và gắn thẻ tệp, duyệt ảnh và video trong một cửa sổ có thể đổi kích thước.\n\nMở video 180°, 360° hoặc 3D để xem trong trình phát nhập vai: 180° và 360° dạng mono, side-by-side hoặc top-bottom, phim 3D trên màn hình ảo lớn. Kiểu hiển thị được nhận diện theo tên tệp và bạn có thể đổi trước khi phát. Dùng tay cầm hoặc chụm ngón tay để phát và tạm dừng.\n\n- Tab, tìm kiếm, thẻ và thao tác với nhiều tệp cùng lúc\n- Thư viện ảnh, album, thư viện video và trình phát trong cửa sổ\n- Trình phát nhập vai cho video 180°, 360° và 3D\n- Thư mục mạng: SMB, FTP, SFTP và WebDAV\n- PC Link: duyệt thư mục bạn chia sẻ từ CB File Hub trên PC Windows qua Wi-Fi hoặc USB, phát video mà không cần chép trước\n- Tùy chọn sao lưu cài đặt và thẻ lên Google Drive, Dropbox hoặc OneDrive\n- Giao diện sáng và tối. Tiếng Anh, Việt, Thổ Nhĩ Kỳ và Trung giản thể\n\nKhông cần tài khoản, không quảng cáo, không theo dõi. Tệp ở lại trên thiết bị của bạn, trừ khi bạn kết nối thư mục mạng hoặc dịch vụ sao lưu.\n\nTrình phát nhập vai mở video lưu trên kính và video từ PC Link. Video trên SMB, FTP và WebDAV phát trong cửa sổ. PC Link cần ứng dụng CB File Hub miễn phí trên PC và chỉ cho đọc tệp.",
+      "keywords": ["quản lý tệp", "trình phát video", "video 360", "phim 3D", "SMB"]
+    }
+  },
+  "categorization": { "category": "Apps", "genres": ["Utilities", "Media", "Productivity"], "mediaAppTypes": ["Media Players"] },
+  "specs": {
+    "gameModes": "Single User",
+    "supportedControllers": ["Touch controllers", "Hand tracking"],
+    "supportedPlayerModes": ["Sitting", "Standing"],
+    "comfortLevel": "Comfortable",
+    "internetConnection": "Not required",
+    "subscription": "None",
+    "socialFeatures": "None",
+    "supportedLanguagesInApp": ["English", "Vietnamese", "Turkish", "Chinese (Simplified)"]
+  },
+  "details": {
+    "publisherName": "CoolBirdV",
+    "website": "https://coolbird.net/",
+    "privacyPolicy": "https://coolbird.net/privacy",
+    "termsOfService": "https://coolbird.net/terms",
+    "support": "https://github.com/coolbirdzik/CB-File-Hub/issues"
+  },
+  "reviewerNotes": "CB File Hub is a file manager. It opens as a 2D panel and starts an immersive player for 180°, 360° and 3D videos. No sign-in is needed.\n\nTo test the player: copy a video whose name contains 360, 180 or sbs to the headset, allow file access, open the video's context menu and choose Play in VR. A/X or a pinch plays and pauses. B/Y returns to the panel.\n\nMANAGE_EXTERNAL_STORAGE is needed because browsing, copying, moving, renaming and deleting files in folders chosen by the user is the app's core function. The app can also keep a library of .torrent files and magnet links that the user adds. It does not provide or search for content."
+}

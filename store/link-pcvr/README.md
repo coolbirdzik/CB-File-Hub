@@ -7,7 +7,6 @@ This kit covers the Windows build with PC VR mode
 
 - The two are **separate apps** in the Developer Dashboard: each has its own
   App ID, listing and review.
-- Nothing here uploads by itself.
 
 ## 1. Create the app
 
@@ -40,7 +39,33 @@ The recipe:
 It uses the same build folder as the other Windows recipes. Rebuild before you
 package a GitHub or Microsoft Store release.
 
+CI builds the same thing: the **Build and upload Meta VR apps** workflow
+(`.github/workflows/meta-vr.yml`) runs on version tags or by hand and keeps
+the checked package as the `meta-link-pcvr` artifact. Unzip it into
+`cb_file_manager/build/windows/link-store/CBFileHub` to upload it with the recipe
+below.
+
 ## 3. Upload
+
+### GitHub Actions
+
+Open the existing `Production` environment in the
+[repo's Environments settings](https://github.com/coolbirdzik/CB-File-Hub/settings/environments).
+Open the **Link PC VR** app under **Development → API** in Meta's Developer Dashboard.
+
+| Environment setting | Value |
+| --- | --- |
+| Variable `META_LINK_APP_ID` | The Link PC VR App ID from the API page. |
+| Secret `META_LINK_APP_SECRET` | The Link PC VR App secret from the same page. |
+| Variable `META_LINK_CHANNEL` | Optional. Defaults to `alpha`. The value `store` targets the Meta production channel. |
+
+Run **Build and upload Meta VR apps** with `app: link-pcvr` or `both` and
+**Upload the builds to the configured Meta channels** enabled. Confirm the
+Build ID in **Distribution → Builds**. The same repository Actions variable
+`META_UPLOAD_ON_TAG=true` enables both [Quest](../horizon/README.md#github-actions)
+and Link uploads on version tags.
+
+### Local upload
 
 Needs `ovr-platform-util`, as for the Quest build. Set these in the shell and
 never commit them:
@@ -84,19 +109,23 @@ Open questions for Meta's developer support:
 An entitlement check (Security.1) is recommended, not required. The app does
 not have one.
 
-## 5. Listing copy (draft, needs publisher review)
+## 5. Listing
 
-**Name:** CB File Hub
+[metadata.json](metadata.json) holds the copy, keywords, category, specs, links and
+reviewer notes. The specs and genres are proposals: check them against the options the
+dashboard offers. The notes tell the reviewer about the torrent client.
 
-**Short description (en):** File manager for Windows with a VR mode: browse
-your files and play 180°, 360° and 3D videos in your headset over Link.
+Artwork for both apps is in [store/meta-assets](../meta-assets/): covers, icon,
+spatialized icon layers and logo, at the sizes in Meta's
+[asset guidelines](https://developers.meta.com/vr/resources/asset-guidelines/).
+Regenerate it with `python scripts/make_meta_store_images.py` (needs Pillow).
 
-**Short description (vi):** Trình quản lý tệp cho Windows có chế độ VR: duyệt
-tệp và xem video 180°, 360°, 3D trong kính qua Link.
+`node --test scripts/tests/meta_listings.test.mjs` checks the text limits (name 40,
+short description 500, long description 1,500 characters) and the image sizes.
 
 ## 6. Still needed from the publisher
 
 - The Link PC VR app entry, with its App ID and secret.
-- Content rating answers and a public privacy policy URL.
-- Store artwork and screenshots. Do not show other platforms' headsets or
-  logos (Asset.6).
+- Content rating answers.
+- Screenshots, 2560x1440. Do not show other platforms' headsets or logos
+  (Asset.6).

@@ -1,0 +1,38 @@
+{
+  "app": "CB File Hub (Link PC VR)",
+  "platform": "Link PC VR",
+  "appId": null,
+  "locales": {
+    "en": {
+      "name": "CB File Hub",
+      "shortDescription": "Your Windows file manager, in your headset. Browse files on a large screen, choose your surroundings, and watch flat, 180°, 360° and 3D videos over Link.",
+      "longDescription": "CB File Hub is a file manager for Windows with a headset mode. Start it over Link and the whole app appears on a large screen in front of you. Point and pull the trigger to click, and use the thumbstick to scroll.\n\nOpen a video and it plays in the same session: flat, 180° or 360°, in 2D, side-by-side or top-bottom 3D. The layout is detected automatically and you can change it while you watch.\n\n- Move, resize and curve the screen, and recenter at any time\n- Watch in a cinema, by a sunset lake, under a starry sky or on plain black\n- Playback bar with seek, speed, audio track, subtitles, brightness and contrast\n- Optional AI subtitles created on your PC. Models are downloaded first; speed depends on your hardware\n- Tabs, split view, tags, search and actions on many files at once\n- Photo gallery, albums and video library\n- Network shares: SMB, FTP, SFTP and WebDAV\n- English, Vietnamese, Turkish and Simplified Chinese\n\nNo account, no ads and no analytics. Your files stay on your PC unless you connect a network share or a backup service.\n\nWithout a headset, CB File Hub works as a normal desktop app. In the headset, typing uses the PC keyboard, and the desktop window must stay open and not minimized.",
+      "keywords": ["file manager", "video player", "360 video", "3D movies", "cinema"]
+    },
+    "vi": {
+      "name": "CB File Hub",
+      "shortDescription": "Trình quản lý tệp Windows, ngay trong kính. Duyệt tệp trên màn hình lớn, chọn không gian xung quanh và xem video phẳng, 180°, 360°, 3D qua Link.",
+      "longDescription": "CB File Hub là trình quản lý tệp cho Windows có chế độ dùng trong kính. Mở qua Link, toàn bộ ứng dụng hiện trên một màn hình lớn trước mặt bạn. Trỏ và bóp cò để bấm, gạt cần để cuộn.\n\nMở video là phát ngay trong cùng phiên: phẳng, 180° hoặc 360°, dạng 2D, 3D side-by-side hoặc top-bottom. Kiểu hiển thị được nhận diện tự động và bạn có thể đổi khi đang xem.\n\n- Di chuyển, đổi cỡ, uốn cong màn hình và căn giữa lại bất cứ lúc nào\n- Xem trong rạp phim, bên hồ hoàng hôn, dưới trời sao hoặc trên nền đen\n- Thanh phát có tua, tốc độ, âm thanh, phụ đề, độ sáng và tương phản\n- Tùy chọn phụ đề AI tạo trên PC. Cần tải mô hình trước; tốc độ tùy phần cứng\n- Tab, chia đôi màn hình, thẻ, tìm kiếm và thao tác với nhiều tệp\n- Thư viện ảnh, album và thư viện video\n- Thư mục mạng: SMB, FTP, SFTP và WebDAV\n- Tiếng Anh, Việt, Thổ Nhĩ Kỳ và Trung giản thể\n\nKhông cần tài khoản, không quảng cáo, không theo dõi. Tệp ở lại trên PC của bạn, trừ khi bạn kết nối thư mục mạng hoặc dịch vụ sao lưu.\n\nKhi không có kính, CB File Hub chạy như ứng dụng máy tính bình thường. Trong kính, bạn gõ chữ bằng bàn phím PC, và cửa sổ trên máy tính phải mở, không thu nhỏ.",
+      "keywords": ["quản lý tệp", "trình phát video", "video 360", "phim 3D", "rạp phim"]
+    }
+  },
+  "categorization": { "category": "Apps", "genres": ["Utilities", "Media", "Productivity"], "mediaAppTypes": ["Media Players"] },
+  "specs": {
+    "gameModes": "Single User",
+    "supportedControllers": ["Touch controllers"],
+    "supportedPlayerModes": ["Sitting", "Standing"],
+    "comfortLevel": "Comfortable",
+    "internetConnection": "Not required",
+    "subscription": "None",
+    "socialFeatures": "None",
+    "supportedLanguagesInApp": ["English", "Vietnamese", "Turkish", "Chinese (Simplified)"]
+  },
+  "details": {
+    "publisherName": "CoolBirdV",
+    "website": "https://coolbird.net/",
+    "privacyPolicy": "https://coolbird.net/privacy",
+    "termsOfService": "https://coolbird.net/terms",
+    "support": "https://github.com/coolbirdzik/CB-File-Hub/issues"
+  },
+  "reviewerNotes": "CB File Hub is a Windows file manager. The store starts cb_file_hub.exe with --vr, which opens the app window on a screen in the headset. No sign-in is needed.\n\nTrigger: click. Grip: right-click. Thumbstick: scroll. B: back. Y: leave the headset mode. The left menu button opens settings; holding it recenters. Open any video file to test playback; names containing 360, 180 or sbs select the matching layout.\n\nThe app includes an optional torrent client for .torrent files and magnet links that the user adds. It does not provide or search for content."
+}

@@ -5,8 +5,6 @@ This kit covers what is needed to submit the Quest build described in
 
 - The Windows build goes to the Link PC-VR store as a separate app: see
   [store/link-pcvr](../link-pcvr/README.md).
-- Nothing here uploads by itself.
-- The upload recipe needs the app's own credentials and an explicit run.
 
 ## 1. Build and self-check
 
@@ -25,7 +23,36 @@ just android-quest   # JDK 21+; produces build/app/outputs/flutter-apk/CBFileHub
 - Run the device checklist in the feature doc before promoting past a test
   channel.
 
+CI builds the same thing: the **Build and upload Meta VR apps** workflow
+(`.github/workflows/meta-vr.yml`) runs on version tags or by hand and keeps
+the signed APK as the `meta-quest-apk` artifact. Its versionCode is 1000 plus the
+run number, because Meta needs a higher one for every upload. The build uses
+the Android signing secrets from the GitHub `Production` environment.
+
 ## 2. Upload
+
+### GitHub Actions
+
+In the [repo's Environments settings](https://github.com/coolbirdzik/CB-File-Hub/settings/environments),
+open the existing `Production` environment. In Meta's Developer Dashboard, open
+the **Meta Horizon Store** app and go to **Development → API**.
+
+| Environment setting | Value |
+| --- | --- |
+| Variable `META_QUEST_APP_ID` | The Quest App ID from the API page. |
+| Secret `META_QUEST_APP_SECRET` | The Quest App secret from the same API page. |
+| Variable `META_QUEST_CHANNEL` | Optional. Defaults to `alpha`. The value `store` targets the Meta production channel. |
+| Variable `META_QUEST_AGE_GROUP` | The self-certified age group from the publisher. If unset, CI uploads a draft. |
+
+Run **Build and upload Meta VR apps** from Actions with `app: quest` or `both`
+and **Upload the builds to the configured Meta channels** enabled. Confirm that
+Meta lists the Build ID under **Distribution → Builds**. For automatic uploads
+on `v*.*.*` tags, set the repository Actions variable `META_UPLOAD_ON_TAG` to
+`true`. This repository variable enables tag uploads for both platforms. Both
+upload jobs use `Production` and run after their own build and package checks.
+Store submissions and review are managed in the Meta Dashboard.
+
+### Local upload
 
 Uploads use Meta's Platform Command Line Utility, `ovr-platform-util`:
 
@@ -71,45 +98,28 @@ The library sources were taken from the manifest-merger blame report. If the
 features behind the two library-added rows are not used on Quest, remove them
 in `android/app/src/quest/AndroidManifest.xml` with `tools:node="remove"`.
 
-## 4. Listing copy (draft, needs publisher review)
+## 4. Listing
 
-**Name:** CB File Hub
+[metadata.json](metadata.json) holds what goes into the dashboard's **App
+Metadata** tab: English and Vietnamese copy, keywords, category and genres,
+specs, links and notes for the reviewer. The specs and genres are proposals: check
+them against the options the dashboard offers.
 
-**Short description (en):** File manager for Quest: browse local and network
-files, and play 180°, 360° and 3D videos in VR.
+Artwork for both apps is in [store/meta-assets](../meta-assets/): covers, icon,
+spatialized icon layers and logo, at the sizes in Meta's
+[asset guidelines](https://developers.meta.com/vr/resources/asset-guidelines/).
+Regenerate it with `python scripts/make_meta_store_images.py` (needs Pillow).
 
-**Short description (vi):** Trình quản lý tệp cho Quest: duyệt tệp trên kính và
-trên mạng, xem video 180°, 360° và 3D trong VR.
+`node --test scripts/tests/meta_listings.test.mjs` checks the text limits (name 40,
+short description 500, long description 1,500 characters) and the image sizes.
 
-**Description (en):**
-
-> CB File Hub brings a full file manager to Meta Quest. Work in tabs, sort and
-> tag files, browse photo and video libraries, and connect to SMB, FTP, WebDAV
-> and SSH shares from a resizable panel.
->
-> Open a 180°, 360° or 3D video stored on the headset and it plays in an
-> immersive VR player: VR180 and 360° in mono, side-by-side or over-under, and
-> 3D movies on a large virtual screen. The layout is detected from the file name
-> and can be changed before playback. Controllers or hand pinch control play,
-> pause and seeking; B or Y returns to your files.
->
-> - Tabs, split view, tags, search and batch operations
-> - Photo gallery, video library and in-panel video player
-> - Network shares: SMB, FTP, WebDAV, SSH
-> - Immersive 180°/360°/3D video player for files on the headset
-> - Cloud backup of settings and tags (Google Drive, Dropbox, OneDrive)
-
-Network videos (SMB/FTP/WebDAV) play in the panel player. The immersive player
-opens files stored on the headset. Keep the listing accurate to that until
+Only videos on the headset and from PC Link open in the immersive player. Videos
+on SMB, FTP and WebDAV play in the panel. Keep the listing accurate to that until
 network streaming in VR ships.
 
 ## 5. Still needed from the publisher
 
-- A Horizon Store app entry, with its App ID and secret.
+- The app secret (the App ID is in `metadata.json`).
 - Age group and content rating answers.
-- A privacy policy URL. The app's policy is in
-  [docs/guides/03-privacy-policy.md](../../docs/guides/03-privacy-policy.md);
-  it needs a public URL.
-- Store artwork and in-headset screenshots, captured on a Quest 3. Take the
-  sizes and formats from the Developer Dashboard asset fields: the public asset
-  guideline pages moved, so this kit does not hard-code dimensions.
+- In-headset screenshots, 2560x1440, captured on a Quest 3: plain app views, without
+  added text or logos.
