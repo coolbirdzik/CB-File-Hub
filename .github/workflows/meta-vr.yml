@@ -12,7 +12,7 @@ on:
         options: [both, quest, link-pcvr]
         default: both
       upload_to_meta:
-        description: "Upload the builds to the configured Meta channels"
+        description: "Upload the builds to the private Meta Alpha channels"
         type: boolean
         default: false
 
@@ -253,11 +253,9 @@ jobs:
           if-no-files-found: error
 
   upload-quest:
-    name: Upload to Meta Horizon Store
+    name: Upload Quest build to Meta Alpha
     needs: quest
-    if: >-
-      (github.event_name == 'push' && vars.META_UPLOAD_ON_TAG == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.upload_to_meta)
+    if: github.event_name == 'push' || inputs.upload_to_meta
     runs-on: windows-latest
     environment: Production
     timeout-minutes: 45
@@ -271,18 +269,16 @@ jobs:
           path: meta-quest-apk
       - name: Upload signed Quest APK
         env:
-          META_APP_ID: ${{ vars.META_QUEST_APP_ID }}
+          META_APP_ID: ${{ vars.META_QUEST_APP_ID || secrets.META_QUEST_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_QUEST_APP_SECRET }}
-          META_CHANNEL: ${{ vars.META_QUEST_CHANNEL || 'alpha' }}
+          META_CHANNEL: alpha
           META_AGE_GROUP: ${{ vars.META_QUEST_AGE_GROUP }}
         run: ./scripts/upload_meta_build.ps1 -Platform quest -ArtifactDirectory meta-quest-apk
 
   upload-link-pcvr:
-    name: Upload to Meta Link PC-VR
+    name: Upload Link PC-VR build to Meta Alpha
     needs: link-pcvr
-    if: >-
-      (github.event_name == 'push' && vars.META_UPLOAD_ON_TAG == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.upload_to_meta)
+    if: github.event_name == 'push' || inputs.upload_to_meta
     runs-on: windows-latest
     environment: Production
     timeout-minutes: 45
@@ -296,8 +292,8 @@ jobs:
           path: meta-link-pcvr
       - name: Upload Link PC-VR package
         env:
-          META_APP_ID: ${{ vars.META_LINK_APP_ID }}
+          META_APP_ID: ${{ vars.META_LINK_APP_ID || secrets.META_LINK_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_LINK_APP_SECRET }}
-          META_CHANNEL: ${{ vars.META_LINK_CHANNEL || 'alpha' }}
+          META_CHANNEL: alpha
           META_BUILD_VERSION: ${{ needs.link-pcvr.outputs.version }}
         run: ./scripts/upload_meta_build.ps1 -Platform link-pcvr -ArtifactDirectory meta-link-pcvr

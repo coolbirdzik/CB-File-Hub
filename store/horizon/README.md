@@ -39,18 +39,16 @@ the **Meta Horizon Store** app and go to **Development → API**.
 
 | Environment setting | Value |
 | --- | --- |
-| Variable `META_QUEST_APP_ID` | The Quest App ID from the API page. |
+| Variable or secret `META_QUEST_APP_ID` | The Quest App ID from the API page. |
 | Secret `META_QUEST_APP_SECRET` | The Quest App secret from the same API page. |
-| Variable `META_QUEST_CHANNEL` | Optional. Defaults to `alpha`. The value `store` targets the Meta production channel. |
 | Variable `META_QUEST_AGE_GROUP` | The self-certified age group from the publisher. If unset, CI uploads a draft. |
 
 Run **Build and upload Meta VR apps** from Actions with `app: quest` or `both`
-and **Upload the builds to the configured Meta channels** enabled. Confirm that
-Meta lists the Build ID under **Distribution → Builds**. For automatic uploads
-on `v*.*.*` tags, set the repository Actions variable `META_UPLOAD_ON_TAG` to
-`true`. This repository variable enables tag uploads for both platforms. Both
-upload jobs use `Production` and run after their own build and package checks.
-Store submissions and review are managed in the Meta Dashboard.
+and **Upload the builds to the private Meta Alpha channels** enabled. Pushing a
+`v*.*.*` tag also builds both apps and uploads to Alpha automatically. Both
+upload jobs use the GitHub `Production` environment and run after their own
+build and package checks. Confirm the Build ID under **Distribution → Builds**.
+Select a build and submit it for review manually in the Meta Dashboard.
 
 ### Local upload
 

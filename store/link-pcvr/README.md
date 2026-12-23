@@ -55,15 +55,14 @@ Open the **Link PC VR** app under **Development → API** in Meta's Developer Da
 
 | Environment setting | Value |
 | --- | --- |
-| Variable `META_LINK_APP_ID` | The Link PC VR App ID from the API page. |
+| Variable or secret `META_LINK_APP_ID` | The Link PC VR App ID from the API page. |
 | Secret `META_LINK_APP_SECRET` | The Link PC VR App secret from the same page. |
-| Variable `META_LINK_CHANNEL` | Optional. Defaults to `alpha`. The value `store` targets the Meta production channel. |
 
 Run **Build and upload Meta VR apps** with `app: link-pcvr` or `both` and
-**Upload the builds to the configured Meta channels** enabled. Confirm the
-Build ID in **Distribution → Builds**. The same repository Actions variable
-`META_UPLOAD_ON_TAG=true` enables both [Quest](../horizon/README.md#github-actions)
-and Link uploads on version tags.
+**Upload the builds to the private Meta Alpha channels** enabled. Pushing a
+`v*.*.*` tag also builds and uploads both Link PC VR and
+[Quest](../horizon/README.md#github-actions) to Alpha. Confirm the Build ID in
+**Distribution → Builds**, then select a build for manual submission when ready.
 
 ### Local upload
 
