@@ -48,7 +48,7 @@ class _HomeScreenState extends State<HomeScreen>
     MediaLibraryUpdates.revision.addListener(_onLibraryChanged);
     _entryController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 460),
+      duration: const Duration(milliseconds: 240),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -57,8 +57,8 @@ class _HomeScreenState extends State<HomeScreen>
       } else {
         _entryController.forward();
       }
-      unawaited(_loadContent());
     });
+    unawaited(_loadContent());
   }
 
   void _onLibraryChanged() {
@@ -75,16 +75,20 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _loadContent() async {
     final generation = ++_loadGeneration;
-    setState(() {
-      _previews = const HomeMediaPreviews();
-      _recentPaths = const [];
-      _loadingRecent = true;
-      _recentFailed = false;
-    });
+    if (generation > 1) {
+      setState(() {
+        _previews = const HomeMediaPreviews();
+        _recentPaths = const [];
+        _loadingRecent = true;
+        _recentFailed = false;
+      });
+    }
     try {
       final enabled = await _content.loadRecentFoldersVisibility();
       if (!mounted || generation != _loadGeneration) return;
-      setState(() => _showRecentFolders = enabled);
+      if (_showRecentFolders != enabled) {
+        setState(() => _showRecentFolders = enabled);
+      }
       if (!_listeningToPreferences) {
         UserPreferences.instance.showRecentFoldersOnHome.addListener(
           _onRecentVisibilityChanged,
@@ -94,7 +98,7 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (_) {
       if (!mounted || generation != _loadGeneration) return;
       // Keep history hidden when its visibility preference cannot be read.
-      setState(() => _showRecentFolders = false);
+      if (_showRecentFolders) setState(() => _showRecentFolders = false);
     }
     var paths = <String>[];
     try {
@@ -114,7 +118,9 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final previews = await _content.loadMediaPreviews(paths);
       if (!mounted || generation != _loadGeneration) return;
-      setState(() => _previews = previews);
+      if (previews.images.isNotEmpty || previews.videoCover != null) {
+        setState(() => _previews = previews);
+      }
     } catch (_) {
       // Library navigation remains available without previews.
     }
@@ -144,10 +150,11 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
     return FadeTransition(
-      opacity: animation,
+      // The first rasterized frame should already contain readable controls.
+      opacity: animation.drive(Tween(begin: 0.8, end: 1.0)),
       child: SlideTransition(
         position: animation.drive(
-          Tween(begin: const Offset(0, 0.035), end: Offset.zero),
+          Tween(begin: const Offset(0, 0.015), end: Offset.zero),
         ),
         child: child,
       ),

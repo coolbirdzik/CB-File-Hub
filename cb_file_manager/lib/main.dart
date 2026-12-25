@@ -29,7 +29,6 @@ import 'models/database/sqlite_database_provider.dart';
 import 'services/network_credentials_service.dart';
 import 'services/preferences/windows_preferences_store.dart';
 import 'services/torrent/torrent_service.dart';
-import 'services/torrent/torrent_background_receiver.dart';
 import 'services/torrent/torrent_launch_request.dart';
 import 'services/windowing/desktop_windowing_service.dart';
 import 'providers/theme_provider.dart';
@@ -381,12 +380,9 @@ Future<void> runCbFileApp() async {
       env[WindowStartupPayload.envSecondaryWindowKey] == '1' ||
       isDedicatedVideoWindow;
 
-  // Secondary processes (spare, video, progress windows) only exist once a
-  // primary window has registered the associations, so skip the registry
-  // rewrite there.
-  if (Platform.isWindows && !isSecondaryWindow) {
-    unawaited(ExternalAppHelper.ensureWindowsFileAssociations());
-  }
+  // The native handler writes the registry synchronously on the platform
+  // thread. Let the primary window finish showing before submitting it.
+  final registerFileAssociations = Platform.isWindows && !isSecondaryWindow;
   final startHidden = env[WindowStartupPayload.envStartHiddenKey] == '1';
   final initialWindowPositionX = double.tryParse(
     env[WindowStartupPayload.envWindowPositionXKey] ?? '',
@@ -489,16 +485,9 @@ Future<void> runCbFileApp() async {
 
   final windowAcrylicService = WindowAcrylicService();
   bool startupVisibilityHeld = false;
-  // Bootstrap the main window's SQLite worker early. Detached windows can
-  // initialize their own worker on demand while loading their preferences.
-  if (WindowsEngineHost.isAvailable &&
-      WindowsEngineHost.isPrimary &&
-      !isSecondaryWindow) {
-    await DatabaseManager.getInstance().initialize();
-  }
   final List<Future<void> Function()> deferredSecondaryInitializers = [];
 
-  if (isDesktopPlatform) {
+  Future<void> prepareDesktopWindow() async {
     try {
       await windowManager.ensureInitialized();
     } catch (_) {}
@@ -638,9 +627,8 @@ Future<void> runCbFileApp() async {
         !startupVisibilityHeld) {
       try {
         final isDarkMode = await _resolveInitialNativeBackdropDarkMode();
-        if (Platform.isMacOS) {
-          await Future<void>.delayed(const Duration(milliseconds: 120));
-        }
+        // The macOS glass channel is registered in awakeFromNib. Window
+        // setup and maximize have already completed at this point.
         await windowAcrylicService.applyDesktopAcrylicBackground(
           isDesktopPlatform: isDesktopPlatform,
           isPipWindow: isPip,
@@ -653,15 +641,19 @@ Future<void> runCbFileApp() async {
     }
   }
 
-  // Configure frame timing and rendering for better performance
-  if (isSecondaryWindow && !isPip) {
-    try {
-      await FrameTimingOptimizer().initialize();
-    } catch (_) {}
-  } else {
-    try {
-      await FrameTimingOptimizer().initialize();
-    } catch (_) {}
+  // Window placement, the engine cache limit and local storage are
+  // independent. Keep secondary engines on their deferred storage path.
+  await Future.wait<void>([
+    if (isDesktopPlatform) prepareDesktopWindow(),
+    FrameTimingOptimizer().initialize(),
+    setupServiceLocator(),
+    if (!isSecondaryWindow || isPip)
+      UserPreferences.instance.init().catchError((Object error) {
+        debugPrint('Error initializing user preferences: $error');
+      }),
+  ]);
+  if (registerFileAssociations && !startupVisibilityHeld) {
+    unawaited(ExternalAppHelper.ensureWindowsFileAssociations());
   }
 
   // Platform-specific optimizations. The Skia resource cache limit is set by
@@ -705,7 +697,6 @@ Future<void> runCbFileApp() async {
     }
   }
 
-  await setupServiceLocator();
   if (WindowsEngineHost.isAvailable) {
     EngineWindowLifetime.bind(
       operations: locator<OperationProgressController>(),
@@ -716,7 +707,7 @@ Future<void> runCbFileApp() async {
   }
   debugPrint('Service locator initialized successfully');
 
-  // Initialize preferences first for theme and language.
+  // Primary preferences are ready. A detached window may still be hidden.
   if (isSecondaryWindow && !isPip) {
     deferredSecondaryInitializers.add(() async {
       try {
@@ -735,14 +726,6 @@ Future<void> runCbFileApp() async {
       });
     }
   } else {
-    try {
-      final preferences = locator<UserPreferences>();
-      await preferences.init();
-      debugPrint('User preferences initialized successfully');
-    } catch (e) {
-      debugPrint('Error initializing user preferences: $e');
-    }
-
     await locator<LanguageController>().initialize();
     if (kCbE2E) {
       try {
@@ -762,16 +745,15 @@ Future<void> runCbFileApp() async {
       }
       // Folder view mode/sort/columns in memory, so the first tab and every
       // navigation open in the saved layout instead of flashing the default.
-      await FolderDisplayPreferences.instance.warmUp();
-      final networkCredService = locator<NetworkCredentialsService>();
-      await networkCredService.init();
-
-      await BatchTagManager.initialize();
-      await TagManager.initialize();
-      await TagColorManager.instance.initialize();
-      // Load the tag hierarchy cache so the tag results view can show a tag's
-      // child tags even before the tag management screens are opened.
-      await TagHierarchyManager.instance.initialize();
+      // Keep synchronous readers ready even if one of the other caches fails.
+      await Future.wait<void>([
+        FolderDisplayPreferences.instance.warmUp(),
+        locator<NetworkCredentialsService>().init(),
+        BatchTagManager.initialize(),
+        TagManager.initialize(),
+        TagColorManager.instance.initialize(),
+        TagHierarchyManager.instance.initialize(),
+      ]);
       debugPrint('Data and tag services initialized successfully');
     } catch (e) {
       debugPrint('Error during data/tag initialization: $e');
@@ -785,17 +767,9 @@ Future<void> runCbFileApp() async {
       debugPrint('Error initializing folder thumbnail service: $e');
     }
 
-    try {
-      if (kDebugMode) {
-        VideoThumbnailHelper.setVerboseLogging(true);
-      }
-      // Cache lookups and thumbnail generation load the disk index on demand.
-      if (!isSecondaryWindowsTabWindow) {
-        await VideoThumbnailHelper.initializeCache();
-      }
-    } catch (e) {
-      debugPrint('Error initializing video thumbnail cache: $e');
-    }
+    // The first video cache lookup or generation shares initializeCache().
+    // Do not read and decode the disk index on unrelated startup screens.
+    if (kDebugMode) VideoThumbnailHelper.setVerboseLogging(true);
 
     try {
       await locator<AlbumService>().initialize();
@@ -993,6 +967,9 @@ Future<void> runCbFileApp() async {
         await tabWindowLaunch?.markReady();
         if (deferSecondaryServicesUntilShown) startSecondaryServices();
         openInitialSharedWindows();
+        if (registerFileAssociations) {
+          unawaited(ExternalAppHelper.ensureWindowsFileAssociations());
+        }
       } catch (e) {
         debugPrint('Error revealing the first app frame: $e');
         if (tabWindowLaunch != null) await WindowsEngineHost.closeOrExit(1);
@@ -1014,17 +991,32 @@ Future<void> runCbFileApp() async {
   }
 
   debugPrint('Startup: runApp after ${startupStopwatch.elapsedMilliseconds}ms');
+  // A post-frame callback still runs before the GPU finishes the frame.
+  // Keep hidden launch and test hosts independent of rasterization.
+  final visibleLaunch = !kCbE2E && !backgroundTorrentLaunch && !startHidden;
+  final firstFrame = visibleLaunch
+      ? WidgetsBinding.instance.waitUntilFirstFrameRasterized
+      : SchedulerBinding.instance.endOfFrame;
+  if (visibleLaunch) {
+    unawaited(
+      firstFrame.then((_) {
+        debugPrint(
+          'Startup: first frame rasterized after ${startupStopwatch.elapsedMilliseconds}ms',
+        );
+      }),
+    );
+  }
   // Preferences, tags and the first frame must not wait behind torrent index
   // upgrades or automatic imports on the same SQLite connection.
   // One download owner per app, never a player/spare window or E2E sandbox.
   if (!isSecondaryWindow && !isPip && !isDedicatedVideoWindow && !kCbE2E) {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      unawaited(
-        locator<TorrentService>().initialize().catchError((Object error) {
+    unawaited(
+      firstFrame.then((_) => locator<TorrentService>().initialize()).catchError(
+        (Object error) {
           debugPrint('Torrent initialization failed: $error');
-        }),
-      );
-    });
+        },
+      ),
+    );
   }
   // Windows hosts the form in its own Flutter process. Let the torrent
   // screen warm it up, or start it on the first download request.
@@ -1033,23 +1025,22 @@ Future<void> runCbFileApp() async {
       !isSecondaryWindow &&
       !isPip &&
       !isDedicatedVideoWindow) {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      unawaited(TorrentOptionsWindowService.instance.warmUpIfNeeded());
-    });
+    unawaited(
+      firstFrame.then(
+        (_) => TorrentOptionsWindowService.instance.warmUpIfNeeded(),
+      ),
+    );
   }
   if (backgroundTorrentLaunch) {
-    final receiver = TorrentBackgroundReceiver(locator<TorrentService>());
-    unawaited(() async {
-      for (final source in torrentSources) {
-        await receiver.receiveSource(source);
-      }
-    }());
+    unawaited(
+      locator<DesktopWindowingService>().receiveBackgroundTorrents(
+        torrentSources,
+      ),
+    );
   }
 
   if (deferHeavyServicesToFirstFrame) {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      unawaited(initializeHeavyBackgroundServices());
-    });
+    unawaited(firstFrame.then((_) => initializeHeavyBackgroundServices()));
   }
 
   if (isSecondaryWindow &&

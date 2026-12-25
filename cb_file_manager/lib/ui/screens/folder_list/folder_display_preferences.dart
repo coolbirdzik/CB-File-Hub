@@ -173,23 +173,15 @@ class FolderDisplayPreferences {
     return _loadingDefaults ??= () async {
       final generation = _defaultsGeneration;
       try {
-        final prefs = UserPreferences.instance;
-        await prefs.init();
-        final viewModePreference = await prefs.getFolderViewModePreference();
-        final loaded = FolderDisplaySettings(
-          viewMode: ViewModeUtils.normalize(await prefs.getViewMode()),
-          sortOption: await prefs.getSortOption(),
-          gridZoomLevel: await prefs.getGridZoomLevel(),
-          columnVisibility: await prefs.getColumnVisibility(),
-          showFileTags: await prefs.getShowFileTags(),
-        );
+        final defaults = await UserPreferences.instance
+            .getFolderDisplayDefaults();
         // A default saved meanwhile invalidated this read; the next call
         // reads again.
         if (generation == _defaultsGeneration) {
-          _defaults = loaded;
-          _viewModePreference = viewModePreference;
+          _defaults = defaults.settings;
+          _viewModePreference = defaults.preference;
         }
-        return loaded;
+        return defaults.settings;
       } catch (_) {
         if (generation == _defaultsGeneration) _loadingDefaults = null;
         rethrow;

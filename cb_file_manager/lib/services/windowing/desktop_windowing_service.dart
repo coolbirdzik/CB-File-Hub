@@ -102,6 +102,8 @@ class DesktopWindowingService {
   final TorrentService? torrentService;
   final TorrentBackgroundNotice? torrentNotice;
   Future<void> _torrentLaunches = Future<void>.value();
+  bool _restoringWorkspace = true;
+  OpenTorrentLibrary? _pendingTorrentLibrary;
   static const Duration _heartbeatInterval = Duration(seconds: 10);
   static const Duration _registryTtl = Duration(seconds: 30);
 
@@ -158,11 +160,19 @@ class DesktopWindowingService {
       !WindowsFolderElevation.isFolderWindow &&
       (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
-  Future<void> attachTabBloc(TabManagerBloc tabBloc) async {
+  Future<void> attachTabBloc(
+    TabManagerBloc tabBloc, {
+    bool restoringWorkspace = false,
+  }) async {
     if (!isDesktop) return;
     if (_tabBloc == tabBloc && _peerServer != null) return;
 
     _tabBloc = tabBloc;
+    if (restoringWorkspace) {
+      _restoringWorkspace = true;
+    } else {
+      workspaceRestored(tabBloc);
+    }
 
     if (Platform.isWindows) {
       WindowsNativeTabDragDropService.initialize(tabBloc);
@@ -440,13 +450,7 @@ class DesktopWindowingService {
                   ? locator<TorrentService>()
                   : null);
           if (service != null && await service.shouldReceiveInBackground()) {
-            final notice = torrentNotice;
-            final receiver = notice == null
-                ? TorrentBackgroundReceiver(service)
-                : TorrentBackgroundReceiver(service, notify: notice);
-            for (final source in sources) {
-              await receiver.receiveSource(source);
-            }
+            await receiveBackgroundTorrents(sources);
             return;
           }
           _openTorrentSourcesInTabs(sources);
@@ -460,13 +464,43 @@ class DesktopWindowingService {
         });
   }
 
-  void _showTorrentLibrary() {
+  /// Handles both cold launches and sources forwarded by a running window.
+  Future<void> receiveBackgroundTorrents(List<String> sources) async {
+    final service = torrentService ?? locator<TorrentService>();
+    final notice = torrentNotice;
+    final receiver = notice == null
+        ? TorrentBackgroundReceiver(service)
+        : TorrentBackgroundReceiver(service, notify: notice);
+    for (final source in sources) {
+      if (await receiver.receiveSource(source) == null) continue;
+      _openLibraryTab();
+    }
+  }
+
+  void workspaceRestored(TabManagerBloc bloc) {
+    if (bloc != _tabBloc) return;
+    _restoringWorkspace = false;
+    final pending = _pendingTorrentLibrary;
+    _pendingTorrentLibrary = null;
+    if (pending != null && !bloc.isClosed) bloc.add(pending);
+  }
+
+  void _openLibraryTab({bool activate = false}) {
+    // Creating any tab too early prevents workspace restore. A click takes
+    // priority over silent receipts arriving during the same restore.
+    if (_restoringWorkspace) {
+      if (activate || _pendingTorrentLibrary == null) {
+        _pendingTorrentLibrary = OpenTorrentLibrary(activate: activate);
+      }
+      return;
+    }
     final bloc = _tabBloc;
     if (bloc == null || bloc.isClosed) return;
-    final tab = bloc.state.tabs
-        .where((t) => TorrentLaunchRequest.isPath(t.path))
-        .firstOrNull;
-    bloc.add(tab == null ? AddTab(path: '#torrents') : SwitchToTab(tab.id));
+    bloc.add(OpenTorrentLibrary(activate: activate));
+  }
+
+  void _showTorrentLibrary() {
+    _openLibraryTab(activate: true);
     unawaited(focusTorrentWindow());
   }
 

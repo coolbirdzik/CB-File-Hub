@@ -47,6 +47,13 @@ class SwitchToTab extends TabEvent {
   SwitchToTab(this.tabId);
 }
 
+/// Show an already imported torrent without queuing its source a second time.
+class OpenTorrentLibrary extends TabEvent {
+  final bool activate;
+
+  OpenTorrentLibrary({this.activate = false});
+}
+
 /// Removes a launch request once its torrent screen starts handling it.
 class ConsumeTorrentSource extends TabEvent {
   final String tabId;
@@ -255,8 +262,10 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
     }
   }
 
-  TabManagerBloc() : super(TabManagerState(tabs: [])) {
+  TabManagerBloc({TabManagerState? initialState})
+    : super(initialState ?? TabManagerState(tabs: [])) {
     on<AddTab>(_onAddTab);
+    on<OpenTorrentLibrary>(_onOpenTorrentLibrary);
     on<ConsumeTorrentSource>(_onConsumeTorrentSource);
     on<SwitchToTab>(_onSwitchToTab);
     on<CloseTab>(_onCloseTab);
@@ -274,6 +283,16 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
     on<ToggleTabSelection>(_onToggleTabSelection);
     on<OpenSplitPane>(_onOpenSplitPane);
     on<CloseSplitPane>(_onCloseSplitPane);
+    if (initialState != null && initialState.tabs.isNotEmpty) {
+      final activity = _activity;
+      for (final tab in initialState.tabs) {
+        if (tab.id == initialState.activeTabId) {
+          activity?.onTabFocused(tab.id, path: tab.path);
+        } else {
+          activity?.onTabInteraction(tab.id, path: tab.path);
+        }
+      }
+    }
   }
 
   /// Releases a window's tabs after the current widget teardown and after any
@@ -281,6 +300,35 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
   Future<void> closeWindow() {
     if (!isClosed) add(CloseAllTabs());
     return close();
+  }
+
+  TabData? get _torrentTab {
+    final active = state.activeTab;
+    return active != null && TorrentLaunchRequest.isPath(active.path)
+        ? active
+        : state.tabs
+              .where((tab) => TorrentLaunchRequest.isPath(tab.path))
+              .firstOrNull;
+  }
+
+  void _onOpenTorrentLibrary(
+    OpenTorrentLibrary event,
+    Emitter<TabManagerState> emit,
+  ) {
+    // Check inside the bloc so queued receipts and notification clicks all
+    // see the tab created by the preceding event.
+    final existing = _torrentTab;
+    if (existing == null) {
+      _onAddTab(
+        AddTab(
+          path: '#torrents',
+          switchToTab: event.activate || state.tabs.isEmpty,
+        ),
+        emit,
+      );
+    } else if (event.activate && state.activeTabId != existing.id) {
+      _onSwitchToTab(SwitchToTab(existing.id), emit);
+    }
   }
 
   void _onAddTab(AddTab event, Emitter<TabManagerState> emit) {
@@ -292,13 +340,7 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
     }
     final source = TorrentLaunchRequest.sourceFromPath(event.path);
     if (source != null) {
-      final active = state.activeTab;
-      final existing =
-          active != null && TorrentLaunchRequest.isPath(active.path)
-          ? active
-          : state.tabs
-                .where((tab) => TorrentLaunchRequest.isPath(tab.path))
-                .firstOrNull;
+      final existing = _torrentTab;
       if (existing != null) {
         final updated = existing.copyWith(
           pendingTorrentSources: [

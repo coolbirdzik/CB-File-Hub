@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_display_preferences.dart';
+import 'package:cb_file_manager/ui/utils/view_mode_utils.dart';
 import 'package:cb_file_manager/helpers/files/file_browser_options.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
@@ -31,6 +32,47 @@ enum FolderViewModePreference { mediaGrid, inheritParent }
 /// What the mouse wheel does over the video player.
 enum VideoWheelAction { volume, seek }
 
+typedef StartupWorkspace = ({
+  List<String> paths,
+  String? activePath,
+  bool drawerPinned,
+});
+
+/// A bounded read for one group of settings. Never reused after that read,
+/// so subsequent getters still see writes from other windows.
+class _PreferenceSnapshot {
+  const _PreferenceSnapshot(this._values);
+
+  final Map<String, Object?> _values;
+
+  T? read<T>(String key) {
+    final value = _values[key];
+    return value is T ? value : null;
+  }
+
+  static Future<_PreferenceSnapshot> load(
+    DatabaseManager manager,
+    List<String> keys,
+  ) async {
+    final db = await manager.getDatabase();
+    final rows = await db.query(
+      'preferences',
+      where: 'key IN (${List.filled(keys.length, '?').join(',')})',
+      whereArgs: keys,
+    );
+    return _PreferenceSnapshot({
+      for (final row in rows)
+        if (row['key'] case final String key)
+          key: switch (row['type']) {
+            'integer' => row['int_value'],
+            'string' => row['string_value'],
+            'boolean' when row['bool_value'] is int => row['bool_value'] == 1,
+            _ => null,
+          },
+    });
+  }
+}
+
 /// A class to manage user preferences for the application
 class UserPreferences {
   // Singleton instance with getter
@@ -40,6 +82,15 @@ class UserPreferences {
   SharedPreferences? _preferences;
   bool _initialized = false;
   Future<void>? _pendingInit;
+  StartupWorkspace? _startupWorkspace;
+
+  /// Only the first main shell may use the startup read. Later windows and
+  /// reopened shells need their current settings.
+  StartupWorkspace? takeStartupWorkspace() {
+    final workspace = _startupWorkspace;
+    _startupWorkspace = null;
+    return workspace;
+  }
 
   // Database manager for storing preferences in SQLite.
   DatabaseManager? _databaseManager;
@@ -62,6 +113,8 @@ class UserPreferences {
   /// Whether Home shows the keyboard tip card (desktop). Dismissing the card
   /// clears it; the keyboard shortcuts page turns it back on.
   final ValueNotifier<bool> showHomeKeyboardTip = ValueNotifier<bool>(true);
+  bool _homeTipLoaded = false;
+  bool get homeTipLoaded => _homeTipLoaded;
   final ValueNotifier<bool> videoThumbnailViewportOnly = ValueNotifier<bool>(
     true,
   );
@@ -203,50 +256,72 @@ class UserPreferences {
   }
 
   Future<void> _initializeStorage() async {
+    // Open SQLite while the platform loads SharedPreferences. Attach the
+    // error handler immediately, even if the platform read is still pending.
+    final manager = _databaseManager ??= DatabaseManager.getInstance();
+    final databaseReady = manager.initialize().then(
+      (_) => true,
+      onError: (Object _) => false,
+    );
     _preferences ??= await SharedPreferences.getInstance();
-    _databaseManager ??= DatabaseManager.getInstance();
-
+    _useDatabaseStorage = await databaseReady;
+    var settings = const _PreferenceSnapshot({});
     try {
-      await _databaseManager!.initialize();
-      _useDatabaseStorage = true;
-      // Setting it rewrites the whole preferences file, so only do it once.
-      if (_preferences?.getBool(_useDatabaseStorageKey) != true) {
+      if (_useDatabaseStorage) {
+        settings = await _PreferenceSnapshot.load(manager, const [
+          _fileThumbnailFitModeKey,
+          _tagThumbnailFitModeKey,
+          _videoThumbnailViewportOnlyKey,
+          _fileBrowserOptionsKey,
+          _allowFileExtensionRenameKey,
+          _drawerPinnedKey,
+          _showHomeKeyboardTipKey,
+          _rememberTabWorkspaceKey,
+          _lastOpenedTabsListKey,
+          _lastOpenedTabPathKey,
+        ]);
+        showHomeKeyboardTip.value =
+            settings.read<bool>(_showHomeKeyboardTipKey) ?? true;
+        _homeTipLoaded = true;
+        final remember = settings.read<bool>(_rememberTabWorkspaceKey) ?? true;
+        final paths = remember
+            ? _decodeTabPaths(settings.read<String>(_lastOpenedTabsListKey))
+            : <String>[];
+        final active = remember
+            ? settings.read<String>(_lastOpenedTabPathKey)?.trim()
+            : null;
+        // A legacy single path still needs async existence validation. For
+        // a saved list, the active path only selects among tabs we open anyway.
+        if (paths.isNotEmpty || active == null || active.isEmpty) {
+          _startupWorkspace = (
+            paths: paths,
+            activePath: active,
+            drawerPinned: settings.read<bool>(_drawerPinnedKey) ?? false,
+          );
+        }
+      }
+    } catch (_) {}
+    try {
+      if (_useDatabaseStorage &&
+          _preferences?.getBool(_useDatabaseStorageKey) != true) {
         await _preferences?.setBool(_useDatabaseStorageKey, true);
       }
     } catch (_) {
       _useDatabaseStorage = false;
-    } finally {
-      _initialized = true;
     }
 
+    fileThumbnailFitMode.value = _parseFileThumbnailFitMode(
+      settings.read<String>(_fileThumbnailFitModeKey),
+    );
+    tagThumbnailFitMode.value = _parseTagThumbnailFitMode(
+      settings.read<String>(_tagThumbnailFitModeKey),
+    );
+    videoThumbnailViewportOnly.value =
+        settings.read<bool>(_videoThumbnailViewportOnlyKey) ?? true;
+    allowFileExtensionRename.value =
+        settings.read<bool>(_allowFileExtensionRenameKey) ?? false;
     try {
-      final stored = await _databaseManager?.getStringPreference(
-        _fileThumbnailFitModeKey,
-        defaultValue: FileThumbnailFitMode.cover.name,
-      );
-      fileThumbnailFitMode.value = _parseFileThumbnailFitMode(stored);
-    } catch (_) {
-      fileThumbnailFitMode.value = FileThumbnailFitMode.cover;
-    }
-
-    try {
-      final stored = await _databaseManager?.getStringPreference(
-        _tagThumbnailFitModeKey,
-        defaultValue: TagThumbnailFitMode.contain.name,
-      );
-      tagThumbnailFitMode.value = _parseTagThumbnailFitMode(stored);
-    } catch (_) {
-      tagThumbnailFitMode.value = TagThumbnailFitMode.contain;
-    }
-
-    try {
-      await getVideoThumbnailViewportOnly();
-    } catch (_) {
-      videoThumbnailViewportOnly.value = true;
-    }
-
-    try {
-      final raw = await _getPreference<String>(_fileBrowserOptionsKey);
+      final raw = settings.read<String>(_fileBrowserOptionsKey);
       fileBrowserOptions.value = raw == null
           ? const FileBrowserOptions()
           : FileBrowserOptions.fromJson(
@@ -255,11 +330,7 @@ class UserPreferences {
     } catch (_) {
       fileBrowserOptions.value = const FileBrowserOptions();
     }
-    try {
-      allowFileExtensionRename.value = await getAllowFileExtensionRename();
-    } catch (_) {
-      allowFileExtensionRename.value = false;
-    }
+    _initialized = true;
   }
 
   Future<bool> setFileBrowserOptions(FileBrowserOptions options) async {
@@ -701,10 +772,17 @@ class UserPreferences {
   /// Get last opened tabs list
   Future<List<String>> getLastOpenedTabsList() async {
     final raw = await _getPreference<String>(_lastOpenedTabsListKey);
+    return _decodeTabPaths(raw);
+  }
+
+  List<String> _decodeTabPaths(String? raw) {
     if (raw == null) return [];
     try {
       final List<dynamic> list = json.decode(raw);
-      return list.map((e) => e.toString()).toList();
+      return list
+          .whereType<String>()
+          .where((path) => path.trim().isNotEmpty)
+          .toList();
     } catch (_) {
       return [];
     }
@@ -964,9 +1042,10 @@ class UserPreferences {
 
   /// Get the default view mode, used when a folder has no saved view mode
   /// of its own (see `FolderSortManager.getFolderViewMode`).
-  Future<ViewMode> getViewMode() async {
-    int viewModeIndex =
-        await _getPreference<int>(_viewModeKey, defaultValue: 0) ?? 0;
+  Future<ViewMode> getViewMode() async =>
+      _parseViewMode(await _getPreference<int>(_viewModeKey) ?? 0);
+
+  ViewMode _parseViewMode(int viewModeIndex) {
     if (viewModeIndex < 0 || viewModeIndex >= ViewMode.values.length) {
       return ViewMode.list;
     }
@@ -977,8 +1056,12 @@ class UserPreferences {
   Future<bool> setViewMode(ViewMode viewMode) =>
       _saveDisplayDefault(_viewModeKey, viewMode.index);
 
-  Future<FolderViewModePreference> getFolderViewModePreference() async {
-    final saved = await _getPreference<String>(_folderViewModePreferenceKey);
+  Future<FolderViewModePreference> getFolderViewModePreference() async =>
+      _parseFolderViewModePreference(
+        await _getPreference<String>(_folderViewModePreferenceKey),
+      );
+
+  FolderViewModePreference _parseFolderViewModePreference(String? saved) {
     return FolderViewModePreference.values.firstWhere(
       (mode) => mode.name == saved,
       orElse: () => FolderViewModePreference.mediaGrid,
@@ -989,10 +1072,46 @@ class UserPreferences {
       _saveDisplayDefault(_folderViewModePreferenceKey, mode.name);
 
   /// Get current sort option preference
-  Future<SortOption> getSortOption() async {
-    int sortOptionIndex =
-        await _getPreference<int>(_sortOptionKey, defaultValue: 0) ?? 0;
-    return SortOption.values[sortOptionIndex];
+  Future<SortOption> getSortOption() async =>
+      _parseSortOption(await _getPreference<int>(_sortOptionKey) ?? 0);
+
+  SortOption _parseSortOption(int index) {
+    return index >= 0 && index < SortOption.values.length
+        ? SortOption.values[index]
+        : SortOption.values.first;
+  }
+
+  /// One SQLite round trip for the first folder and each defaults refresh.
+  Future<
+    ({FolderViewModePreference preference, FolderDisplaySettings settings})
+  >
+  getFolderDisplayDefaults() async {
+    await init();
+    final values = await _PreferenceSnapshot.load(_databaseManager!, const [
+      _folderViewModePreferenceKey,
+      _viewModeKey,
+      _sortOptionKey,
+      _gridZoomLevelKey,
+      _columnVisibilityKey,
+      _showFileTagsKey,
+    ]);
+    return (
+      preference: _parseFolderViewModePreference(
+        values.read<String>(_folderViewModePreferenceKey),
+      ),
+      settings: FolderDisplaySettings(
+        viewMode: ViewModeUtils.normalize(
+          _parseViewMode(values.read<int>(_viewModeKey) ?? 0),
+        ),
+        sortOption: _parseSortOption(values.read<int>(_sortOptionKey) ?? 0),
+        gridZoomLevel:
+            values.read<int>(_gridZoomLevelKey) ?? defaultGridZoomLevel,
+        columnVisibility: _parseColumnVisibility(
+          values.read<String>(_columnVisibilityKey),
+        ),
+        showFileTags: values.read<bool>(_showFileTagsKey) ?? true,
+      ),
+    );
   }
 
   /// Save sort option preference
@@ -1808,11 +1927,12 @@ class UserPreferences {
   }
 
   /// Get column visibility settings for details view
-  Future<ColumnVisibility> getColumnVisibility() async {
-    String? columnVisibilityJson = await _getPreference<String>(
-      _columnVisibilityKey,
-    );
+  Future<ColumnVisibility> getColumnVisibility() async =>
+      _parseColumnVisibility(
+        await _getPreference<String>(_columnVisibilityKey),
+      );
 
+  ColumnVisibility _parseColumnVisibility(String? columnVisibilityJson) {
     if (columnVisibilityJson == null) {
       return const ColumnVisibility(); // Use default
     }

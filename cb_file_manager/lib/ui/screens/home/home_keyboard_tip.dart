@@ -51,12 +51,14 @@ class _HomeKeyboardTipState extends State<HomeKeyboardTip> {
   void initState() {
     super.initState();
     if (HomeKeyboardTip.isSupported) {
+      // Keep the card's first layout stable while refreshing cross-window changes.
+      _loaded = _prefs.homeTipLoaded;
       unawaited(
         _prefs
             .getShowHomeKeyboardTip()
             .catchError((Object _) => false)
             .whenComplete(() {
-              if (mounted) setState(() => _loaded = true);
+              if (mounted && !_loaded) setState(() => _loaded = true);
             }),
       );
     }

@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../bloc/network_browsing/network_browsing_bloc.dart';
 import '../../components/common/operation_progress_overlay.dart';
 import '../../../core/service_locator.dart';
+import '../../../helpers/core/user_preferences.dart';
 import '../../../services/windowing/desktop_windowing_service.dart';
 import '../../../services/progress/desktop_app_icon_progress_service.dart';
 import '../../controllers/operation_progress_controller.dart';
@@ -60,6 +61,7 @@ class _TabMainScreenState extends State<TabMainScreen> {
   static const String _themeOnboardingDoneKey = 'theme_onboarding_completed_v1';
 
   late TabManagerBloc _tabManagerBloc;
+  StartupWorkspace? _startupWorkspace;
   late NetworkBrowsingBloc _networkBrowsingBloc;
   late final bool _sharedEngineChild;
   bool _checkedPerms = false;
@@ -72,12 +74,32 @@ class _TabMainScreenState extends State<TabMainScreen> {
     super.initState();
     _sharedEngineChild =
         WindowsSharedEngineScope.of(context)?.isAdditional ?? false;
-    _tabManagerBloc = TabManagerBloc();
+    if (!_isSecondaryDesktopWindow() && !kCbE2E) {
+      final saved = UserPreferences.instance.takeStartupWorkspace();
+      if (widget.startupPayload?.tabs.isNotEmpty != true) {
+        _startupWorkspace = saved;
+      }
+    }
+    // Match TabScreen's phone layout without subscribing to resizes.
+    final media = context.getInheritedWidgetOfExactType<MediaQuery>();
+    final phone =
+        !_isDesktopPlatform() && (media?.data.size.shortestSide ?? 600) < 600;
+    final workspace = _startupWorkspace;
+    _tabManagerBloc = TabManagerBloc(
+      initialState: workspace == null
+          ? null
+          : TabScreen.initialTabState(workspace, homeWhenEmpty: phone),
+    );
     _networkBrowsingBloc = NetworkBrowsingBloc();
 
     if (!_sharedEngineChild && _isDesktopPlatform()) {
       _desktopWindowing = locator<DesktopWindowingService>();
-      unawaited(_desktopWindowing!.attachTabBloc(_tabManagerBloc));
+      unawaited(
+        _desktopWindowing!.attachTabBloc(
+          _tabManagerBloc,
+          restoringWorkspace: _startupWorkspace == null,
+        ),
+      );
       locator<DesktopAppIconProgressService>().start(
         locator<OperationProgressController>(),
       );
@@ -328,7 +350,7 @@ class _TabMainScreenState extends State<TabMainScreen> {
         BlocProvider<TabManagerBloc>.value(value: _tabManagerBloc),
         BlocProvider<NetworkBrowsingBloc>.value(value: _networkBrowsingBloc),
       ],
-      child: const TabScreen(),
+      child: TabScreen(startupWorkspace: _startupWorkspace),
     );
   }
 }

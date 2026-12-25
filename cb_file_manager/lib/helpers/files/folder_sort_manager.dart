@@ -70,28 +70,37 @@ class FolderSortManager {
   FolderSortManager._internal();
 
   final Map<String, Map<String, dynamic>> _folderConfigCache = {};
+  final Map<String, Map<String, Object?>> _preloadedRows = {};
   Future<void>? _tableInitialization;
 
   /// Set once [preloadAll] has read every stored folder into the cache, so a
   /// folder missing from it has no stored settings.
   bool _allStoredLoaded = false;
 
-  /// Reads every stored folder config into memory, so [cachedOverrides] can
-  /// answer for any folder without a query. The table holds one small row
-  /// per customised folder.
+  /// Index rows by path for synchronous first paint. Leave the conversion
+  /// and column JSON decoding until a folder is actually visited.
   Future<void> preloadAll() async {
     final database = await _getDatabase();
     final rows = await database.query(_tableName);
     for (final row in rows) {
       final path = row['path'];
       if (path is! String || _folderConfigCache.containsKey(path)) continue;
-      try {
-        _folderConfigCache[path] = _configFromRow(row);
-      } catch (e) {
-        debugPrint('Skipping unreadable folder preferences for $path: $e');
-      }
+      _preloadedRows[path] = row;
     }
     _allStoredLoaded = true;
+  }
+
+  Map<String, dynamic>? _cachedConfig(String pathKey) {
+    final cached = _folderConfigCache[pathKey];
+    if (cached != null) return cached;
+    final row = _preloadedRows.remove(pathKey);
+    if (row == null) return null;
+    try {
+      return _folderConfigCache[pathKey] = _configFromRow(row);
+    } catch (e) {
+      debugPrint('Skipping unreadable folder preferences for $pathKey: $e');
+      return null;
+    }
   }
 
   /// [folderPath]'s overrides from memory, or null when they are not loaded
@@ -100,7 +109,7 @@ class FolderSortManager {
   /// After [preloadAll] an unknown folder reports no overrides; a legacy
   /// `.cbfile_config.json` in it is only picked up by [getOverrides].
   FolderDisplayOverrides? cachedOverrides(String folderPath) {
-    final config = _folderConfigCache[_normalizePath(folderPath)];
+    final config = _cachedConfig(_normalizePath(folderPath));
     if (config != null) return FolderDisplayOverrides._fromConfig(config);
     return _allStoredLoaded ? const FolderDisplayOverrides() : null;
   }
@@ -384,7 +393,7 @@ class FolderSortManager {
 
   Future<Map<String, dynamic>> _readConfig(String folderPath) async {
     final pathKey = _normalizePath(folderPath);
-    final cached = _folderConfigCache[pathKey];
+    final cached = _cachedConfig(pathKey);
     if (cached != null) {
       return Map<String, dynamic>.from(cached);
     }
@@ -618,7 +627,7 @@ class FolderSortManager {
   void _cacheValue(String folderPath, String key, Object value) {
     final pathKey = _normalizePath(folderPath);
     final config = Map<String, dynamic>.from(
-      _folderConfigCache[pathKey] ?? <String, dynamic>{},
+      _cachedConfig(pathKey) ?? <String, dynamic>{},
     );
     config[key] = value;
     _folderConfigCache[pathKey] = config;

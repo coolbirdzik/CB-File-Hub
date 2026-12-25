@@ -67,6 +67,7 @@ void main() {
     WidgetTester tester, {
     double width = 1100,
     bool reduced = false,
+    bool settle = true,
     bool vietnamese = false,
     double textScale = 1,
   }) async {
@@ -109,8 +110,31 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
+
+  testWidgets('Home controls are visible before the entry animation runs', (
+    tester,
+  ) async {
+    await mount(tester, settle: false);
+    final sections = find.descendant(
+      of: find.byType(HomeScreen),
+      matching: find.byType(FadeTransition),
+    );
+    expect(
+      find.byKey(const ValueKey('home-shortcut-settings')),
+      findsOneWidget,
+    );
+    expect(sections, findsWidgets);
+    for (final fade in tester.widgetList<FadeTransition>(sections)) {
+      expect(fade.opacity.value, greaterThanOrEqualTo(0.8));
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    for (final fade in tester.widgetList<FadeTransition>(sections)) {
+      expect(fade.opacity.value, 1);
+    }
+  });
 
   testWidgets('recent folders work while media previews are still loading', (
     tester,

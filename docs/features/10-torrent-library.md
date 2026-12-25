@@ -50,9 +50,11 @@ restart (`torrent.showDownloadDialog`, `torrent.lastDownloadDirectory`,
 
 On Windows, **Torrent → Settings → When opening torrents → Add opened torrents
 in the background** bypasses opening, destination and duplicate dialogs. It
-imports into the library without selecting a tab or activating the app, flashes
-the taskbar, and sends a Windows notification. Clicking the notification opens
-the Torrent library. A cold file-association launch stays minimized too.
+imports into the library, flashes the taskbar, and sends a Windows notification.
+After a successful receipt, the app adds a Torrent tab if none is open. It keeps
+the current tab selected and leaves the window in the background. Clicking the
+notification focuses the library. A cold launch stays minimized and restores
+the saved workspace before checking for an existing Torrent tab.
 New tasks use the saved download folder (Downloads when unset) and immediate-start
 choice; existing active, waiting, paused or complete tasks retain their state.
 An unset metainfo library folder uses the app's durable `opened-torrents` folder.

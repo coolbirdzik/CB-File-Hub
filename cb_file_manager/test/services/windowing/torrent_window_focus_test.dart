@@ -28,6 +28,9 @@ class _BackgroundService extends TorrentService {
     String source,
   ) async {
     received.add(source);
+    if (source == 'invalid.torrent') {
+      throw const FormatException('Invalid metainfo');
+    }
     final entry = TorrentEntry.fromMap({
       'hash': '1' * 40,
       'name': 'Background torrent',
@@ -281,7 +284,7 @@ void main() {
   });
 
   test(
-    'background associations notify without switching tabs or activating the window',
+    'background receipt adds a library tab without switching or activating the window',
     () async {
       SharedPreferences.setMockInitialValues({
         'torrent.receiveInBackground': true,
@@ -322,11 +325,15 @@ void main() {
       }
       final sender = _AssociationService(windows);
       final source = 'magnet:?xt=urn:btih:${'1' * 40}';
+      final added = tabs.stream.firstWhere((state) => state.tabs.length == 2);
       expect(await sender.openTorrentSourcesInExistingWindow([source]), isTrue);
       await notified.future.timeout(const Duration(seconds: 3));
+      await added.timeout(const Duration(seconds: 3));
       expect(service.received, [source]);
       expect(tabs.state.activeTab!.path, '#home');
-      expect(tabs.state.tabs, hasLength(1));
+      final library = tabs.state.tabs.last;
+      expect(library.path, '#torrents');
+      expect(library.pendingTorrentSources, isEmpty);
       expect(
         calls.where(
           (m) =>
@@ -342,8 +349,63 @@ void main() {
       expect(await sender.openTorrentSourcesInExistingWindow([source]), isTrue);
       await switched;
       expect(tabs.state.tabs, hasLength(2));
+      expect(tabs.state.activeTabId, library.id);
     },
   );
+
+  for (final scenario in ['missing tab', 'saved tab', 'failed import']) {
+    test('cold receipt waits for workspace restore: $scenario', () async {
+      final failed = scenario == 'failed import';
+      final saved = scenario == 'saved tab';
+      SharedPreferences.setMockInitialValues({
+        'torrent.receiveInBackground': true,
+      });
+      final service = _BackgroundService(await SharedPreferences.getInstance());
+      final reservation = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final port = reservation.port;
+      await reservation.close();
+      final receiver = DesktopWindowingService.forTesting(
+        registryPort: port,
+        torrentService: service,
+        torrentNotice:
+            ({required title, required body, required isError}) async {},
+      );
+      final tabs = TabManagerBloc();
+      addTearDown(() async {
+        await receiver.dispose();
+        await tabs.close();
+        service.dispose();
+      });
+      await receiver.receiveBackgroundTorrents([
+        failed ? 'invalid.torrent' : 'magnet:?xt=urn:btih:${'2' * 40}',
+      ]);
+      await receiver.attachTabBloc(tabs, restoringWorkspace: true);
+      if (saved) {
+        await receiver.receiveBackgroundTorrents([
+          'magnet:?xt=urn:btih:${'3' * 40}',
+        ]);
+      }
+      expect(tabs.state.tabs, isEmpty);
+      if (saved) tabs.add(AddTab(path: '#torrents', name: 'Saved library'));
+      tabs.add(AddTab(path: '#home'));
+      receiver.workspaceRestored(tabs);
+      await tabs.stream.firstWhere((state) => state.activeTab?.path == '#home');
+      await Future<void>.delayed(Duration.zero);
+      expect(tabs.state.tabs, hasLength(failed ? 1 : 2));
+      if (!failed) {
+        final library = tabs.state.tabs.singleWhere(
+          (tab) => tab.path == '#torrents',
+        );
+        if (saved) expect(library.name, 'Saved library');
+        expect(library.pendingTorrentSources, isEmpty);
+      }
+      expect(tabs.state.activeTab!.path, '#home');
+      expect(service.received, hasLength(saved ? 2 : 1));
+    });
+  }
 
   test('native activation still runs when plugin focus fails', () async {
     failingMethod = 'focus';

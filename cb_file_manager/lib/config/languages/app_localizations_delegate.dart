@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'app_localizations.dart';
 import 'chinese_localizations.dart';
@@ -14,19 +15,15 @@ class AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
   }
 
   @override
-  Future<AppLocalizations> load(Locale locale) async {
-    // Return the appropriate localization implementation based on language code
-    switch (locale.languageCode) {
-      case 'en':
-        return EnglishLocalizations();
-      case 'tr':
-        return TurkishLocalizations();
-      case 'zh':
-        return ChineseLocalizations();
-      case 'vi':
-      default:
-        return VietnameseLocalizations();
-    }
+  Future<AppLocalizations> load(Locale locale) {
+    // All strings ship in Dart. Flutter can build the localized shell in
+    // the same frame without waiting for an asynchronous delegate.
+    return SynchronousFuture<AppLocalizations>(switch (locale.languageCode) {
+      'en' => EnglishLocalizations(),
+      'tr' => TurkishLocalizations(),
+      'zh' => ChineseLocalizations(),
+      _ => VietnameseLocalizations(),
+    });
   }
 
   @override

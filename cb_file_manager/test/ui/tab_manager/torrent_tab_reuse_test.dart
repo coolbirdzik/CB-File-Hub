@@ -16,6 +16,35 @@ void main() {
   String magnet(String digit) => 'magnet:?xt=urn:btih:${digit * 40}';
 
   test(
+    'background receipts and a notification click share a single tab',
+    () async {
+      await dispatch(AddTab(path: '#home'));
+      final active = tabs.state.activeTabId;
+      final added = tabs.stream.first;
+      tabs.add(OpenTorrentLibrary());
+      tabs.add(OpenTorrentLibrary());
+      tabs.add(OpenTorrentLibrary(activate: true));
+      final first = await added;
+      expect(first.activeTabId, active);
+      expect(first.tabs.last.path, '#torrents');
+      await Future<void>.delayed(Duration.zero);
+      expect(tabs.state.tabs, hasLength(2));
+      expect(tabs.state.activeTabId, first.tabs.last.id);
+      expect(tabs.state.activeTab!.pendingTorrentSources, isEmpty);
+    },
+  );
+
+  test(
+    'a background receipt supplies the first tab in an empty workspace',
+    () async {
+      await dispatch(OpenTorrentLibrary());
+      expect(tabs.state.activeTabId, tabs.state.tabs.single.id);
+      expect(tabs.state.activeTab!.path, '#torrents');
+      expect(tabs.state.activeTab!.pendingTorrentSources, isEmpty);
+    },
+  );
+
+  test(
     'association creates one torrent tab and queues every rapid launch',
     () async {
       await dispatch(AddTab(path: '#home'));

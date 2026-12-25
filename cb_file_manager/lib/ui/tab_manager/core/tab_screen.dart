@@ -27,6 +27,8 @@ import '../desktop/tab_drag_overlay_controller.dart';
 import '../mobile/mobile_tab_view.dart'; // Import giao diện mobile kiểu Chrome
 import 'package:cb_file_manager/config/languages/app_localizations.dart'; // Import AppLocalizations
 import 'package:cb_file_manager/config/translation_helper.dart'; // Import translation helper
+import 'package:cb_file_manager/config/languages/current_localizations.dart';
+import 'package:cb_file_manager/services/torrent/torrent_launch_request.dart';
 import 'package:cb_file_manager/config/design_system_config.dart';
 import 'package:cb_file_manager/ui/screens/system_screen_router.dart'; // Import system screen router
 import 'package:cb_file_manager/helpers/files/archive_path_utils.dart';
@@ -73,7 +75,39 @@ class TabBarMouseScrollBehavior extends MaterialScrollBehavior {
 
 /// A screen that manages and displays tabbed content
 class TabScreen extends StatefulWidget {
-  const TabScreen({super.key});
+  const TabScreen({super.key, this.startupWorkspace});
+
+  final StartupWorkspace? startupWorkspace;
+
+  /// Seed the bloc before mounting the shell. No intermediate Home screen
+  /// or per-tab persistence events while rebuilding a saved workspace.
+  static TabManagerState initialTabState(
+    StartupWorkspace workspace, {
+    bool homeWhenEmpty = false,
+  }) {
+    final l10n = currentL10n;
+    final tabs = <TabData>[];
+    final prefix = DateTime.now().microsecondsSinceEpoch;
+    String? activeId;
+    final paths = workspace.paths.isEmpty && homeWhenEmpty
+        ? const ['#home']
+        : workspace.paths;
+    for (final saved in paths) {
+      // An association URL is a one-shot command. Never replay it on restore.
+      final path = TorrentLaunchRequest.isPath(saved) ? '#torrents' : saved;
+      final tab = TabData(
+        id: 'tab_${prefix}_${tabs.length}',
+        name: _TabScreenState._tabNameForRestoredPath(path, l10n),
+        path: path,
+      );
+      tabs.add(tab);
+      if (saved == workspace.activePath) activeId = tab.id;
+    }
+    return TabManagerState(
+      tabs: tabs,
+      activeTabId: activeId ?? tabs.firstOrNull?.id,
+    );
+  }
 
   @override
   State<TabScreen> createState() => _TabScreenState();
@@ -121,25 +155,63 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    // Initialize with a temporary controller. It will be properly set in postFrameCallback.
-    _tabController = TabController(length: 0, vsync: this);
-    _tabStateSubscription = context.read<TabManagerBloc>().stream.listen((
-      state,
-    ) {
+    final bloc = context.read<TabManagerBloc>();
+    final initial = bloc.state;
+    final index = initial.tabs.indexWhere(
+      (tab) => tab.id == initial.activeTabId,
+    );
+    _tabController = TabController(
+      length: initial.tabs.length,
+      initialIndex: index < 0 ? 0 : index,
+      vsync: this,
+    );
+    var previous = initial;
+    _tabStateSubscription = bloc.stream.listen((state) {
+      final unchanged = _sameWorkspace(previous, state);
+      previous = state;
+      if (unchanged) return;
       unawaited(_persistLastOpenedTabPath(state));
     });
-    unawaited(_persistLastOpenedTabPath(context.read<TabManagerBloc>().state));
+    if (widget.startupWorkspace != null) {
+      _isRestoringTabs = false;
+      _lastPersistedTabPath = initial.activeTab?.path;
+      return;
+    }
+    if (initial.tabs.isNotEmpty) unawaited(_persistLastOpenedTabPath(initial));
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await _loadDrawerPreferences();
-      await _restoreLastOpenedTabIfNeeded();
-      if (mounted) {
-        final initialState = context.read<TabManagerBloc>().state;
-        // _updateTabController will create the controller with the correct length
-        // and set its initialIndex based on the initialState from BLoC.
-        _updateTabController(initialState.tabs.length);
-      }
+      if (!mounted) return;
+      await Future.wait([
+        _loadDrawerPreferences(),
+        _restoreLastOpenedTabIfNeeded(),
+      ]);
     });
+  }
+
+  bool _appliedInitialDrawer = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final workspace = widget.startupWorkspace;
+    if (!_appliedInitialDrawer && workspace != null) {
+      _isDrawerPinned =
+          workspace.drawerPinned && MediaQuery.sizeOf(context).width >= 600;
+      _appliedInitialDrawer = true;
+    }
+  }
+
+  // Title, selection, thumbnail and loading changes are not persisted.
+  static bool _sameWorkspace(TabManagerState before, TabManagerState after) {
+    if (before.activeTabId != after.activeTabId ||
+        before.tabs.length != after.tabs.length) {
+      return false;
+    }
+    if (identical(before.tabs, after.tabs)) return true;
+    for (var i = 0; i < before.tabs.length; i++) {
+      if (before.tabs[i].path != after.tabs[i].path) return false;
+    }
+    return true;
   }
 
   @override
@@ -280,7 +352,7 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
           tabBloc.add(
             AddTab(
               path: path,
-              name: _tabNameForRestoredPath(path),
+              name: _tabNameForRestoredPath(path, context.tr),
               switchToTab: isLastActive,
             ),
           );
@@ -290,7 +362,7 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
         tabBloc.add(
           AddTab(
             path: lastActivePath,
-            name: _tabNameForRestoredPath(lastActivePath),
+            name: _tabNameForRestoredPath(lastActivePath, context.tr),
             switchToTab: true,
           ),
         );
@@ -302,36 +374,39 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
       // can fire on the next build if no tabs were restored.
       if (mounted) {
         setState(() => _isRestoringTabs = false);
+        if (_isDesktop && locator.isRegistered<DesktopWindowingService>()) {
+          locator<DesktopWindowingService>().workspaceRestored(
+            context.read<TabManagerBloc>(),
+          );
+        }
       } else {
         _isRestoringTabs = false;
       }
     }
   }
 
-  String _tabNameForRestoredPath(String path) {
+  static String _tabNameForRestoredPath(String path, AppLocalizations l10n) {
     final deviceMedia = DeviceMediaPath.tryParse(path);
     if (deviceMedia != null) {
-      return deviceMedia.isVideo
-          ? context.tr.videoGallery
-          : context.tr.imageGallery;
+      return deviceMedia.isVideo ? l10n.videoGallery : l10n.imageGallery;
     }
-    if (path == '#home') return context.tr.homeTab;
-    if (path == '#gallery') return context.tr.imageGallery;
-    if (path == '#video') return context.tr.videoHubTitle;
-    if (path == kSubtitleQueuePath) return context.tr.subtitleQueueTitle;
+    if (path == '#home') return l10n.homeTab;
+    if (path == '#gallery') return l10n.imageGallery;
+    if (path == '#video') return l10n.videoHubTitle;
+    if (path == kSubtitleQueuePath) return l10n.subtitleQueueTitle;
     if (path == '#torrents' || path.startsWith('#torrents?')) {
-      return context.tr.torrents;
+      return l10n.torrents;
     }
     // The album/library screen renames the tab once its name has loaded.
     if (path == '#albums' || path.startsWith('#album/')) {
-      return context.tr.albums;
+      return l10n.albums;
     }
-    if (path.startsWith('#video-library')) return context.tr.videoLibrary;
-    if (path == '#tags') return context.tr.tags;
-    if (path == '#network') return context.tr.networkTab;
-    if (path == '#trash') return context.tr.trashBin;
-    if (isBackupSyncPath(path)) return context.tr.backupAndSync;
-    if (isDrivesPath(path)) return context.tr.drivesTab;
+    if (path.startsWith('#video-library')) return l10n.videoLibrary;
+    if (path == '#tags') return l10n.tags;
+    if (path == '#network') return l10n.networkTab;
+    if (path == '#trash') return l10n.trashBin;
+    if (isBackupSyncPath(path)) return l10n.backupAndSync;
+    if (isDrivesPath(path)) return l10n.drivesTab;
     return _getStorageDisplayName(path);
   }
 
@@ -2223,7 +2298,7 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
   }
 
   /// Helper method to get display name for storage path
-  String _getStorageDisplayName(String path) {
+  static String _getStorageDisplayName(String path) {
     if (path.isEmpty || isDrivesPath(path)) return 'Drives';
 
     // For Android, try to extract meaningful name
