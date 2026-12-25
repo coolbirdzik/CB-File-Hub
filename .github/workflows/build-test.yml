@@ -173,6 +173,8 @@ jobs:
       # See: cb_file_manager/integration_test/app_e2e_test.dart header.
       - name: Run selected E2E suites
         id: run
+        # Leave time within the job deadline to upload partial diagnostics.
+        timeout-minutes: 35
         run: node scripts/ci/e2e_run.mjs --suites "${{ needs.e2e-select.outputs.suites }}"
 
       # Keep the machine-readable test events after a failure. The default
