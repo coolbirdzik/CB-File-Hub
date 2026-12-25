@@ -343,30 +343,22 @@ void main() {
         }
 
         final position = tester.state<ScrollableState>(fileViewport).position;
-        final viewportCenter = tester.getCenter(fileViewport);
-        Future<void> scrollWithWheel(double delta) async {
-          // Sample each wheel tick as the rows recycle, without waiting for
-          // touch fling animations to settle.
-          for (var tick = 0; tick < 4; tick++) {
-            await tester.sendEventToBinding(
-              PointerScrollEvent(
-                viewId: tester.view.viewId,
-                position: viewportCenter,
-                scrollDelta: Offset(0, delta),
-              ),
-            );
-            await tester.pump();
-          }
-        }
-
         phase = _enterPhase('scroll-forward');
         final beforeScroll = position.pixels;
-        await scrollWithWheel(100);
+        await scrollE2EViewportWithWheel(tester, fileViewport, 100, ticks: 4);
         final afterForward = position.pixels;
-        expect(afterForward, greaterThan(beforeScroll));
+        expect(
+          afterForward,
+          greaterThan(beforeScroll),
+          reason: 'wheel input must move the file viewport forward',
+        );
         phase = _enterPhase('scroll-back');
-        await scrollWithWheel(-100);
-        expect(position.pixels, lessThan(afterForward));
+        await scrollE2EViewportWithWheel(tester, fileViewport, -100, ticks: 4);
+        expect(
+          position.pixels,
+          lessThan(afterForward),
+          reason: 'wheel input must move the file viewport back',
+        );
 
         phase = _enterPhase('toggle-drawer-section');
         for (final label in <String>['Drives', 'Pinned']) {

@@ -1,18 +1,20 @@
 import 'dart:io';
 
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../integration_test/e2e_file_browser_target.dart';
+import '../../integration_test/e2e_wait.dart';
 import '../support/file_browser_drag_harness.dart';
 
 void main() {
   for (final mode in [ViewMode.details, ViewMode.list, ViewMode.grid]) {
     testWidgets(
-      'semantics probe clicks an actual browser row in ${mode.name}',
+      'semantics probe selects and scrolls browser rows in ${mode.name}',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         tester.view.physicalSize = const Size(1280, 600);
@@ -22,17 +24,26 @@ void main() {
         final key = GlobalKey<FileBrowserDragHarnessState>();
         final folder = p.join('C:', 'semantics-target');
         final file = File(p.join(folder, 'file_0.txt'));
+        final wheelSources = <TestBindingEventSource>[];
         await tester.pumpWidget(
-          FileBrowserDragHarness(
-            key: key,
-            files: [
-              file,
-              for (var i = 1; i < 30; i++) File(p.join(folder, 'file_$i.txt')),
-            ],
-            destination: Directory(p.join(folder, 'sub')),
-            mode: mode,
-            onMove: (_, _) async {},
-            onExternalDrag: (_) {},
+          Listener(
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent) {
+                wheelSources.add(tester.binding.pointerEventSource);
+              }
+            },
+            child: FileBrowserDragHarness(
+              key: key,
+              files: [
+                file,
+                for (var i = 1; i < 60; i++)
+                  File(p.join(folder, 'file_$i.txt')),
+              ],
+              destination: Directory(p.join(folder, 'sub')),
+              mode: mode,
+              onMove: (_, _) async {},
+              onExternalDrag: (_) {},
+            ),
           ),
         );
         await tester.pump(const Duration(seconds: 1));
@@ -49,8 +60,14 @@ void main() {
           file.path,
         });
         expect(viewport, findsOneWidget);
-        await tester.drag(viewport, const Offset(0, -100));
-        await tester.pump();
+        final position = tester.state<ScrollableState>(viewport).position;
+        final start = position.pixels;
+        await scrollE2EViewportWithWheel(tester, viewport, 100, ticks: 4);
+        final forward = position.pixels;
+        expect(forward, greaterThan(start));
+        await scrollE2EViewportWithWheel(tester, viewport, -100, ticks: 4);
+        expect(position.pixels, lessThan(forward));
+        expect(wheelSources, List.filled(8, TestBindingEventSource.test));
         expect(viewport, findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 1));

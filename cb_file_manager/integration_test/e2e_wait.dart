@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 
@@ -18,6 +19,29 @@ Finder scrollableForE2EItem(Finder item) {
     (element) => identical(element, viewport),
     description: 'scrollable viewport containing the requested item',
   );
+}
+
+/// Scroll an actual viewport and let its semantics update after each tick.
+Future<void> scrollE2EViewportWithWheel(
+  WidgetTester tester,
+  Finder viewport,
+  double delta, {
+  required int ticks,
+}) async {
+  final viewId = View.of(tester.element(viewport)).viewId;
+  final center = tester.getCenter(viewport);
+  for (var tick = 0; tick < ticks; tick++) {
+    // The live test binding drops unmarked events as physical device input.
+    tester.binding.handlePointerEventForSource(
+      PointerScrollEvent(
+        viewId: viewId,
+        position: center,
+        scrollDelta: Offset(0, delta),
+      ),
+      source: TestBindingEventSource.test,
+    );
+    await tester.pump();
+  }
 }
 
 /// UI animation settling only. Async I/O must use [waitForE2ECondition] and
