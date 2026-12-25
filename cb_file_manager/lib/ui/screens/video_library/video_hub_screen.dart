@@ -36,6 +36,7 @@ class _VideoHubScreenState extends State<VideoHubScreen> {
   Map<int, int> _videoCounts = {};
   bool _isLoading = true;
   bool _isCountsLoading = false;
+  int _refreshId = 0;
   int _totalVideos = 0;
   int? _selectedLibraryId;
   late final ScrollController _scrollController;
@@ -93,62 +94,61 @@ class _VideoHubScreenState extends State<VideoHubScreen> {
     super.dispose();
   }
 
-  /// Refresh both libraries and video counts.
-  ///
-  /// Phase 1: Load library metadata from DB (instant).
-  /// Phase 2: Load cached file counts from DB config table (instant, no I/O).
-  /// Phase 3: Background filesystem scan to refresh stale counts.
+  /// Cards can be opened while counts are still loading.
   Future<void> _refreshData({bool showLoading = true}) async {
-    if (showLoading) setState(() => _isLoading = true);
+    final id = ++_refreshId;
+    if (showLoading && _libraries.isEmpty) setState(() => _isLoading = true);
 
     final libraries = await _service.getAllLibraries();
-
-    if (!mounted) return;
-
-    // Phase 1 + 2: Show libraries with cached counts immediately
-    final cachedCounts = await _service.getCachedLibraryVideoCounts(libraries);
-
-    if (!mounted) return;
-
+    if (!mounted || id != _refreshId) return;
     setState(() {
       _libraries = libraries;
       if (!libraries.any((library) => library.id == _selectedLibraryId)) {
         _selectedLibraryId = null;
       }
+      _isLoading = false;
+      _isCountsLoading = libraries.isNotEmpty;
+      if (libraries.isEmpty) {
+        _videoCounts = {};
+        _totalVideos = 0;
+      }
+    });
+    if (libraries.isEmpty) return;
+
+    final cachedCounts = await _service.getCachedLibraryVideoCounts(libraries);
+    if (!mounted || id != _refreshId) return;
+    setState(() {
       _videoCounts = cachedCounts;
       _totalVideos = cachedCounts.values.fold(0, (sum, c) => sum + c);
-      _isLoading = false;
-      // Show shimmer only if all cached counts are zero (likely never scanned)
-      _isCountsLoading =
-          cachedCounts.values.every((c) => c == 0) && libraries.isNotEmpty;
+      _isCountsLoading = _totalVideos == 0;
     });
 
-    // Phase 3: Background filesystem scan only for missing/stale counts.
-    // UI is already responsive with cached counts.
+    // Don't start a competing full walk for every library at once.
     final staleLibraries = await _service.getLibrariesNeedingCountRefresh(
       libraries,
     );
-    if (staleLibraries.isEmpty) {
-      if (mounted) {
-        setState(() {
-          _isCountsLoading = false;
-        });
+    if (!mounted || id != _refreshId) return;
+    for (final library in staleLibraries) {
+      final int count;
+      try {
+        count = await _service
+            .streamLibraryFiles(library.id)
+            .takeWhile((_) => mounted && id == _refreshId)
+            .length;
+      } catch (error) {
+        debugPrint('Video library count refresh failed: $error');
+        if (!mounted || id != _refreshId) return;
+        continue;
       }
-      return;
-    }
-
-    final refreshedCounts = await _service.refreshAllLibraryVideoCounts(
-      staleLibraries,
-    );
-    final freshCounts = <int, int>{...cachedCounts, ...refreshedCounts};
-
-    if (mounted) {
+      if (!mounted || id != _refreshId) return;
+      await _service.updateCachedLibraryVideoCount(library.id, count);
+      if (!mounted || id != _refreshId) return;
       setState(() {
-        _videoCounts = freshCounts;
-        _totalVideos = freshCounts.values.fold(0, (sum, c) => sum + c);
-        _isCountsLoading = false;
+        _totalVideos += count - (_videoCounts[library.id] ?? 0);
+        _videoCounts[library.id] = count;
       });
     }
+    if (_isCountsLoading) setState(() => _isCountsLoading = false);
   }
 
   Future<void> _showCreateLibraryDialog() async {

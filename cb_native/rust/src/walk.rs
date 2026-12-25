@@ -622,6 +622,11 @@ impl Kind for FileWalk {
             }
             bytes += size;
             let found = job.add_counter(0, 1);
+            // A single directory can contain the entire library. Let polling
+            // consumers read complete records before the directory ends.
+            if self.flags & WALK_COUNT_ONLY == 0 && (found == 1 || found.is_multiple_of(128)) {
+                job.append_vec(&mut std::mem::take(&mut out).into_bytes());
+            }
             if self.max_results > 0 && found >= self.max_results {
                 walk.stop.store(true, Ordering::Relaxed);
                 break;
@@ -1068,6 +1073,20 @@ mod tests {
         config.u64(0);
         config.i64(i64::MAX);
         config.into_bytes()
+    }
+
+    #[test]
+    fn large_flat_walk_keeps_every_record_across_batches() {
+        let root = temp_tree("flat_batches");
+        for i in 0..300 {
+            fs::write(root.join(format!("video_{i}.jpg")), []).unwrap();
+        }
+        let names = walk_names(walk_config(&root, 0, &[]));
+        assert_eq!(names.len(), 304);
+        for i in 0..300 {
+            assert!(names.contains(&format!("video_{i}.jpg")));
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

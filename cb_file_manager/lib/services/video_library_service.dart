@@ -1,6 +1,7 @@
-import 'media_library_updates.dart';
+import 'dart:async';
 import 'dart:io';
 
+import 'package:cb_native/cb_native.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
@@ -9,12 +10,14 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../helpers/core/filesystem_utils.dart';
 import '../helpers/core/text_utils.dart';
+import '../helpers/files/file_type_registry.dart';
 import '../helpers/tags/tag_manager.dart';
 import '../models/database/desktop_database_factory.dart';
 import '../models/database/sqlite_database_provider.dart';
 import '../models/objectbox/video_library.dart';
 import '../models/objectbox/video_library_config.dart';
 import '../models/objectbox/video_library_file.dart';
+import 'media_library_updates.dart';
 
 /// Service class for managing video libraries and their file associations.
 class VideoLibraryService {
@@ -209,38 +212,71 @@ class VideoLibraryService {
     }
   }
 
-  /// Streams video file paths for a library, emitting incrementally
-  /// as directories are scanned. Yields after each directory completes.
+  /// Keep the same unique paths as getLibraryFiles, including manual entries.
   Stream<String> streamLibraryFiles(int libraryId) async* {
     final config = await getLibraryConfig(libraryId);
     if (config == null) return;
 
-    // Yield individual files from each configured directory
-    if (config.directoriesList.isNotEmpty) {
-      for (final directoryPath in config.directoriesList) {
-        final directory = Directory(directoryPath.trim());
-        if (!directory.existsSync()) continue;
-
-        final files = await getAllVideos(
-          directoryPath,
-          recursive: config.includeSubdirectories,
-        );
-        for (final file in files) {
-          yield file.path;
-        }
-      }
+    final seen = <String>{};
+    for (final root in config.directoriesList.toSet()) {
+      if (root.isEmpty) continue;
+      yield* _streamVideos(root, config.includeSubdirectories).where(seen.add);
     }
 
     // Yield individually-added files from DB
     final database = await _getDatabase();
     final rows = await database.query(
       'video_library_files',
+      columns: ['file_path'],
       where: 'video_library_id = ?',
       whereArgs: <Object?>[libraryId],
     );
     for (final row in rows) {
       final filePath = row['file_path'] as String?;
-      if (filePath != null) yield filePath;
+      if (filePath != null && seen.add(filePath)) yield filePath;
+    }
+  }
+
+  Stream<String> _streamVideos(String root, bool recursive) async* {
+    final batches = StreamController<List<NativeWalkEntry>>();
+    var nativeAvailable = false;
+    Future<void> scan() async {
+      try {
+        final result = await NativeFs.walk(
+          roots: [root],
+          recursive: recursive,
+          skipDotNames: true,
+          followLinks: true,
+          extensionMode: NativeExtensionMode.lastDot,
+          extensions: FileTypeRegistry.getExtensionsForCategory(
+            FileCategory.video,
+          ),
+          shouldContinue: () => batches.hasListener,
+          onEntries: batches.add,
+        );
+        nativeAvailable = result != null;
+      } on NativeJobException {
+        // Retry with Dart. The caller deduplicates any partial native output.
+      } catch (error, stack) {
+        batches.addError(error, stack);
+      } finally {
+        await batches.close();
+      }
+    }
+
+    batches.onListen = scan;
+    yield* batches.stream.expand((batch) => batch.map((entry) => entry.path));
+    if (nativeAvailable) return;
+
+    final entries = Directory(root)
+        .list(recursive: recursive)
+        .handleError((_) {}, test: (error) => error is FileSystemException);
+    await for (final entry in entries) {
+      if (entry is File &&
+          !path.basename(entry.path).startsWith('.') &&
+          FileTypeUtils.isVideoFile(entry.path)) {
+        yield entry.absolute.path;
+      }
     }
   }
 

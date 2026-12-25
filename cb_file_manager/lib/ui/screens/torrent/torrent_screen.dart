@@ -261,9 +261,10 @@ class _TorrentScreenState extends State<TorrentScreen> {
     _debounce?.cancel();
     // Immediately invalidate earlier requests, including during debounce.
     _requests.invalidate();
-    _debounce = Timer(const Duration(milliseconds: 250), () {
-      unawaited(_load());
-    });
+    final delay = query.isEmpty
+        ? Duration.zero
+        : Duration(milliseconds: _useRegex ? 160 : 90);
+    _debounce = Timer(delay, () => unawaited(_load()));
   }
 
   void _openSearch() {
@@ -380,11 +381,19 @@ class _TorrentScreenState extends State<TorrentScreen> {
     // Scan progress must not re-query/rebuild the library page every 700 ms.
     // F5 loads its page once after import; explicit scans refresh on completion.
     if (_service.scan.running || _importing) return;
+    _scheduleRefresh();
+  }
+
+  void _scheduleRefresh() {
     _refresh ??= Timer(const Duration(milliseconds: 700), () {
       _refresh = null;
-      if (mounted && !_service.scan.running && !_importing) {
-        unawaited(_load(background: true));
+      if (!mounted || _service.scan.running || _importing) return;
+      // Download notifications must not invalidate an in-flight user search.
+      if (_loading || (_debounce?.isActive ?? false)) {
+        _scheduleRefresh();
+        return;
       }
+      unawaited(_load(background: true));
     });
   }
 
@@ -462,6 +471,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
   Future<void> _load({bool background = false}) async {
     if (!_ready) return;
     _debounce?.cancel();
+    _refresh?.cancel();
+    _refresh = null;
     final generation = _requests.begin();
     if (!background && mounted) setState(() => _loading = true);
     try {
@@ -494,14 +505,6 @@ class _TorrentScreenState extends State<TorrentScreen> {
         );
       }
       if (!mounted || !_requests.isCurrent(generation)) return;
-      final tags = _showFileTags
-          ? await TagManager.getTagsForFiles(
-              result.entries
-                  .map(_filePath)
-                  .where((path) => !path.startsWith('#torrents/'))
-                  .toList(),
-            )
-          : <String, List<String>>{};
       if (result.entries.isNotEmpty) {
         // Native icons must not hold up the index or the refresh spinner.
         unawaited(
@@ -516,12 +519,13 @@ class _TorrentScreenState extends State<TorrentScreen> {
       if (!mounted || !_requests.isCurrent(generation)) return;
       setState(() {
         _data = result;
-        _fileTags = tags;
+        _fileTags = {};
         _drag.clearItemPositions();
         _loading = false;
         _error = null;
       });
       _lastLoadError = null;
+      if (_showFileTags) unawaited(_loadPageTags(result, generation));
       for (final entry in result.entries) {
         final error = entry.status == 'error' ? entry.error : null;
         if (error == null || error.isEmpty) {
@@ -553,6 +557,22 @@ class _TorrentScreenState extends State<TorrentScreen> {
           }
         }
       }
+    }
+  }
+
+  Future<void> _loadPageTags(TorrentPage page, int generation) async {
+    final paths = page.entries
+        .map(_filePath)
+        .where((path) => !path.startsWith('#torrents/'))
+        .toList();
+    if (paths.isEmpty) return;
+    try {
+      final tags = await TagManager.getTagsForFiles(paths);
+      if (mounted && _requests.isCurrent(generation) && tags.isNotEmpty) {
+        setState(() => _fileTags = tags);
+      }
+    } catch (error) {
+      debugPrint('Failed to load torrent tags: $error');
     }
   }
 

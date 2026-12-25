@@ -297,7 +297,10 @@ mod tests {
         let mut r = Reader::new(&output);
         assert_eq!((r.u32().unwrap(), r.i64().unwrap()), (0, 0));
         assert!(!root.join("selected").exists());
-        assert_eq!(fs::read_to_string(root.join("outside/keep")).unwrap(), "keep");
+        assert_eq!(
+            fs::read_to_string(root.join("outside/keep")).unwrap(),
+            "keep"
+        );
         // The link is removed as an entry; its length is not file content
         // inside the tree, but it is removed space, so it is counted too.
         let link_len = root.join("outside").to_str().unwrap().len() as u64;

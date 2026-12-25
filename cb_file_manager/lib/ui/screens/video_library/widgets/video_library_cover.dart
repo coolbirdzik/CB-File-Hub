@@ -23,10 +23,20 @@ class VideoLibraryCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final coverPath = coverImagePath;
     if (coverPath != null) {
-      return Image.file(
-        File(coverPath),
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _buildPlaceholder(context),
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          // Group nearby widths so resizing a desktop window reuses decodes.
+          final pixels =
+              constraints.maxWidth * MediaQuery.devicePixelRatioOf(context);
+          return Image.file(
+            File(coverPath),
+            cacheWidth: pixels.isFinite && pixels > 0
+                ? (pixels / 64).ceil() * 64
+                : null,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _buildPlaceholder(context),
+          );
+        },
       );
     }
     return _buildPlaceholder(context);

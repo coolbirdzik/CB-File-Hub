@@ -185,10 +185,11 @@ void main() {
       var monitoring = true;
       final dir = await Directory.systemTemp.createTemp('cb_ax_');
       try {
-        for (var i = 0; i < 30; i++) {
-          File(
-            '${dir.path}${Platform.pathSeparator}file_$i.txt',
-          ).writeAsStringSync('ax');
+        final display = tester.view.display;
+        for (final name in axFileNames(
+          display.size / display.devicePixelRatio,
+        )) {
+          File(p.join(dir.path, name)).writeAsStringSync('ax');
         }
         Directory('${dir.path}${Platform.pathSeparator}sub').createSync();
 
@@ -345,6 +346,14 @@ void main() {
         final position = tester.state<ScrollableState>(fileViewport).position;
         phase = _enterPhase('scroll-forward');
         final beforeScroll = position.pixels;
+        expect(
+          position.extentAfter,
+          greaterThan(0),
+          reason:
+              'AX fixture must leave room to scroll after arrow keys: '
+              '${position.axis} offset=$beforeScroll max=${position.maxScrollExtent} '
+              'viewport=${tester.getSize(fileViewport)}',
+        );
         await scrollE2EViewportWithWheel(tester, fileViewport, 100, ticks: 4);
         final afterForward = position.pixels;
         expect(

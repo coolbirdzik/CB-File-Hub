@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cb_file_manager/models/database/sqlite_database_provider.dart';
+import 'package:cb_file_manager/services/video_library_cache_service.dart';
 import 'package:cb_file_manager/services/video_library_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +40,55 @@ void main() {
         .setMockMethodCallHandler(pathProviderChannel, null);
     await testRoot.delete(recursive: true);
   });
+
+  test(
+    'stream includes nested and manual files once, skipping hidden names',
+    () async {
+      final service = VideoLibraryService();
+      final root = await Directory(path.join(testRoot.path, 'stream')).create();
+      final nested = await Directory(path.join(root.path, 'nested')).create();
+      final video = await File(path.join(nested.path, 'movie.MP4')).create();
+      await File(path.join(root.path, '.ignored.mp4')).create();
+      await File(path.join(root.path, 'note.txt')).create();
+      final manual = await File(path.join(testRoot.path, 'other.mp4')).create();
+      final library = (await service.createLibrary(
+        name: 'Streaming',
+        directories: [root.path, nested.path],
+      ))!;
+      await service.addFileToLibrary(library.id, video.path);
+      await service.addFileToLibrary(library.id, manual.path);
+      expect(
+        await service.streamLibraryFiles(library.id).toList(),
+        unorderedEquals([video.path, manual.path]),
+      );
+    },
+  );
+
+  test(
+    'cache validation continues past a missing batch and drops duplicates',
+    () async {
+      final cache = VideoLibraryCacheService.instance;
+      final a = await File(path.join(testRoot.path, 'first.mp4')).create();
+      final b = File(path.join(testRoot.path, 'last.mp4'));
+      await cache.saveFiles(807, [
+        a.path,
+        for (var i = 0; i < 1200; i++)
+          path.join(testRoot.path, 'missing-$i.mp4'),
+        b.path,
+        a.path,
+      ]);
+      final entries = StreamIterator(cache.loadCachedFiles(807));
+      addTearDown(entries.cancel);
+      expect(await entries.moveNext(), isTrue);
+      expect(entries.current, a.path);
+      // If the entire cache was validated up front the last file would be
+      // missing. Create it only after the first result reaches the consumer.
+      await b.create();
+      expect(await entries.moveNext(), isTrue);
+      expect(entries.current, b.path);
+      expect(await entries.moveNext(), isFalse);
+    },
+  );
 
   test(
     'submitted search can reload videos added after the previous listing',

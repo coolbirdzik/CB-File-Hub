@@ -42,52 +42,44 @@ class VideoLibraryCacheService {
     return File('${dir.path}/${_cacheFileName(libraryId)}');
   }
 
-  /// Load cached file paths for a library. Returns null if no cache exists.
-  /// Paths are validated — only existing files are returned.
-  ///
-  /// File existence checks are batched in parallel for performance
-  /// (up to [_existsParallelism] concurrent checks).
-  static const int _existsParallelism = 50;
-
-  Future<List<String>?> loadCachedFiles(int libraryId) async {
+  /// Validate a screenful first. Keep native batches large after that, but
+  /// bound concurrent filesystem calls when falling back to Dart.
+  Stream<String> loadCachedFiles(int libraryId) async* {
+    final List<String> paths;
     try {
       final file = await _cacheFile(libraryId);
-      if (!await file.exists()) return null;
-
+      if (!await file.exists()) return;
       final content = await file.readAsString();
-      final data = jsonDecode(content) as Map<String, dynamic>;
-      final paths = (data['files'] as List?)?.cast<String>() ?? [];
-
-      if (paths.isEmpty) return <String>[];
-
-      final native = await NativeFs.filesExist(paths);
-      if (native != null) {
-        return [
-          for (var i = 0; i < paths.length; i++)
-            if (native[i]) paths[i],
-        ];
-      }
-
-      // Validate file existence in parallel batches for performance.
-      // Sequential checks on 5000+ files are extremely slow, especially
-      // across multiple drives.
-      final validPaths = <String>[];
-      for (int i = 0; i < paths.length; i += _existsParallelism) {
-        final batch = paths.skip(i).take(_existsParallelism).toList();
-        final results = await Future.wait(batch.map((p) => File(p).exists()));
-        for (int j = 0; j < batch.length; j++) {
-          if (results[j]) {
-            validPaths.add(batch[j]);
-          }
-        }
-      }
-      return validPaths;
+      paths = content.length > 65536
+          ? await compute(_decodePaths, content)
+          : _decodePaths(content);
     } catch (e) {
-      debugPrint(
-        'VideoLibraryCache: failed to load cache for library $libraryId: $e',
-      );
-      return null;
+      debugPrint('VideoLibraryCache: failed to read library $libraryId: $e');
+      return;
     }
+
+    var offset = 0;
+    var batchSize = 48;
+    while (offset < paths.length) {
+      final batch = paths.sublist(
+        offset,
+        (offset + batchSize).clamp(0, paths.length),
+      );
+      offset += batch.length;
+      final native = await NativeFs.filesExist(batch);
+      final exists =
+          native ?? await Future.wait(batch.map((p) => File(p).exists()));
+      for (var i = 0; i < batch.length; i++) {
+        if (exists[i]) yield batch[i];
+      }
+      batchSize = native == null ? 48 : 512;
+    }
+  }
+
+  static List<String> _decodePaths(String content) {
+    final data = jsonDecode(content) as Map<String, dynamic>;
+    // Older caches may contain duplicate manual and scanned entries.
+    return (data['files'] as List).cast<String>().toSet().toList();
   }
 
   /// Save the file list for a library to disk cache.
@@ -99,7 +91,10 @@ class VideoLibraryCacheService {
         'savedAt': DateTime.now().toIso8601String(),
         'files': filePaths,
       };
-      await file.writeAsString(jsonEncode(data));
+      final content = filePaths.length > 512
+          ? await compute(jsonEncode, data)
+          : jsonEncode(data);
+      await file.writeAsString(content);
     } catch (e) {
       debugPrint(
         'VideoLibraryCache: failed to save cache for library $libraryId: $e',

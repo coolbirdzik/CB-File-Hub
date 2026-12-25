@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common/sqflite_logger.dart';
 import 'package:cb_file_manager/services/torrent/torrent_metainfo.dart';
 import 'package:cb_file_manager/services/torrent/torrent_repository.dart';
+import 'package:cb_file_manager/services/torrent/torrent_sort.dart';
 import 'package:cb_file_manager/services/torrent/magnet_link.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
 import 'torrent_fixtures.dart';
@@ -138,6 +139,20 @@ void main() {
     expect(paths.toSet(), hasLength(2050));
     expect(await repo.knownFileNames(), hasLength(2050));
     expect((await repo.page()).entries, hasLength(80));
+  });
+
+  test('upgrades a ready library and keeps search keys in sync', () async {
+    final info = TorrentMetainfo.parse(torrentBytes(name: 'Cà phê.mp4'));
+    await repo.import(info, '/archive', '/source', 10, 200);
+    await db.execute('DROP INDEX torrent_search');
+    await repo.initialize();
+    expect((await repo.page(query: 'phe ca phe')).total, 1);
+    await repo.update(info.hash, {'name': 'New title', 'group_name': 'Đêm'});
+    expect((await repo.page(query: 'phe')).total, 0);
+    expect(
+      (await repo.page(query: 'dem title')).entries.single.hash,
+      info.hash,
+    );
   });
 
   test('migrates the previous index without losing entries', () async {
@@ -470,6 +485,28 @@ void main() {
       expect(regex.total, 500);
       expect(regex.entries.first.name, 'Torrent 4199');
       expect(regex.entries.last.name, 'Torrent 4009');
+      final byProperty = await repo.page(
+        query: r'^Torrent ',
+        useRegex: true,
+        detailSort: const TorrentSort('torrentCreated', ascending: false),
+        category: 'video',
+        offset: 501,
+        limit: 1000,
+      );
+      expect(byProperty.total, 2500);
+      expect(byProperty.entries.map((e) => e.name), [
+        for (var i = 0; i < 1000; i++) 'Torrent ${3996 - i * 2}',
+      ]);
+      var checks = 0;
+      final cancelled = await repo.page(
+        query: 'Torrent',
+        useRegex: true,
+        isCancelled: () => ++checks > 520,
+      );
+      expect(cancelled.total, 0);
+      expect(cancelled.entries, isEmpty);
+      // The cursor must be closed after cancellation and the connection usable.
+      expect((await repo.page(query: '4999 torrent')).total, 1);
       expect(
         (await repo.page(
           query: '.',

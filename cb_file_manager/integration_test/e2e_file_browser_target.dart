@@ -4,6 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'e2e_wait.dart';
 
+/// Desktop List fills 40 px rows in columns at least 260 px wide. Allow two
+/// extra columns for the four 100 px wheel ticks, even in a maximized window.
+/// Keep filler after the image and video samples in name order.
+Iterable<String> axFileNames(Size logicalSize) sync* {
+  final rows = (logicalSize.height / 40).ceil();
+  final columns = (logicalSize.width / 260).ceil();
+  yield 'file_0.txt';
+  for (var i = 1; i < rows * (columns + 2); i++) {
+    yield 'scroll_$i.txt';
+  }
+}
+
 /// The file browser paints text below a separate pointer interaction layer.
 /// Target the actual row by filesystem identity, not the decorative label.
 Finder fileBrowserItemForE2EPath(String path) => find.byWidgetPredicate(

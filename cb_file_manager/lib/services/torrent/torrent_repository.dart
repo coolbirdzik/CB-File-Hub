@@ -15,7 +15,7 @@ import 'qbittorrent_resume.dart';
 /// The index lives in the app database; metainfo and payloads may live on any
 /// user-selected volume. Queries never materialize the whole library.
 class TorrentRepository {
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
   static const _additionalColumns = {
     'upload_speed': 'INTEGER NOT NULL DEFAULT 0',
     'uploaded_bytes': 'INTEGER',
@@ -119,6 +119,10 @@ class TorrentRepository {
       'torrent_size ON torrents(total_bytes, hash)',
       'torrent_added ON torrents(added_at, hash)',
       'torrent_modified ON torrents(COALESCE(modified_at, added_at), hash)',
+      // Scan just the folded keys in display order for live substring search.
+      // The existing ascending index reverses the hash tie-break on DESC.
+      'torrent_search ON torrents(COALESCE(modified_at, added_at) DESC, '
+          'hash, search_name, search_group)',
       'torrent_type_sort ON torrents(category, COALESCE(sort_name, lower(name)), hash)',
     ]) {
       await db.execute('CREATE INDEX IF NOT EXISTS $definition');
@@ -141,6 +145,7 @@ class TorrentRepository {
       'torrent_size',
       'torrent_added',
       'torrent_modified',
+      'torrent_search',
       'torrent_type_sort',
       'torrent_source_hash',
     };
@@ -567,14 +572,17 @@ class TorrentRepository {
     final regex = useRegex && query.trim().isNotEmpty
         ? RegExp(query.trim(), caseSensitive: false)
         : null;
+    if (isCancelled?.call() ?? false) return const TorrentPage([], 0);
     if (regex == null && query.trim().isNotEmpty) {
-      for (final word in TextUtils.searchKey(
-        query,
-      ).split(' ').where((s) => s.isNotEmpty)) {
+      // Check longer (typically more selective) terms first. A word cannot
+      // cross the space separating name and group.
+      final words = TextUtils.searchWords(query).toSet().toList()
+        ..sort((a, b) => b.length.compareTo(a.length));
+      for (final word in words) {
         final n = args.length + 1;
         final text =
-            "instr(COALESCE(search_name, lower(name)) || ' ' || "
-            "COALESCE(search_group, lower(group_name)), ?$n) > 0";
+            '(instr(COALESCE(search_name, lower(name)), ?$n) > 0 OR '
+            'instr(COALESCE(search_group, lower(group_name)), ?$n) > 0)';
         // Short digit runs like "222" occur somewhere in ~1% of hex info
         // hashes, so a substring match on the hash floods results with
         // unrelated torrents. Only a hash prefix of 8+ hex digits counts.
@@ -586,6 +594,9 @@ class TorrentRepository {
         args.add(word);
       }
     }
+    final searchIndex = where.isNotEmpty && status == null && category == null
+        ? 'INDEXED BY torrent_search'
+        : '';
     if (status != null) {
       where.add('status = ?${args.length + 1}');
       args.add(status);
@@ -618,40 +629,61 @@ class TorrentRepository {
       final trimmed = query.trim().toLowerCase();
       final hashPrefix = _isHashPrefix(trimmed) ? trimmed : null;
       return db.runAppTransaction((txn) async {
-        final entries = <TorrentEntry>[];
-        var count = 0, scanned = 0;
-        while (true) {
-          if (isCancelled?.call() ?? false) return const TorrentPage([], 0);
-          final rows = await txn.rawQuery(
-            'SELECT * FROM torrents $clause ORDER BY $order, hash LIMIT 256 OFFSET ?',
-            [...args, scanned],
-          );
-          if (rows.isEmpty) break;
-          scanned += rows.length;
-          for (final row in rows) {
-            final hash = row['hash'] as String;
-            if (![
-                  'name',
-                  'group_name',
-                ].any((field) => regex.hasMatch(row[field] as String)) &&
+        if (isCancelled?.call() ?? false) return const TorrentPage([], 0);
+        // Run the ordered scan once. In particular, a property sort must not
+        // sort the entire library again for each buffer of candidate names.
+        final ids = <int>[];
+        var count = 0;
+        final cursor = await txn.rawQueryCursor(
+          'SELECT rowid AS id, name, group_name${hashPrefix == null ? '' : ', hash'} '
+          'FROM torrents $clause ORDER BY $order, hash',
+          args,
+          bufferSize: 512,
+        );
+        try {
+          while (await cursor.moveNext()) {
+            if (isCancelled?.call() ?? false) return const TorrentPage([], 0);
+            final row = cursor.current;
+            if (!regex.hasMatch(row['name'] as String) &&
+                !regex.hasMatch(row['group_name'] as String) &&
                 !(hashPrefix != null &&
-                    hash.toLowerCase().startsWith(hashPrefix))) {
+                    (row['hash'] as String).toLowerCase().startsWith(
+                      hashPrefix,
+                    ))) {
               continue;
             }
-            if (count >= start && entries.length < take) {
-              entries.add(TorrentEntry.fromMap(row));
-            }
+            if (count >= start && ids.length < take) ids.add(row['id'] as int);
             count++;
           }
+        } finally {
+          await cursor.close();
         }
-        return TorrentPage(entries, count);
+        // Fetch wide rows only for this page, in the same snapshot. Stay
+        // below the SQLite variable limit even with a 1000-row page.
+        final entries = <int, TorrentEntry>{};
+        for (var i = 0; i < ids.length; i += 500) {
+          if (isCancelled?.call() ?? false) return const TorrentPage([], 0);
+          final batch = ids.skip(i).take(500).toList();
+          final rows = await txn.rawQuery(
+            'SELECT rowid AS id, * FROM torrents WHERE rowid IN '
+            '(${List.filled(batch.length, '?').join(',')})',
+            batch,
+          );
+          for (final row in rows) {
+            entries[row['id'] as int] = TorrentEntry.fromMap(row);
+          }
+        }
+        return TorrentPage([for (final id in ids) entries[id]!], count);
       });
     }
     // One SELECT keeps count/page on the same snapshot without BEGIN IMMEDIATE.
     // Numbered parameters let both subqueries reuse the filters' bindings.
+    final pageIndex = detailSort == null && sort == SortOption.dateDesc
+        ? searchIndex
+        : '';
     final rows = await db.rawQuery(
-      '''WITH total AS (SELECT COUNT(*) AS n FROM torrents $clause),
-      page AS (SELECT * FROM torrents $clause ORDER BY $order, hash
+      '''WITH total AS (SELECT COUNT(*) AS n FROM torrents $searchIndex $clause),
+      page AS (SELECT * FROM torrents $pageIndex $clause ORDER BY $order, hash
         LIMIT ?${args.length + 1} OFFSET ?${args.length + 2})
       SELECT page.*, total.n AS _page_total
       FROM total LEFT JOIN page ON 1

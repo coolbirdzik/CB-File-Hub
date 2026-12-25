@@ -374,9 +374,6 @@ class _VideoLibraryFilesScreenState extends State<VideoLibraryFilesScreen> {
       _liveSearchSource = null;
       _isSearchLoading = false;
     });
-    // Clear both memory and disk cache before re-scanning
-    await VideoLibraryNavigationBloc.invalidateCache(widget.library.id);
-    if (!mounted) return;
     _bloc.refreshLibrary();
     if (_activeSearchTags.isNotEmpty) {
       await _applyTagSearch(List.of(_activeSearchTags), false);
@@ -795,11 +792,15 @@ class _VideoLibraryFilesScreenState extends State<VideoLibraryFilesScreen> {
 
   List<FileSystemEntity> _visibleFilesForState(FileNavigationState state) {
     final trimmedQuery = _searchQuery.trim();
-    final sourceFiles = (_liveSearchSource ?? state.files)
-        .where(
-          (entity) => !SearchQuery.isRemovedPath(entity.path, _removedPaths),
-        )
-        .toList();
+    final source = _liveSearchSource ?? state.files;
+    final sourceFiles = _removedPaths.isEmpty
+        ? source
+        : source
+              .where(
+                (entity) =>
+                    !SearchQuery.isRemovedPath(entity.path, _removedPaths),
+              )
+              .toList();
     if (_activeSearchTags.isNotEmpty) {
       final matchedPaths = _tagMatchedPaths ?? const <String>{};
       return sourceFiles
@@ -1072,7 +1073,19 @@ class _VideoLibraryFilesScreenState extends State<VideoLibraryFilesScreen> {
       );
     }
 
-    return _buildFileView(state, keyboardController);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _buildFileView(state, keyboardController),
+        if (state.isLoading)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: LinearProgressIndicator(minHeight: 2)),
+          ),
+      ],
+    );
   }
 
   Widget _buildFileView(

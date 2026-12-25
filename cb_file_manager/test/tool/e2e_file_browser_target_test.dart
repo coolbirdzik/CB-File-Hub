@@ -12,12 +12,17 @@ import '../../integration_test/e2e_wait.dart';
 import '../support/file_browser_drag_harness.dart';
 
 void main() {
-  for (final mode in [ViewMode.details, ViewMode.list, ViewMode.grid]) {
+  for (final (mode, size) in const [
+    (ViewMode.details, Size(1280, 600)),
+    (ViewMode.list, Size(1280, 600)),
+    (ViewMode.list, Size(1920, 1080)),
+    (ViewMode.grid, Size(1280, 600)),
+  ]) {
     testWidgets(
-      'semantics probe selects and scrolls browser rows in ${mode.name}',
+      'semantics probe selects and scrolls browser rows in ${mode.name} at $size',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
-        tester.view.physicalSize = const Size(1280, 600);
+        tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -35,9 +40,8 @@ void main() {
             child: FileBrowserDragHarness(
               key: key,
               files: [
-                file,
-                for (var i = 1; i < 60; i++)
-                  File(p.join(folder, 'file_$i.txt')),
+                for (final name in axFileNames(size))
+                  File(p.join(folder, name)),
               ],
               destination: Directory(p.join(folder, 'sub')),
               mode: mode,
@@ -61,6 +65,7 @@ void main() {
         });
         expect(viewport, findsOneWidget);
         final position = tester.state<ScrollableState>(viewport).position;
+        expect(position.extentAfter, greaterThanOrEqualTo(400));
         final start = position.pixels;
         await scrollE2EViewportWithWheel(tester, viewport, 100, ticks: 4);
         final forward = position.pixels;

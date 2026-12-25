@@ -1932,6 +1932,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('live search coalesces typing and defers progress refresh', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(find.byKey(const ValueKey('shared-search-action')));
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<SearchTextField>(find.byType(SearchTextField).first)
+        .controller!;
+    repo.queries.clear();
+    final held = repo.held['Torrent 17'] = Completer<TorrentPage>();
+    controller.text = 'Torrent 1';
+    await tester.pump(const Duration(milliseconds: 40));
+    controller.text = 'Torrent 17';
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(repo.queries, ['Torrent 17']);
+    (service as _Service).emitChange();
+    await tester.pump(const Duration(milliseconds: 710));
+    expect(repo.queries, ['Torrent 17']);
+    repo.held.clear();
+    held.complete(const TorrentPage([], 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 710));
+    await tester.pumpAndSettle();
+    expect(repo.queries, ['Torrent 17', 'Torrent 17']);
+    expect(find.text('1–11 of 11 torrents'), findsOneWidget);
+  });
+
   testWidgets('live search ignores selection changes and drops stale replies', (
     tester,
   ) async {

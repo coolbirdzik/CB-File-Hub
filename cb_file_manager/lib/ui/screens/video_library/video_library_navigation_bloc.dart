@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:path/path.dart' as path;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cb_file_manager/helpers/core/filesystem_sorter.dart';
@@ -26,10 +25,11 @@ import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
 /// ```
 class VideoLibraryNavigationBloc
     extends Bloc<FileNavigationEvent, FileNavigationState> {
-  final VideoLibraryService _libraryService = VideoLibraryService();
-  final VideoLibraryCacheService _cacheService =
-      VideoLibraryCacheService.instance;
+  final VideoLibraryService _libraryService;
+  final VideoLibraryCacheService _cacheService;
   final int libraryId;
+  int _request = 0;
+  bool _scanning = false;
 
   /// In-memory cache: libraryId → cached files list (mirrors disk cache).
   /// Used for fast in-session reuse. Disk cache is the source of truth.
@@ -38,7 +38,11 @@ class VideoLibraryNavigationBloc
   VideoLibraryNavigationBloc({
     required this.libraryId,
     FileNavigationState? initialState,
-  }) : super(
+    VideoLibraryService? libraryService,
+    VideoLibraryCacheService? cacheService,
+  }) : _libraryService = libraryService ?? VideoLibraryService(),
+       _cacheService = cacheService ?? VideoLibraryCacheService.instance,
+       super(
          initialState ??
              FileNavigationState.initial('#video-library/$libraryId'),
        ) {
@@ -59,8 +63,6 @@ class VideoLibraryNavigationBloc
 
   /// Refresh the library's files — forces disk re-scan and clears disk cache.
   void refreshLibrary() {
-    // Invalidate disk cache so we get fresh data
-    _cacheService.invalidateLibrary(libraryId);
     add(
       FileNavigationRefresh('#video-library/$libraryId', isVirtualPath: true),
     );
@@ -83,208 +85,128 @@ class VideoLibraryNavigationBloc
   Future<void> _onLoad(
     FileNavigationLoad event,
     Emitter<FileNavigationState> emit,
-  ) async {
-    final totalSw = Stopwatch()..start();
-    AppLogger.perf('Starting video library load libraryId=$libraryId');
-
-    // 1. Check in-memory cache first (fastest)
-    final memCached = _memoryCache[libraryId];
-    if (memCached != null && memCached.isNotEmpty) {
-      AppLogger.perf('Video library memory cache hit for libraryId=$libraryId');
-      final sorted = await FileSystemSorter.sortFiles(
-        memCached,
-        state.sortOption,
-      );
-      emit(
-        state.copyWith(
-          isLoading: false,
-          files: sorted,
-          folders: const [],
-          currentPath: Directory(event.path),
-          error: null,
-        ),
-      );
-      _prefetchThumbnails(sorted, event.path);
-      return;
-    }
-
-    // 2. Check disk cache
-    final diskCached = await _cacheService.loadCachedFiles(libraryId);
-    if (diskCached != null && diskCached.isNotEmpty) {
-      AppLogger.perf('Video library disk cache hit for libraryId=$libraryId');
-      final files = diskCached.map((p) => File(p)).toList();
-      _memoryCache[libraryId] = files; // promote to memory
-      final sorted = await FileSystemSorter.sortFiles(files, state.sortOption);
-      emit(
-        state.copyWith(
-          isLoading: false,
-          files: sorted,
-          folders: const [],
-          currentPath: Directory(event.path),
-          error: null,
-        ),
-      );
-      _prefetchThumbnails(sorted, event.path);
-      return;
-    }
-
-    // 3. Cache miss — scan from disk
-    emit(state.copyWith(isLoading: true, currentPath: Directory(event.path)));
-
-    try {
-      // Stream files so UI updates progressively as each directory is scanned.
-      //
-      // Optimization: skip per-batch stat/cache rebuild for progressive
-      // emissions. Cache miss → full scan only triggers stat for sort options
-      // that need it (date, size, attributes). All other sort options use
-      // fast in-memory sort that doesn't need filesystem I/O.
-      final List<File> files = [];
-      int nextEmitAt = 50; // first batch at 50 for quick initial display
-
-      await for (final path in _libraryService.streamLibraryFiles(libraryId)) {
-        if (isClosed) return;
-
-        files.add(File(path));
-
-        // Emit progressive state at adaptive intervals.
-        // Use _needsStatsForSortOption to avoid expensive stat() calls on
-        // every batch emission when the sort option doesn't require file stats.
-        if (files.length >= nextEmitAt) {
-          final needsStats = _needsStatsForSortOption(state.sortOption);
-          final sorted = needsStats
-              ? await FileSystemSorter.sortFiles(
-                  List<File>.from(files),
-                  state.sortOption,
-                )
-              : _fastSortFiles(files, state.sortOption);
-
-          emit(
-            state.copyWith(isLoading: true, files: sorted, folders: const []),
-          );
-
-          // Increase batch size as list grows: 50 → 200 → 500 → 1000
-          if (files.length < 200) {
-            nextEmitAt = files.length + 150;
-          } else if (files.length < 1000) {
-            nextEmitAt = files.length + 500;
-          } else {
-            nextEmitAt = files.length + 1000;
-          }
-        }
-      }
-
-      // Final full sort (always needs stats for correctness)
-      final sortedFiles = await FileSystemSorter.sortFiles(
-        files,
-        state.sortOption,
-      );
-
-      if (isClosed) return;
-      emit(
-        state.copyWith(
-          isLoading: false,
-          files: sortedFiles,
-          folders: const [],
-          error: null,
-        ),
-      );
-
-      // Save to memory + disk cache for future re-opens
-      _memoryCache[libraryId] = files;
-      await _cacheService.saveFiles(
-        libraryId,
-        files.map((f) => f.path).toList(),
-      );
-
-      // Persist file count to config table so VideoHubScreen can show
-      // cached counts instantly without a second filesystem scan.
-      _libraryService.updateCachedLibraryVideoCount(libraryId, files.length);
-
-      AppLogger.perf('UI ready total=${totalSw.elapsedMilliseconds}ms');
-
-      // Thumbnail prefetch — same pattern as regular folders
-      _prefetchThumbnails(sortedFiles, event.path);
-
-      AppLogger.perf('Complete total=${totalSw.elapsedMilliseconds}ms');
-    } catch (e) {
-      AppLogger.error('VideoLibraryNavigationBloc._onLoad failed', error: e);
-      emit(state.copyWith(isLoading: false, error: e.toString()));
-    }
-  }
+  ) => _loadFiles(event.path, emit);
 
   Future<void> _onRefresh(
     FileNavigationRefresh event,
     Emitter<FileNavigationState> emit,
-  ) async {
-    emit(state.copyWith(isLoading: true));
+  ) => _loadFiles(
+    event.path,
+    emit,
+    refresh: true,
+    regenerate: event.forceRegenerateThumbnails,
+  );
+
+  Future<void> _loadFiles(
+    String path,
+    Emitter<FileNavigationState> emit, {
+    bool refresh = false,
+    bool regenerate = false,
+  }) async {
+    final request = ++_request;
+    bool active() => request == _request && !isClosed && !emit.isDone;
+    _scanning = true;
+    emit(
+      state.copyWith(
+        isLoading: true,
+        currentPath: Directory(path),
+        error: null,
+      ),
+    );
+
+    final files = <File>[];
+    Timer? previewTimer;
+    // Keep the previous grid intact during refresh. On first open append in
+    // discovery order, so scrolling doesn't jump with every new batch.
+    final showPreview = state.files.isEmpty;
+    var displayed = 0;
+    void preview() {
+      previewTimer?.cancel();
+      previewTimer = null;
+      if (!active() || !showPreview || displayed == files.length) return;
+      displayed = files.length;
+      emit(state.copyWith(files: List<File>.of(files), folders: const []));
+    }
+
+    Future<void> read(Stream<String> paths) async {
+      await emit.onEach<String>(
+        paths.takeWhile((_) => active()),
+        onData: (entry) {
+          files.add(File(entry));
+          if (!showPreview) return;
+          if (displayed == 0 && files.length == 48) {
+            preview();
+          } else {
+            previewTimer ??= Timer(
+              Duration(milliseconds: displayed == 0 ? 50 : 200),
+              preview,
+            );
+          }
+        },
+      );
+    }
 
     try {
-      final List<File> files = [];
-      int nextEmitAt = 50;
+      if (refresh) {
+        _memoryCache.remove(libraryId);
+        await _cacheService.invalidateLibrary(libraryId);
+        if (!active()) return;
+      }
+      final cached = refresh ? null : _memoryCache[libraryId];
+      if (cached != null && cached.isNotEmpty) {
+        files.addAll(cached);
+      } else if (!refresh) {
+        await read(_cacheService.loadCachedFiles(libraryId));
+        if (!active()) return;
+      }
+      final scan = files.isEmpty;
+      if (scan) {
+        await read(_libraryService.streamLibraryFiles(libraryId));
+        if (!active()) return;
+      }
 
-      await for (final path in _libraryService.streamLibraryFiles(libraryId)) {
-        if (isClosed) return;
+      // Sorting by date, size or media properties can be slower than scanning.
+      // Show the first results while it runs, and sort the full list only once
+      // unless the user changes the order during the sort.
+      previewTimer?.cancel();
+      if (files.length > 48 || FileSystemSorter.needsStats(state.sortOption)) {
+        preview();
+      }
+      late List<File> sorted;
+      SortOption option;
+      do {
+        option = state.sortOption;
+        sorted = await FileSystemSorter.sortFiles(files, option);
+        if (!active()) return;
+      } while (option != state.sortOption);
 
-        files.add(File(path));
-
-        // Emit progressive state at adaptive intervals.
-        // Skip expensive stat() calls when sort option doesn't need them.
-        if (files.length >= nextEmitAt) {
-          final needsStats = _needsStatsForSortOption(state.sortOption);
-          final sorted = needsStats
-              ? await FileSystemSorter.sortFiles(
-                  List<File>.from(files),
-                  state.sortOption,
-                )
-              : _fastSortFiles(files, state.sortOption);
-
-          emit(
-            state.copyWith(isLoading: true, files: sorted, folders: const []),
+      _scanning = false;
+      _memoryCache[libraryId] = sorted;
+      emit(state.copyWith(isLoading: false, files: sorted, folders: const []));
+      if (regenerate) {
+        VideoThumbnailHelper.regenerateThumbnailsForDirectory(path);
+      } else {
+        _prefetchThumbnails(sorted, path);
+      }
+      if (scan) {
+        await _cacheService.saveFiles(
+          libraryId,
+          sorted.map((f) => f.path).toList(),
+        );
+        if (active()) {
+          await _libraryService.updateCachedLibraryVideoCount(
+            libraryId,
+            sorted.length,
           );
-
-          // Increase batch size as list grows
-          if (files.length < 200) {
-            nextEmitAt = files.length + 150;
-          } else if (files.length < 1000) {
-            nextEmitAt = files.length + 500;
-          } else {
-            nextEmitAt = files.length + 1000;
-          }
         }
       }
-
-      final sortedFiles = await FileSystemSorter.sortFiles(
-        files,
-        state.sortOption,
-      );
-
-      if (isClosed) return;
-      emit(
-        state.copyWith(
-          isLoading: false,
-          files: sortedFiles,
-          folders: const [],
-          error: null,
-        ),
-      );
-
-      // Save refreshed results and count for future fast loads.
-      _memoryCache[libraryId] = files;
-      await _cacheService.saveFiles(
-        libraryId,
-        files.map((f) => f.path).toList(),
-      );
-      _libraryService.updateCachedLibraryVideoCount(libraryId, files.length);
-
-      // Thumbnail prefetch
-      if (event.forceRegenerateThumbnails) {
-        VideoThumbnailHelper.regenerateThumbnailsForDirectory(event.path);
-      } else {
-        _prefetchThumbnails(sortedFiles, event.path);
-      }
     } catch (e) {
-      AppLogger.error('VideoLibraryNavigationBloc._onRefresh failed', error: e);
+      if (!active()) return;
+      AppLogger.error('Video library load failed', error: e);
       emit(state.copyWith(isLoading: false, error: e.toString()));
+    } finally {
+      previewTimer?.cancel();
+      if (request == _request) _scanning = false;
     }
   }
 
@@ -308,17 +230,19 @@ class VideoLibraryNavigationBloc
   ) async {
     // The saved sort arrives before the first load. Clearing isLoading on the
     // still-empty list showed "no videos" until the library load emitted.
-    if (state.files.isEmpty) {
+    if (_scanning || state.files.isEmpty) {
       emit(state.copyWith(sortOption: event.sortOption));
       return;
     }
-    emit(state.copyWith(isLoading: true));
+    final request = ++_request;
+    emit(state.copyWith(isLoading: true, sortOption: event.sortOption));
 
     final sortedFiles = await FileSystemSorter.sortFiles(
       state.files.cast<File>(),
       event.sortOption,
     );
 
+    if (request != _request || isClosed || emit.isDone) return;
     emit(
       state.copyWith(
         isLoading: false,
@@ -378,81 +302,12 @@ class VideoLibraryNavigationBloc
     if (videoPaths.isEmpty) return;
     VideoThumbnailHelper.updateDisplayIndexMap(videoPaths);
     VideoThumbnailHelper.setCurrentDirectory(dirPath);
-    // Prefer a smaller, UI-friendly preload strategy on first load.
-    // Generating thumbnails for every item immediately can stall the event loop
-    // on large libraries, so we only prioritize the visible range and let the
-    // queue expand gradually.
+    // The helper eventually queues every path passed to it. Leave the rest
+    // to the lazily built tiles as they enter the viewport.
     VideoThumbnailHelper.optimizedBatchPreload(
-      videoPaths,
+      videoPaths.take(30).toList(),
       maxConcurrent: 2,
       visibleCount: 10,
     );
-  }
-
-  /// Returns true if the given sort option requires calling stat() on files.
-  /// Used to skip expensive per-batch filesystem I/O when not needed.
-  static bool _needsStatsForSortOption(SortOption option) {
-    if (option.metadataColumn != null) return true;
-    switch (option) {
-      case SortOption.dateAsc:
-      case SortOption.dateDesc:
-      case SortOption.sizeAsc:
-      case SortOption.sizeDesc:
-      case SortOption.dateCreatedAsc:
-      case SortOption.dateCreatedDesc:
-      case SortOption.attributesAsc:
-      case SortOption.attributesDesc:
-      case SortOption.dateAccessedAsc:
-      case SortOption.dateAccessedDesc:
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  /// Fast in-memory file sort that doesn't need filesystem I/O.
-  /// Only handles sort options that don't require stat() — for all others,
-  /// use FileSystemSorter.sortFiles() which is async and builds a stats cache.
-  static List<File> _fastSortFiles(List<File> files, SortOption sortOption) {
-    final sorted = List<File>.from(files);
-    switch (sortOption) {
-      case SortOption.nameAsc:
-        sorted.sort(
-          (a, b) => path.basename(a.path).compareTo(path.basename(b.path)),
-        );
-        break;
-      case SortOption.nameDesc:
-        sorted.sort(
-          (a, b) => path.basename(b.path).compareTo(path.basename(a.path)),
-        );
-        break;
-      case SortOption.typeAsc:
-        sorted.sort(
-          (a, b) => path.extension(a.path).compareTo(path.extension(b.path)),
-        );
-        break;
-      case SortOption.typeDesc:
-        sorted.sort(
-          (a, b) => path.extension(b.path).compareTo(path.extension(a.path)),
-        );
-        break;
-      case SortOption.extensionAsc:
-        sorted.sort(
-          (a, b) => path.extension(a.path).compareTo(path.extension(b.path)),
-        );
-        break;
-      case SortOption.extensionDesc:
-        sorted.sort(
-          (a, b) => path.extension(b.path).compareTo(path.extension(a.path)),
-        );
-        break;
-      default:
-        // Fallback: sort by name ascending for unknown/default options
-        sorted.sort(
-          (a, b) => path.basename(a.path).compareTo(path.basename(b.path)),
-        );
-        break;
-    }
-    return sorted;
   }
 }
