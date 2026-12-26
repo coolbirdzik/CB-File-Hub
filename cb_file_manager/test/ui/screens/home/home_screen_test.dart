@@ -228,6 +228,38 @@ void main() {
     expect(content.recentLoads, 0);
   });
 
+  testWidgets(
+    'Pinned keeps its semantics when recent folders appear and hide',
+    (tester) async {
+      final visibility = Completer<bool>();
+      content.visibility = () => visibility.future;
+      await mount(tester);
+      final heading = find.text('Pinned');
+      final hint = find.textContaining('Pin your favorite folders');
+      final headingId = tester.getSemantics(heading).id;
+      final hintId = tester.getSemantics(hint).id;
+      final photos = find.byKey(const ValueKey('home-photos'));
+      final photoElement = tester.element(photos);
+
+      void expectStableSections() {
+        expect(tester.getSemantics(heading).id, headingId);
+        expect(tester.getSemantics(hint).id, hintId);
+        expect(tester.element(photos), same(photoElement));
+      }
+
+      visibility.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Projects'), findsOneWidget);
+      expectStableSections();
+
+      content.visibility = () async => false;
+      UserPreferences.instance.showRecentFoldersOnHome.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Projects'), findsNothing);
+      expectStableSections();
+    },
+  );
+
   testWidgets('turning visibility off clears Home and rejects old previews', (
     tester,
   ) async {

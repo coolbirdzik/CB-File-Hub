@@ -199,10 +199,16 @@ class _HomeScreenState extends State<HomeScreen>
                         _enter(1, const HomeKeyboardTip()),
                         _enter(1, _buildQuickAccessSection(theme, l10n)),
                         const SizedBox(height: 28),
-                        if (_showRecentFolders) ...[
-                          _enter(1, _buildRecentSection(theme)),
-                          const SizedBox(height: 28),
-                        ],
+                        // Keep one slot while the preference loads. Otherwise
+                        // Flutter reuses the media and Pinned transitions for
+                        // different sections and recreates their semantics.
+                        if (_showRecentFolders)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 28),
+                            child: _enter(1, _buildRecentSection(theme)),
+                          )
+                        else
+                          const SizedBox.shrink(),
                         _enter(
                           2,
                           LayoutBuilder(
