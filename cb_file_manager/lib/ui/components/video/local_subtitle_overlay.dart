@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../services/media/local_subtitle_session.dart';
+import '../../../../services/media/mobile_subtitle_worker.dart';
+import '../../../../services/media/mobile_translation_packs.dart';
 import '../../../../services/media/media_kit_playback.dart';
 import '../../../../services/media/subtitle_services.dart';
 import '../../../../services/quest/link_vr_subtitles.dart';
@@ -97,7 +99,8 @@ class _LocalSubtitleOverlayState extends State<LocalSubtitleOverlay> {
       preferences: services.preferences,
       models: services.models,
       cache: services.cache,
-      playbackModels: widget.continuous
+      wholeMedia: MobileSubtitleWorker.supported && widget.continuous,
+      playbackModels: widget.continuous && !MobileSubtitleWorker.supported
           ? context.read<PlaybackSubtitleModels?>()
           : null,
       continuous: widget.continuous,
@@ -145,10 +148,21 @@ class _LocalSubtitleOverlayState extends State<LocalSubtitleOverlay> {
                       session.original != session.text
                   ? '${session.original}\n${session.text}'.trim()
                   : session.text;
-              return SubtitleCaptionOverlay(
+              final overlay = SubtitleCaptionOverlay(
                 caption: caption,
+                googleTranslation:
+                    session.preferences.translationModel ==
+                        MobileTranslationPacks.id &&
+                    session.original != session.text,
                 controlsVisible: widget.controlsVisible,
                 progress: caption.isEmpty ? session.progress : null,
+              );
+              if (!MobileSubtitleWorker.supported || !widget.controlsVisible) {
+                return overlay;
+              }
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 58),
+                child: overlay,
               );
             },
           ),

@@ -98,6 +98,7 @@ android {
                     "-DCB_LLAMA_PACKAGE_ROOT=${layout.buildDirectory.dir("generated/llamaJniLibs").get().asFile.invariantSeparatorsPath}",
                 )
                 targets += "llama-server"
+                if (!isQuestBuild) targets += "cb_subtitles"
                 // Only the Quest build changes the CMake configuration, so the
                 // standard build keeps its existing .cxx cache.
                 if (isQuestBuild) {
@@ -179,6 +180,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.mlkit:translate:17.0.3")
     // Native player for PiP (Media3 ExoPlayer); the Quest VR player reuses it.
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-ui:1.3.1")

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../local_subtitle_session.dart';
 import '../media_kit_playback.dart';
+import '../mobile_subtitle_worker.dart';
 import '../subtitle_preferences.dart';
 import '../subtitle_services.dart';
 import '../subtitle_srt.dart';
@@ -153,10 +154,11 @@ class SubtitleBatchJobRunner {
       cache: services.cache,
       interactive: false,
       wholeMedia: true,
-      translationPool: _translationPool,
-      createWorker:
-          _workerPools[preferences.vad.forModel(preferences.speechModel)]!
-              .lease,
+      translationPool: MobileSubtitleWorker.supported ? null : _translationPool,
+      createWorker: MobileSubtitleWorker.supported
+          ? null
+          : _workerPools[preferences.vad.forModel(preferences.speechModel)]!
+                .lease,
     );
   }
 

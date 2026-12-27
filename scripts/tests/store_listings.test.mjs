@@ -91,7 +91,7 @@ test('Play artwork covers all languages with phone/tablet screenshots, feature g
   assert.deepEqual(Object.keys(images).sort(), ['en-US', 'tr-TR', 'vi', 'zh-CN']);
   for (const [language, groups] of Object.entries(images)) {
     assert.deepEqual(Object.fromEntries(Object.entries(groups).map(([type, files]) => [type, files.length])), {
-      phoneScreenshots: 4, sevenInchScreenshots: 4, featureGraphic: 1, icon: 1,
+      phoneScreenshots: 5, sevenInchScreenshots: 4, featureGraphic: 1, icon: 1,
     });
     for (const files of Object.values(groups)) {
       for (const file of files) {
@@ -195,7 +195,7 @@ test('every listing ships localized screenshots and the shared hero art', () => 
   }
 });
 
-test('subtitle descriptions disclose desktop support, model downloads and hardware-dependent speed', () => {
+test('subtitle descriptions disclose Android and desktop support, downloads and hardware-dependent speed', () => {
   const content = loadStoreListings();
   const play = loadGooglePlayListings();
   const wording = {
@@ -207,6 +207,7 @@ test('subtitle descriptions disclose desktop support, model downloads and hardwa
   const languages = { 'en-us': 'en-US', 'vi-vn': 'vi', 'tr-tr': 'tr-TR', 'zh-cn': 'zh-CN' };
   for (const [locale, patterns] of Object.entries(wording)) {
     const feature = content[locale].features[3];
+    assert.match(feature, /Android/, locale);
     for (const pattern of patterns) assert.match(feature, pattern, locale);
     assert.equal(play[languages[locale]].fullDescription, content[locale].description);
   }

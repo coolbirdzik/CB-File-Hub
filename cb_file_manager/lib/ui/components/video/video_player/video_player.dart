@@ -57,6 +57,8 @@ import 'video_player_utils.dart';
 import 'video_player_osd.dart';
 import 'video_performance_overlay.dart';
 import '../local_subtitle_overlay.dart';
+import '../mobile_subtitle_sheet.dart';
+import '../../../../services/media/mobile_subtitle_worker.dart';
 import '../subtitle_status_overlay.dart';
 import '../subtitle_settings_panel.dart';
 import '../../../../services/media/subtitle_services.dart';
@@ -1315,8 +1317,7 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
     );
     // Local files have their own surface/control layout. Mount the AI session
     // above both layouts so opening a file also starts subtitle generation.
-    if (widget.fileType == FileCategory.video &&
-        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (_aiSubtitlesAvailable) {
       return LocalSubtitleLayer(
         key: ValueKey(
           '${widget.file?.path ?? widget.smbMrl ?? widget.streamingUrl ?? _tempFile?.path}:${identityHashCode(_player)}',
@@ -1329,6 +1330,18 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
     }
     return playerWidget;
   }
+
+  bool get _mobileSubtitles =>
+      MobileSubtitleWorker.supported &&
+      !QuestPlatform.isQuest &&
+      MobileSubtitleWorker.accepts(widget.file?.path ?? widget.streamingUrl);
+
+  bool get _aiSubtitlesAvailable =>
+      widget.fileType == FileCategory.video &&
+      (Platform.isWindows ||
+          Platform.isLinux ||
+          Platform.isMacOS ||
+          _mobileSubtitles);
 
   Widget _buildLocalFilePlayer() {
     if (_hasError) return _buildErrorWidget(_errorMessage);
@@ -2641,34 +2654,47 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
                         fontSize: 12,
                       ),
                     ),
+                    if (_aiSubtitlesAvailable)
+                      Builder(
+                        builder: (inner) {
+                          final session = LocalSubtitleScope.of(inner);
+                          return IconButton(
+                            key: const ValueKey('mobile-ai-subtitles'),
+                            icon: const Icon(PhosphorIconsLight.subtitles),
+                            color: session?.preferences.enabled == true
+                                ? Colors.lightBlueAccent
+                                : Colors.white,
+                            tooltip: context.tr.aiSubtitles,
+                            onPressed: () =>
+                                showMobileSubtitles(context, session: session),
+                          );
+                        },
+                      ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
+                MobileVideoControlBar(
+                  playback: [
                     VideoPlayerControlButton(
                       icon: PhosphorIconsLight.skipBack,
                       onPressed: () => _seekBackward(10),
                       tooltip: context.tr.vpRewind10,
                     ),
-                    const SizedBox(width: 4),
                     _buildPlayPauseButton(),
-                    const SizedBox(width: 4),
                     VideoPlayerControlButton(
                       icon: PhosphorIconsLight.skipForward,
                       onPressed: () => _seekForward(10),
                       tooltip: context.tr.vpForward10,
                     ),
-                    const Spacer(),
-                    if (_hasPlaylist) ...[
-                      _buildPlaylistButton(),
-                      const SizedBox(width: 6),
-                    ],
+                  ],
+                  actions: [
+                    if (_hasPlaylist) _buildPlaylistButton(),
                     if (widget.allowMuting) _buildVolumeButtonOnly(),
-                    const SizedBox(width: 6),
-                    _buildAdvancedControlsMenu(),
-                    if (widget.allowFullScreen) ...[
-                      const SizedBox(width: 6),
+                    Builder(
+                      builder: (inner) =>
+                          _buildAdvancedControlsMenu(mobileContext: inner),
+                    ),
+                    if (widget.allowFullScreen)
                       VideoPlayerControlButton(
                         icon: _isFullScreen
                             ? PhosphorIconsLight.cornersIn
@@ -2679,7 +2705,6 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
                             ? 'Exit fullscreen'
                             : 'Enter fullscreen',
                       ),
-                    ],
                   ],
                 ),
               ],
@@ -3661,7 +3686,12 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
     if (!_cutMode) _toggleLosslessCut();
   }
 
-  VideoPlayerAdvancedMenu _buildAdvancedControlsMenu() {
+  VideoPlayerAdvancedMenu _buildAdvancedControlsMenu({
+    BuildContext? mobileContext,
+  }) {
+    final mobileSession = mobileContext == null
+        ? null
+        : LocalSubtitleScope.of(mobileContext);
     return VideoPlayerAdvancedMenu(
       onPlayPause: _togglePlayPause,
       onRewind: () => _seekBackward(10),
@@ -3678,9 +3708,11 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
       onMenuClosed: () => _setPlayerMenuOpen(false),
       onScreenshot: _takeScreenshot,
       onAudioTracks: _showAudioTrackDialog,
-      onSubtitles: (Platform.isWindows || Platform.isMacOS || Platform.isLinux)
-          ? _showAiSubtitleDialog
-          : _showSubtitleDialog,
+      onSubtitles: !_aiSubtitlesAvailable
+          ? _showSubtitleDialog
+          : _mobileSubtitles
+          ? () => showMobileSubtitles(context, session: mobileSession)
+          : _showAiSubtitleDialog,
       onSpeed: _showPlaybackSpeedDialog,
       // Horizon OS has no phone-style picture-in-picture.
       onPip: QuestPlatform.isQuest ? null : _togglePictureInPicture,
@@ -3690,11 +3722,7 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
           : null,
       onSleepTimer: _showSleepTimerDialog,
       onSettings: _showSettingsDialog,
-      hasSubtitles:
-          _subtitleTracks.isNotEmpty ||
-          Platform.isWindows ||
-          Platform.isMacOS ||
-          Platform.isLinux,
+      hasSubtitles: _subtitleTracks.isNotEmpty || _aiSubtitlesAvailable,
       playbackSpeed: _playbackSpeed,
       isPictureInPicture: _isPictureInPicture,
       isVrModeActive: _vrView.isActive,

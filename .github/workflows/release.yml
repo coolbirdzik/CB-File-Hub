@@ -1368,6 +1368,7 @@ jobs:
           GOOGLE_PLAY_PACKAGE_NAME: ${{ vars.GOOGLE_PLAY_PACKAGE_NAME || 'com.cbv.filehub' }}
           STORE_LISTINGS_DIR: store-submission/listings
           GOOGLE_PLAY_UPDATE_IMAGES: ${{ vars.GOOGLE_PLAY_UPDATE_IMAGES || 'true' }}
+          GOOGLE_PLAY_VIDEO_URL: ${{ vars.GOOGLE_PLAY_VIDEO_URL }}
         run: |
           EDIT_ID="$(node scripts/google_play_listings.mjs prepare)"
           echo "edit_id=$EDIT_ID" >> "$GITHUB_OUTPUT"

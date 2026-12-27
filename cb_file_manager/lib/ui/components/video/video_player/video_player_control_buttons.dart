@@ -39,6 +39,38 @@ class VideoPlayerVolumeSlider extends StatelessWidget {
   }
 }
 
+/// Keep the transport and action groups together without shrinking tap targets.
+/// The playlist, mute and fullscreen actions are optional.
+class MobileVideoControlBar extends StatelessWidget {
+  const MobileVideoControlBar({
+    super.key,
+    required this.playback,
+    required this.actions,
+  });
+
+  final List<Widget> playback;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.center,
+      spacing: 6,
+      overflowSpacing: 4,
+      children: [
+        for (final group in [playback, actions])
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 2,
+            children: group,
+          ),
+      ],
+    );
+  }
+}
+
 /// Reusable icon button for video player controls (play, pause, volume, etc.).
 class VideoPlayerControlButton extends StatelessWidget {
   final IconData icon;

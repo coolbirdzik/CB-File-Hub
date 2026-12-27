@@ -1,10 +1,13 @@
 import 'dart:ffi' show Abi;
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/language_controller.dart';
+import '../../models/local_ai/local_ai_advisor_model.dart';
 import '../local_ai/subtitle_model_catalog.dart';
+import 'mobile_translation_packs.dart';
 import 'subtitle_languages.dart';
 import 'subtitle_srt.dart';
 
@@ -34,7 +37,7 @@ enum SubtitleVad {
       SubtitleModelCatalog.usesVad(model) ? this : silero;
 }
 
-/// Shared by Settings and every desktop player, including a separate video window.
+/// Shared by Settings and players, including a separate desktop video window.
 class SubtitlePreferences extends ChangeNotifier {
   static SubtitlePreferences? _shared;
   static SubtitlePreferences shared(SharedPreferences prefs) {
@@ -47,10 +50,26 @@ class SubtitlePreferences extends ChangeNotifier {
 
   final SharedPreferences prefs;
   late String _snapshot = _signature;
-  SubtitlePreferences(this.prefs) {
+  final bool mobile;
+  SubtitlePreferences(this.prefs, {bool? mobile})
+    : mobile = mobile ?? (Platform.isAndroid || Platform.isIOS) {
     LanguageController().languageNotifier.addListener(_localeChanged);
   }
   static const followApp = 'app';
+  static const original = 'und';
+  static const mobileSpeechModels = [
+    'whisper/tiny',
+    'whisper/base',
+    'whisper/small',
+  ];
+  static const mobileTranslator = MobileTranslationPacks.id;
+  static final mobileGgufTranslators = {
+    for (final entry in SubtitleModelCatalog.forPurpose(
+      LocalModelPurpose.translation,
+    ))
+      entry.id: entry,
+  };
+  static const nativeTranslation = 'whisper/translate-en';
   static const defaultSpeechModel = 'whisper/large-v3-turbo-q5_0';
 
   /// The default before [defaultSpeechModel]; installing a model never
@@ -59,7 +78,14 @@ class SubtitlePreferences extends ChangeNotifier {
   static const _speechKey = 'ai_subtitles_speech';
 
   bool get enabled => prefs.getBool('ai_subtitles_enabled') ?? false;
-  String get speechModel => prefs.getString(_speechKey) ?? defaultSpeechModel;
+  String get speechModel {
+    final saved = prefs.getString(_speechKey);
+    if (mobile && !mobileSpeechModels.contains(saved)) {
+      return mobileSpeechModels.first;
+    }
+    return saved ?? defaultSpeechModel;
+  }
+
   SubtitleVad get vad => SubtitleVad.parse(prefs.getString('ai_subtitles_vad'));
   Future<void> setVad(SubtitleVad value) => _set('vad', value.name);
 
@@ -103,8 +129,34 @@ class SubtitlePreferences extends ChangeNotifier {
     await setTranslationModel(legacyDefaultTranslationModel);
   }
 
-  String get translationModel =>
-      prefs.getString(_translationKey) ?? defaultTranslationModel;
+  /// Keep the user's chosen model visible even when the current language
+  /// pair bypasses translation or uses Whisper's English output.
+  String get selectedTranslationModel {
+    final saved = prefs.getString(_translationKey);
+    if (!mobile) {
+      return saved == mobileTranslator
+          ? defaultTranslationModel
+          : saved ?? defaultTranslationModel;
+    }
+    if (Platform.isIOS) return nativeTranslation;
+    return saved != null && mobileGgufTranslators.containsKey(saved)
+        ? saved
+        : mobileTranslator;
+  }
+
+  String get translationModel {
+    if (!mobile) return selectedTranslationModel;
+    return switch (targetLanguage) {
+      original => 'none',
+      'en' => nativeTranslation,
+      _ => selectedTranslationModel,
+    };
+  }
+
+  bool get needsTranslator =>
+      resolvedTarget != original &&
+      translationModel != nativeTranslation &&
+      resolvedSourceLanguage != resolvedTarget;
   String get sourceLanguage => prefs.getString('ai_subtitles_source') ?? 'auto';
   String get resolvedSourceLanguage {
     final supported = subtitleSourceLanguagesFor(speechModel);
@@ -115,8 +167,16 @@ class SubtitlePreferences extends ChangeNotifier {
         : supported.keys.single;
   }
 
-  String get targetLanguage =>
-      prefs.getString('ai_subtitles_target') ?? followApp;
+  String get targetLanguage {
+    final saved = prefs.getString('ai_subtitles_target');
+    if (!mobile) return saved ?? followApp;
+    if (saved == 'en') return 'en';
+    if (Platform.isIOS || !subtitleTargetLanguages.containsKey(saved)) {
+      return original;
+    }
+    return saved!;
+  }
+
   String get resolvedTarget => targetLanguage == followApp
       ? (prefs.getString('selected_language') ??
             LanguageController().currentLocale.languageCode)
@@ -137,7 +197,7 @@ class SubtitlePreferences extends ChangeNotifier {
       _set('file_mode', value.name);
 
   String get _signature =>
-      '$enabled|$speechModel|$vad|$translationModel|$sourceLanguage|$targetLanguage|$bilingual|$resolvedTarget|${fileMode.name}';
+      '$enabled|$speechModel|$vad|$selectedTranslationModel|$translationModel|$sourceLanguage|$targetLanguage|$bilingual|$resolvedTarget|${fileMode.name}';
 
   /// Other desktop windows have their own preference cache.
   Future<void> refresh() async {

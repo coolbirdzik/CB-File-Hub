@@ -24,11 +24,13 @@ String _subtitleWorkLabel(AppLocalizations l, SubtitleProgress progress) =>
 /// Displays the current caption or the wait message in the subtitle area.
 class SubtitleCaptionOverlay extends StatelessWidget {
   final String caption;
+  final bool googleTranslation;
   final bool controlsVisible;
   final SubtitleProgress? progress;
   const SubtitleCaptionOverlay({
     super.key,
     required this.caption,
+    this.googleTranslation = false,
     required this.controlsVisible,
     this.progress,
   });
@@ -58,7 +60,8 @@ class SubtitleCaptionOverlay extends StatelessWidget {
           final bottom = controlsVisible
               ? (compact ? 60.0 : 68.0)
               : (compact ? 10.0 : 24.0);
-          if (constraints.maxHeight < bottom + 32) {
+          final attribution = googleTranslation && !systemStatus;
+          if (constraints.maxHeight < bottom + (attribution ? 66 : 32)) {
             return const SizedBox.shrink();
           }
           return Align(
@@ -86,17 +89,33 @@ class SubtitleCaptionOverlay extends StatelessWidget {
                           color: Colors.black.withValues(alpha: .78),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text(
-                          text,
-                          key: const ValueKey('ai-subtitle-caption'),
-                          textAlign: TextAlign.center,
-                          maxLines: compact ? 2 : 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: compact ? 16 : 22,
-                            height: 1.35,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                text,
+                                key: const ValueKey('ai-subtitle-caption'),
+                                textAlign: TextAlign.center,
+                                maxLines: compact ? 2 : 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: compact ? 16 : 22,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                            if (attribution)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: Image.asset(
+                                  'assets/images/google-translate-white.png',
+                                  height: 16,
+                                  semanticLabel: 'Powered by Google Translate',
+                                ),
+                              ),
+                          ],
                         ),
                       ),
               ),

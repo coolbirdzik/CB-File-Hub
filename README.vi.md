@@ -17,7 +17,7 @@
 
 ## Tính năng nổi bật
 
-- **[Dịch video theo thời gian thực](#dịch-video-theo-thời-gian-thực-trên-desktop):** nhận diện lời nói, dịch phụ đề khi xem video, quản lý model và lưu cache cho lần sau.
+- **[Dịch video theo thời gian thực](#dịch-video-theo-thời-gian-thực-trên-android-và-máy-tính)** với phụ đề song ngữ, quản lý model và lưu phụ đề cho lần sau.
 - **Ảnh, video và âm thanh:** thư viện trực quan, hình thu nhỏ, trình xem, chỉnh sửa ảnh và trình phát tích hợp.
 - **[Cắt video lossless (desktop)](docs/features/11-lossless-video-cut.md):** cắt nhiều đoạn hoặc nối đoạn theo keyframe, không mã hóa lại; xuất `_1`, `_2`… cạnh file gốc, tùy chọn giữ thời gian file và mở kết quả trong tab mới.
 - **Duyệt tập tin linh hoạt:** nhiều tab, chia đôi, ghim vị trí, khôi phục phiên và các chế độ xem quen thuộc.
@@ -31,9 +31,19 @@
 - **Tăng tốc bằng Rust:** quét ổ đĩa, tìm kiếm, tạo ảnh thu nhỏ, tính hash và xử lý file nén trên luồng native. Xem [số đo hiệu năng](#hiệu-năng-với-rust).
 - **Sao lưu và cá nhân hóa:** sao lưu cài đặt/tag, các tích hợp đám mây khả dụng, giao diện sáng/tối và màu nhấn.
 
-## Dịch video theo thời gian thực trên desktop
+## Dịch video theo thời gian thực trên Android và máy tính
 
-**Xem video bằng một ngôn ngữ, đọc phụ đề dịch theo thời gian thực bằng ngôn ngữ khác.** CB File Hub nghe âm thanh khi bạn phát, chép lời (tiếng Nhật, Anh, Hàn, Trung và nhiều thứ tiếng khác) rồi dịch, tạo sẵn trước vị trí đang phát một đoạn ngắn; cả nhận diện lẫn dịch chạy ngay trên máy tính của bạn. Chọn ngôn ngữ muốn đọc hoặc mặc định theo ngôn ngữ app.
+**Đọc lời thoại gốc và bản dịch ngay khi xem video.** CB File Hub nhận diện giọng nói và dịch trên thiết bị. Sau khi tải model, bạn có thể xem video cục bộ khi không có mạng và xuất phụ đề ra tệp SRT.
+
+### Android
+
+[![Xem demo phụ đề Anh–Việt trên Pixel 4](screenshots/features/local_subtitles/android/poster.png)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true)
+
+[Xem bản quay trên Pixel 4 (MP4, 29 giây)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true) · Mở **CC** để xem Whisper Tiny và Google ML Kit, rồi nghe lời kể tiếng Anh cùng phụ đề tiếng Việt. Điện thoại đã tạo xong phụ đề trước lần phát này.
+
+Mở video trên máy, nhấn **CC** cạnh thanh tua rồi chọn **Phụ đề AI cục bộ**. Tải Whisper Tiny (74 MiB), chọn ngôn ngữ lời thoại và phụ đề rồi tải gói ngôn ngữ cần dùng. Khi dịch từ tiếng Anh sang tiếng Việt, bạn chỉ cần thêm gói tiếng Việt (khoảng 30 MB). Bật phụ đề song ngữ để xem cả hai dòng. [Hướng dẫn cài đặt và xuất SRT](docs/features/12-local-ai-subtitles.md#mobile-local-videos)
+
+### Máy tính
 
 ![CB File Hub tạo phụ đề local, với phụ đề Nhật và Việt mẫu cùng tiến độ AI trên một thanh seek](screenshots/promo/vi/desktop/13_phu_de_ai_local.png)
 

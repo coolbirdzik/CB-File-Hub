@@ -89,11 +89,12 @@ This opt-in widget capture renders production controls with authored demo
 video artwork and subtitle cues. It does not record a running native player or
 measure recognition/translation speed. English and Vietnamese have localized
 captures; Turkish and Chinese promos use the English UI with localized copy.
-The descriptions disclose desktop-only AI subtitles, required model downloads
-and hardware-dependent processing speed. Android does not run this pipeline,
-so the Play artwork continues to show supported Android features.
+The descriptions cover Android and desktop subtitles, required downloads
+and hardware-dependent processing speed. The Android controls were captured
+on a Pixel 4 separately from the desktop widget renders.
 
-Google Play uses four phone promos from `screenshots/promo/mobile/`, four
+Google Play uses four phone promos and a Pixel 4 capture of the subtitle
+controls from `screenshots/promo/mobile/`, four
 7-inch tablet promos from `screenshots/promo/tablet7/`,
 `screenshots/promo/feature_graphic.png`, and the Android
 `cb_file_manager/android/app/src/main/res/playstore-icon.png`. Vietnamese uses
@@ -145,10 +146,17 @@ node scripts/store_listings.mjs cb_file_manager/build/store-submission/listings
 Google Play uses the existing `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` and
 `GOOGLE_PLAY_PACKAGE_NAME` configuration. The service account must be allowed to
 manage the app's store presence as well as release bundles. An initial listing
-with a product title must exist. Existing localized titles and videos are
-preserved; a new language listing takes the existing product title. Image types
+with a product title must exist. Existing localized titles are preserved.
+A new language listing takes the existing product title. Image types
 omitted from the configuration, contact details, release notes and unrelated
 locales stay in place.
+
+For the [Android subtitle demo](../screenshots/features/local_subtitles/android/pixel-4.mp4),
+upload the clip to YouTube as public or unlisted, with ads and age restrictions
+disabled. Set the GitHub repository variable `GOOGLE_PLAY_VIDEO_URL` to
+`https://www.youtube.com/watch?v=VIDEO_ID` without tracking or timestamp
+parameters. The next Play listing update sets the preview for all four languages.
+Leaving the variable empty preserves existing videos.
 
 Image updates are enabled by default. Set the repository variable
 `GOOGLE_PLAY_UPDATE_IMAGES=false` to temporarily publish AABs and descriptions

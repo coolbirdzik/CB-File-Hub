@@ -1,6 +1,13 @@
 # Local AI subtitle screenshots
 
-These are **production-widget renders with demo data**, not captures of a live
+The [Pixel 4 screen recording](android/pixel-4.mp4) shows the Android CC panel
+and playback of an original animated landscape with synthesized English narration.
+The Pixel generated both caption lines from the audio with Whisper Tiny and
+the Google ML Kit Vietnamese pack before the recorded playback. The original
+narration was synchronized with the silent screen capture and a title strip
+was added. The poster is a frame from the recording.
+
+The desktop images in `en/` and `vi/` are **production-widget renders with demo data**, not captures of a live
 native player or recordings of model inference. The native computer-use helper
 was unavailable during capture. An original procedural sky illustration stands
 in for a video frame; the Japanese cue and its English/Vietnamese translations

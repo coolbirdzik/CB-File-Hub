@@ -10,6 +10,8 @@ import '../local_ai/local_ai_advisor_service.dart';
 import '../local_ai/model_placement.dart';
 import '../local_ai/subtitle_model_catalog.dart';
 import 'media_kit_playback.dart';
+import 'mobile_subtitle_worker.dart';
+import 'mobile_translation_packs.dart';
 import 'subtitle_activity.dart';
 import 'subtitle_batch/subtitle_generated_metadata.dart';
 import 'subtitle_preferences.dart';
@@ -287,11 +289,13 @@ class LocalSubtitleSession extends ChangeNotifier {
   }) : srtWriter = srtWriter ?? SubtitleSrtWriter(preferences.prefs),
        createWorker =
            createWorker ??
-           (() => SubtitleWorker(
-             onProcessStarted: playbackModels?._trackProcess,
-             // A watched video must keep up even when other apps are busy.
-             background: !interactive || !continuous,
-           )),
+           (() => MobileSubtitleWorker.supported
+               ? MobileSubtitleWorker()
+               : SubtitleWorker(
+                   onProcessStarted: playbackModels?._trackProcess,
+                   // A watched video must keep up even when other apps are busy.
+                   background: !interactive || !continuous,
+                 )),
        createTranslator =
            createTranslator ??
            (() => GgufLlamaCppLocalAiChatRuntime(
@@ -305,6 +309,19 @@ class LocalSubtitleSession extends ChangeNotifier {
            )) {
     _audioSelection = player.state.track.audio.id;
     preferences.addListener(_preferencesChanged);
+    if (preferences.mobile) {
+      _subscriptions.add(
+        MobileTranslationPacks.instance.changes.listen((code) {
+          if (preferences.translationModel == MobileTranslationPacks.id &&
+              MobileTranslationPacks.requiredFor(
+                _detectedLanguage ?? preferences.resolvedSourceLanguage,
+                preferences.resolvedTarget,
+              ).contains(code)) {
+            restart();
+          }
+        }),
+      );
+    }
     _subscriptions.add(
       models.onInstalledModelsChanged.listen((_) {
         if (_modelsSnapshot != _modelsSignature) restart();
@@ -464,12 +481,18 @@ class LocalSubtitleSession extends ChangeNotifier {
         (!finishing && !progress.reachedEnd)) {
       return;
     }
-    final token = mode == SubtitleFileMode.askWhenDone
+    // A document provider grants access to a single URI, not its siblings.
+    // Let the user pick an SRT destination even in automatic folder mode.
+    final prompt =
+        mode == SubtitleFileMode.askWhenDone ||
+        (preferences.mobile &&
+            player.subtitleCacheSource?.startsWith('content://') == true);
+    final token = prompt
         ? '$_generation|${mode.name}'
         : '$_generation|${mode.name}|${preferences.bilingual}|${player.state.duration.inMilliseconds}';
     if (_exportToken == token) return;
     _exportToken = token;
-    if (mode == SubtitleFileMode.askWhenDone) {
+    if (prompt) {
       // Reopening a video that was finished earlier does not prompt again.
       if (_committedThisGeneration) {
         _exportPrompt = true;
@@ -953,7 +976,9 @@ class LocalSubtitleSession extends ChangeNotifier {
         ? 'subtitle-pipeline-auto-v2'
         : 'subtitle-pipeline-v1',
     // Earlier Whisper cues could span silence between distant speech bursts.
-    if (SubtitleModelCatalog.usesVad(speech))
+    if (preferences.mobile)
+      'mobile-whisper-v1'
+    else if (SubtitleModelCatalog.usesVad(speech))
       '${preferences.vad.name}-alignment-v1',
     fingerprint,
     player.state.duration.inMilliseconds,
@@ -1217,6 +1242,9 @@ class LocalSubtitleSession extends ChangeNotifier {
         'duration_ms': math.max(1000, end - start),
         'audio_track': math.max(0, selected),
         'language': preferences.resolvedSourceLanguage,
+        if (preferences.translationModel ==
+            SubtitlePreferences.nativeTranslation)
+          'translate': true,
         // Two confident detections are reused for this much media time. A
         // whole batch video rarely changes language; a watched one checks
         // again at least every 30 s, or every other long chunk.
@@ -1617,7 +1645,8 @@ class LocalSubtitleSession extends ChangeNotifier {
       // too; this costs memory when the audio is in the subtitle language.
       // Previews wait for a detected language, as clicking through files
       // would otherwise load and unload translation weights repeatedly.
-      if (preferences.resolvedSourceLanguage != target &&
+      if (preferences.needsTranslator &&
+          preferences.translationModel != MobileTranslationPacks.id &&
           (continuous || preferences.resolvedSourceLanguage != 'auto') &&
           _translator == null &&
           translateText == null) {
@@ -1749,20 +1778,46 @@ class LocalSubtitleSession extends ChangeNotifier {
           result['language'] as String? ?? preferences.resolvedSourceLanguage;
       _detectedLanguage = language;
       final segments = result['segments'] as List<dynamic>? ?? [];
-      final needsTranslation = segments.isNotEmpty && language != target;
+      final needsTranslation =
+          segments.isNotEmpty &&
+          language != target &&
+          target != SubtitlePreferences.original &&
+          preferences.translationModel != SubtitlePreferences.nativeTranslation;
       final translation = _model(
         preferences.translationModel,
         LocalModelPurpose.translation,
       );
-      if (needsTranslation &&
-          (translation == null ||
-              !await File(translation.localPath).exists())) {
+      final light =
+          needsTranslation &&
+          preferences.mobile &&
+          preferences.translationModel == MobileTranslationPacks.id;
+      String? missingPack;
+      if (light) {
+        final packs = MobileTranslationPacks.instance;
+        await packs.refresh();
+        if (stale()) return;
+        if (packs.loadError != null) throw StateError(packs.loadError!);
+        final requiredPacks = MobileTranslationPacks.requiredFor(
+          language,
+          target,
+        );
+        if (language == 'auto' || !packs.available.containsAll(requiredPacks)) {
+          throw UnsupportedError('Google ML Kit: $language → $target');
+        }
+        missingPack = requiredPacks.difference(packs.installed).firstOrNull;
+      }
+      if (missingPack != null ||
+          (needsTranslation &&
+              !light &&
+              (translation == null ||
+                  !await File(translation.localPath).exists()))) {
+        if (stale()) return;
         phase = SubtitlePhase.missingModels;
         _stage = SubtitleWorkStage.idle;
         _pending = null;
-        _modelName = models
-            .catalogEntryFor(preferences.translationModel)
-            ?.displayName;
+        _modelName = missingPack != null
+            ? '${MobileTranslationPacks.name} · ${subtitleLanguageEnglishName(missingPack)}'
+            : models.catalogEntryFor(preferences.translationModel)?.displayName;
         notifyListeners();
         return;
       }
@@ -1790,7 +1845,7 @@ class LocalSubtitleSession extends ChangeNotifier {
           prepared.model == translation.localPath &&
           prepared.target == target &&
           listEquals(prepared.pieces, pieces);
-      final translationWatch = translate && pieces.isNotEmpty
+      final translationWatch = (light || translate) && pieces.isNotEmpty
           ? (reuseTranslation ? prepared.watch : (Stopwatch()..start()))
           : null;
       void publish(SubtitleSegmentPart piece, String text) {
@@ -1828,7 +1883,16 @@ class LocalSubtitleSession extends ChangeNotifier {
           stale,
         ).ignore();
       }
-      if (translate &&
+      if (light) {
+        final worker = _worker as MobileSubtitleWorker;
+        _work(SubtitleWorkStage.translating, MobileTranslationPacks.name);
+        for (final piece in pieces) {
+          if (stale()) return;
+          final text = await worker.translateCue(piece.text, language, target);
+          if (stale()) return;
+          publish(piece, text);
+        }
+      } else if (translate &&
           !interactive &&
           (reuseTranslation || pieces.length > 1)) {
         // Nobody watches a batch job: use the shared server's parallel

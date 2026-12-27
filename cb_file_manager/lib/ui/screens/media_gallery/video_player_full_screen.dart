@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../../services/media/local_subtitle_session.dart';
+import '../../../helpers/files/file_type_registry.dart';
 import '../../utils/route.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as pathlib;
@@ -354,6 +355,10 @@ class _VideoPlayerFullScreenState extends State<VideoPlayerFullScreen> {
     }
     return VideoPlayer.url(
       streamingUrl: widget.contentUri!,
+      // Android document providers often expose opaque IDs without a suffix.
+      fileType: widget.contentUri!.startsWith('content://')
+          ? FileCategory.video
+          : null,
       fileName: _shortName(widget.contentUri),
       autoPlay: true,
       showControls: true,

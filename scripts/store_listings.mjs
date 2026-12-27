@@ -201,10 +201,14 @@ export function loadStoreListings(directory = defaultListingsDirectory, { images
     }]));
 }
 
-export function loadGooglePlayListings(directory = defaultListingsDirectory) {
+export function loadGooglePlayListings(directory = defaultListingsDirectory, videoUrl = '') {
+  const video = videoUrl.trim();
+  if (video && !/^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(video)) {
+    throw new Error('GOOGLE_PLAY_VIDEO_URL must be a YouTube watch URL without extra parameters');
+  }
   return Object.fromEntries(Object.values(loadListingContent(directory))
     .map(({ googlePlayLanguage, shortDescription, description }) =>
-      [googlePlayLanguage, { shortDescription, fullDescription: description }]));
+      [googlePlayLanguage, { shortDescription, fullDescription: description, ...(video ? { video } : {}) }]));
 }
 
 export function loadGooglePlayImages(directory = defaultListingsDirectory) {

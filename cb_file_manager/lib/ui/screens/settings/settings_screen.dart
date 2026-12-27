@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'desktop_backdrop_strength_control.dart';
+import '../../components/video/mobile_subtitle_sheet.dart';
+import '../../../services/media/mobile_subtitle_worker.dart';
 import 'default_file_manager_settings.dart';
 import 'file_browser_settings_section.dart';
 import 'pc_link_settings_section.dart';
@@ -652,6 +654,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: _sectionGap),
                         // AI subtitles are a video feature with their own
                         // models, kept apart from CB Agent's chat models.
+                        if (MobileSubtitleWorker.supported) ...[
+                          _buildSectionCard(
+                            id: _aiSubtitlesSectionId,
+                            title: context.tr.aiSubtitles,
+                            icon: PhosphorIconsLight.subtitles,
+                            summary: [
+                              context.tr.aiModelSpeech,
+                              context.tr.language,
+                              context.tr.aiSubtitleFilesSection,
+                            ].join(', '),
+                            children: const [MobileSubtitleSettings()],
+                          ),
+                          const SizedBox(height: _sectionGap),
+                        ],
                         if (isDesktopPlatform) ...[
                           LocalAiAdvisorSettingsSection(
                             buildSectionCard:

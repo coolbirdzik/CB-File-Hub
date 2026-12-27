@@ -65,6 +65,19 @@ test('prepares every description in one uncommitted edit, preserving titles/vide
   assert.ok(mock.calls.every((call) => !call.url.includes(':commit') && !call.url.includes('images')));
 });
 
+test('a configured YouTube preview replaces the video for each managed language', async () => {
+  const video = 'https://www.youtube.com/watch?v=abcde_123-4';
+  const mock = mockApi();
+  const content = loadGooglePlayListings(undefined, video);
+  await prepareGooglePlayListings({ ...options, ...mock, content });
+  const updates = mock.calls.filter((call) => call.method === 'PUT');
+  assert.equal(updates.length, 4);
+  for (const update of updates) assert.equal(update.body.video, video);
+  for (const invalid of [video + '&t=3', video.slice(0, -1), 'https://example.test/demo.mp4']) {
+    assert.throws(() => loadGooglePlayListings(undefined, invalid), /GOOGLE_PLAY_VIDEO_URL/);
+  }
+});
+
 test('new language listings inherit only the existing product title', async () => {
   const mock = mockApi();
   await prepareGooglePlayListings({ ...options, ...mock, content: loadGooglePlayListings() });
@@ -229,7 +242,7 @@ test('prepare CLI validates before auth, uploads artwork and supports the text-o
   assert.equal(prepared.status, 0, prepared.stderr);
   assert.equal(prepared.stdout.trim(), 'prepared');
   const calls = JSON.parse(fs.readFileSync(requestsPath, 'utf8'));
-  assert.equal(calls.filter((call) => call.url.includes('/upload/')).length, 40);
+  assert.equal(calls.filter((call) => call.url.includes('/upload/')).length, 44);
   assert.equal(calls.filter((call) => call.method === 'DELETE').length, 16);
   assert.equal(calls.filter((call) => call.method === 'PUT').length, 4);
 

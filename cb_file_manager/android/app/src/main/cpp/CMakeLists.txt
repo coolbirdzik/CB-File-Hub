@@ -63,4 +63,19 @@ if(CB_QUEST)
     target_compile_features(cb_vr_player PRIVATE cxx_std_17)
     target_compile_options(cb_vr_player PRIVATE -Wall -Wextra)
     target_link_libraries(cb_vr_player PRIVATE OpenXR::openxr_loader EGL android log)
+else()
+    # Same pinned recognizer as desktop. Reuse the Android CPU ggml build
+    # without importing a second set of ggml targets into this CMake project.
+    FetchContent_Declare(cb_whisper
+        URL https://codeload.github.com/ggml-org/whisper.cpp/zip/d1be6fde11ac6e0407606b4e42fe72d34add8037
+        URL_HASH SHA256=6be93b881acb415c5a25d0ef85bb6a488099de0296e072e22a66d50f20ec40b9)
+    FetchContent_Populate(cb_whisper)
+    add_library(cb_subtitles SHARED mobile_whisper.cpp
+        "${cb_whisper_SOURCE_DIR}/src/whisper.cpp"
+        "${cb_whisper_SOURCE_DIR}/src/aneforge/whisper-aneforge.cpp")
+    target_include_directories(cb_subtitles PRIVATE
+        "${cb_whisper_SOURCE_DIR}/include" "${llama_SOURCE_DIR}/vendor")
+    target_compile_features(cb_subtitles PRIVATE cxx_std_17)
+    target_compile_definitions(cb_subtitles PRIVATE WHISPER_VERSION="1.9.5")
+    target_link_libraries(cb_subtitles PRIVATE ggml log)
 endif()

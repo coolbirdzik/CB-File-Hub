@@ -140,7 +140,7 @@ async function main() {
   // Fail on invalid local text/images before requesting tokens or opening an edit.
   const directory = process.env.STORE_LISTINGS_DIR || defaultListingsDirectory;
   const content = command === 'prepare'
-    ? loadGooglePlayListings(directory)
+    ? loadGooglePlayListings(directory, process.env.GOOGLE_PLAY_VIDEO_URL)
     : undefined;
   const images = command === 'prepare' && process.env.GOOGLE_PLAY_UPDATE_IMAGES !== 'false'
     ? loadGooglePlayImages(directory) : undefined;

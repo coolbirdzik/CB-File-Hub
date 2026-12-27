@@ -1,4 +1,4 @@
-# Desktop local AI subtitles and shared models
+# Local AI subtitles and shared models
 
 ## Use
 
@@ -66,8 +66,47 @@ does not create subtitles in an earlier silent interval.
 
 The subtitle target defaults to **Follow app language**. An explicit target
 persists independently; bilingual display optionally retains the recognized text.
-Windows, macOS and Linux expose these controls. Mobile keeps the existing chat
-model manager and does not run the subtitle pipeline.
+These defaults and the full catalog apply to Windows, macOS and Linux.
+
+## Mobile local videos
+
+Open **Settings → Local AI subtitles** or the subtitles button beside the
+mobile seek bar. Download Whisper Tiny (about 74 MiB), Base or Small, then
+enable subtitles. Tiny and the original spoken language are the defaults.
+Choose an explicit audio language when auto-detection struggles with short
+clips. English uses Whisper's built-in speech translation. Selecting Original
+or English preserves the preferred translator for the next language change.
+
+Android shows **Subtitle translation** underneath the speech model, even
+when translation is off. It shares the desktop GGUF catalog, download queue
+and installed-model controls. Large models can exceed phone memory. Existing
+Hy-MT2 installations keep their selection. New Android installs default to
+[Google ML Kit](https://developers.google.com/ml-kit/language/translation/android)
+with separately managed offline packs (about 30 MB per non-English language).
+For English to Vietnamese choose **Subtitle language → Vietnamese**, then
+download Vietnamese. Use **+** to preinstall other languages. If Auto detects
+an additional non-English language, download its pack too. For batches with
+known source languages, select them before starting. Unsupported language
+pairs require a different model. No packs are downloaded automatically.
+Translated captions can also show the original. The white attribution badge
+is from [Google Translate](https://cloud.google.com/translate/attribution).
+Inference runs on the phone without sending audio or text to a cloud service.
+
+Android uses MediaExtractor and MediaCodec for files and content URIs. iOS
+uses AVAssetReader for local files. The selected audio track must be supported
+by the system decoder. The native channel processes up to 30 seconds of mono
+16 kHz audio per request, independently of playback. A seek or closing the
+player can interrupt inference. Network streams and the Quest build are excluded.
+
+For regular files, completed chunks are cached by file identity and settings.
+Android provider URIs can be transcribed and manually exported in the current
+session but have no stable file fingerprint or writable sibling folder.
+Use **Export SRT** to choose a destination. Automatic exports need write
+access to the video's folder. For multiple local videos select them in the
+browser, open **Local AI subtitles**, choose app storage or a Subs folder and
+press Start. Keep the sheet open. Closing it stops the foreground batch.
+Files run one at a time and existing SRTs are skipped in Subs mode.
+The desktop queue, automatic rules and desktop VAD options remain separate.
 
 The common manager covers background downloads, byte progress, cancellation,
 retry, installed files, removal and moving the storage folder. Its catalog can

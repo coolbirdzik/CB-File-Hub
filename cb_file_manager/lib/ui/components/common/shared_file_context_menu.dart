@@ -15,6 +15,8 @@ import 'package:cb_file_manager/design_system/tokens/cb_type_tokens.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/services/quest/link_vr_player.dart';
 import 'package:cb_file_manager/services/quest/quest_platform.dart';
+import '../../../services/media/mobile_subtitle_worker.dart';
+import '../video/mobile_subtitle_sheet.dart';
 import 'package:cb_file_manager/ui/components/video/quest_vr_launch_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
@@ -3093,6 +3095,20 @@ List<ContextMenuSection> _buildMultiSelectionContextMenuSections({
       title: l10n.itemsSelected(count),
       actions: [
         _shareContextMenuAction(context, files, enabled: folders.isEmpty),
+        if (MobileSubtitleWorker.supported &&
+            files.isNotEmpty &&
+            folders.isEmpty &&
+            files.every(
+              (path) =>
+                  path.startsWith('/') &&
+                  VideoThumbnailHelper.isSupportedVideoFormat(path),
+            ))
+          ContextMenuAction(
+            id: 'mobile-ai-subtitles',
+            label: l10n.aiSubtitles,
+            icon: PhosphorIconsLight.subtitles,
+            onSelected: (_) => showMobileSubtitles(context, files: files),
+          ),
         ContextMenuAction(
           id: 'paste',
           label: l10n.pasteHere,

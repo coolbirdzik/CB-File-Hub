@@ -20,9 +20,19 @@
 
 <p align="center"><img src="screenshots/promo/desktop/01_file_browser.png" alt="CB File Hub desktop file manager with tabs, tags and file preview" /></p>
 
-## Real-time video translation, on your desktop
+## Real-time video translation on Android and desktop
 
-**Watch video in one language and read real-time subtitles in another.** CB File Hub listens to the audio as you play, transcribes it (Japanese, English, Korean, Chinese and many more) and translates it a moment ahead of playback, with recognition and translation running on your own computer. Choose your subtitle language, or follow the app language by default.
+**Read the original dialogue and its translation together as you watch.** CB File Hub transcribes and translates on your device. Once you have the models, you can watch offline and export the subtitles as an SRT file.
+
+### Android
+
+[![Play the Pixel 4 demo showing English and Vietnamese subtitles](screenshots/features/local_subtitles/android/poster.png)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true)
+
+[Watch the Pixel 4 recording (MP4, 29 seconds)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true) · Open **CC** to see Whisper Tiny and Google ML Kit, then follow the English narration with Vietnamese subtitles. The phone generated the captions before this playback.
+
+Open a local video, tap **CC** beside the seek bar and choose **Local AI subtitles**. Download Whisper Tiny (74 MiB), choose the audio and subtitle languages, and install the required language packs. For English to Vietnamese, you only need the Vietnamese pack (about 30 MB). Turn on bilingual subtitles to see both lines. [Android setup and SRT export](docs/features/12-local-ai-subtitles.md#mobile-local-videos)
+
+### Desktop
 
 <p align="center"><img src="screenshots/promo/desktop/13_local_ai_subtitles.png" alt="CB File Hub desktop player with bilingual Japanese and English demo subtitles and AI progress on one seek track" /></p>
 
