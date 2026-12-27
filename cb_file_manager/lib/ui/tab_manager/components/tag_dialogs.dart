@@ -23,56 +23,51 @@ import 'package:cb_file_manager/ui/widgets/tag_editor_picker.dart';
 import 'package:cb_file_manager/utils/app_logger.dart';
 import '../../utils/route.dart';
 
-/// Dialog for adding a tag to a file
 void showAddTagToFileDialog(BuildContext context, String filePath) {
-  AppLogger.info('[ManageTags][Dialog] Opening dialog for $filePath');
+  _showTagAssignment(context, [filePath], batch: false);
+}
 
-  void refreshParentUI(String filePath, {bool preserveScroll = true}) {
-    TagManager.clearCache();
-    if (preserveScroll) {
-      TagManager.instance.notifyTagChanged("preserve_scroll:$filePath");
-    } else {
-      TagManager.instance.notifyTagChanged(filePath);
-    }
-    TagManager.instance.notifyTagChanged(filePath);
-    TagManager.instance.notifyTagChanged("global:tag_updated");
-  }
+void showBatchAddTagDialog(BuildContext context, List<String> selectedFiles) {
+  if (selectedFiles.isEmpty) return;
+  _showTagAssignment(context, selectedFiles.toSet().toList(), batch: true);
+}
 
-  RouteUtils.showAcrylicDialog(
+void _showTagAssignment(
+  BuildContext context,
+  List<String> paths, {
+  required bool batch,
+}) {
+  // A full-screen backdrop blur is costly while typing, scrolling and closing.
+  showDialog<String>(
     context: context,
-    builder: (dialogContext) {
-      AppLogger.debug('[ManageTags][Dialog] showDialog builder for $filePath');
-      return _SingleFileTagDialog(filePath: filePath);
-    },
+    barrierColor: Colors.black.withValues(alpha: 0.25),
+    builder: (_) => _TagAssignmentDialog(paths: paths, batch: batch),
   ).then((result) {
-    if (result == true) {
-      AppLogger.info(
-        '[ManageTags][Dialog] Refresh triggered after save',
-        error: 'filePath=$filePath',
-      );
-      refreshParentUI(filePath);
-      if (context.mounted) {
-        final l10n = AppLocalizations.of(context)!;
-        AppToast.success(context, l10n.tagsSavedSuccessfully);
-      }
-    }
+    if (!context.mounted || result == null) return;
+    AppToast.success(context, result);
   });
 }
 
-class _SingleFileTagDialog extends StatefulWidget {
-  final String filePath;
-
-  const _SingleFileTagDialog({required this.filePath});
+class _TagAssignmentDialog extends StatefulWidget {
+  const _TagAssignmentDialog({required this.paths, required this.batch});
+  final List<String> paths;
+  final bool batch;
 
   @override
-  State<_SingleFileTagDialog> createState() => _SingleFileTagDialogState();
+  State<_TagAssignmentDialog> createState() => _TagAssignmentState();
 }
 
-class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
+class _TagAssignmentState extends State<_TagAssignmentDialog> {
   final _inputKey = GlobalKey<ChipsInputState<String>>();
   List<String> _originalTags = <String>[];
   List<String> _selectedTags = <String>[];
-  List<String> _tagSuggestions = <String>[];
+  final _suggestions = ValueNotifier<List<String>>(const []);
+  late final _catalog = TagManager.getAllUniqueTags('');
+  late final _recent = TagManager.getRecentTags(
+    limit: TagEditorPicker.quickPickLimit,
+    catalog: _catalog,
+  );
+  late final _search = _catalog.then(TagSuggestionIndex.build);
   String _draftTagText = '';
 
   /// Parent tag whose inline chip contains the child draft.
@@ -106,42 +101,18 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
   void dispose() {
     _suggestionGeneration++;
     _debounceTimer?.cancel();
+    _suggestions.dispose();
     super.dispose();
   }
 
   Future<void> _loadTags() async {
-    AppLogger.info(
-      '[ManageTags][Dialog] Loading tags',
-      error: 'filePath=${widget.filePath}',
-    );
-    try {
-      final tags = await TagManager.getTags(widget.filePath);
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _originalTags = List<String>.from(tags);
-        _selectedTags = List<String>.from(tags);
-        _isLoading = false;
-      });
-      AppLogger.info(
-        '[ManageTags][Dialog] Loaded tags',
-        error: 'filePath=${widget.filePath} tags=$tags',
-      );
-    } catch (error, stackTrace) {
-      AppLogger.error(
-        '[ManageTags][Dialog] Failed to load tags',
-        error: 'filePath=${widget.filePath} error=$error',
-        stackTrace: stackTrace,
-      );
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _isLoading = false;
-      });
-    }
+    final tags = await TagManager.commonTags(widget.paths);
+    if (!mounted) return;
+    setState(() {
+      _originalTags = tags;
+      _selectedTags = List.of(tags);
+      _isLoading = false;
+    });
   }
 
   /// The text the suggestion engine and the hierarchy parser see. Inside a
@@ -156,38 +127,35 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
     setState(() {
       _scopeParent = parent;
       _draftTagText = '';
-      _tagSuggestions = <String>[];
+      _suggestions.value = const [];
     });
     // Entering a scope leaves an empty draft, which still resolves to
     // "parent:" and therefore lists that parent's existing children.
     _updateTagSuggestions('');
   }
 
-  Future<void> _updateTagSuggestions(String text) async {
+  void _updateTagSuggestions(String text) {
     _debounceTimer?.cancel();
     final generation = ++_suggestionGeneration;
     final query = _scopedQuery(text);
-    if (mounted) setState(() => _tagSuggestions = []);
-
-    if (query.isEmpty) {
-      if (!mounted) return;
-      setState(() {
-        _tagSuggestions = <String>[];
-      });
+    // Keep the popup mounted while refining a query. Clearing or changing
+    // scope resets it immediately so the next draft starts clean.
+    if (query.isEmpty || _isSaving) {
+      _suggestions.value = const [];
       return;
     }
-
-    // Debounce 100ms
     _debounceTimer = Timer(const Duration(milliseconds: 100), () async {
+      final index = query.contains(':') ? null : await _search;
+      if (!mounted || generation != _suggestionGeneration) return;
+      final selected = _selectedTags.map((t) => t.trim().toLowerCase()).toSet();
       final suggestions = await computeTagSuggestions(
         query,
+        index: index,
         hierarchyManager: _hierarchyManager,
-        isSelected: _containsTag,
+        isSelected: (tag) => selected.contains(tag.trim().toLowerCase()),
       );
       if (!mounted || generation != _suggestionGeneration) return;
-      setState(() {
-        _tagSuggestions = suggestions;
-      });
+      _suggestions.value = suggestions;
     });
   }
 
@@ -235,12 +203,8 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
     setState(() {
       _selectedTags = <String>[..._selectedTags, tag];
       _draftTagText = '';
-      _tagSuggestions = <String>[];
+      _suggestions.value = const [];
     });
-    AppLogger.info(
-      '[ManageTags][Dialog] Tag added',
-      error: 'filePath=${widget.filePath} tag=$tag',
-    );
   }
 
   /// Parse and add tags in parent:child format.
@@ -269,17 +233,11 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
     setState(() {
       _selectedTags = <String>[..._selectedTags, ...tagsToAdd];
       _draftTagText = '';
-      _tagSuggestions = <String>[];
+      _suggestions.value = const [];
     });
 
     // Create hierarchy relationships asynchronously (fire and forget)
     createHierarchyRelationships(_hierarchyManager, parentName, childNames);
-
-    AppLogger.info(
-      '[ManageTags][Dialog] Hierarchy tags added',
-      error:
-          'filePath=${widget.filePath} parent=$parentName children=$childNames',
-    );
   }
 
   void _removeTag(String tag) {
@@ -289,10 +247,6 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
           .where((value) => value.trim().toLowerCase() != normalized)
           .toList();
     });
-    AppLogger.info(
-      '[ManageTags][Dialog] Tag removed',
-      error: 'filePath=${widget.filePath} tag=$tag',
-    );
   }
 
   /// Submits the typed draft, composing "parent:child" when the field is
@@ -304,72 +258,44 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
     _addTag(_scopedQuery(value));
   }
 
-  void _commitDraftTag() {
-    _submitDraft(_draftTagText);
-  }
-
-  bool get _hasChanges {
-    final original = _originalTags.map((tag) => tag.trim()).toSet();
-    final current = _selectedTags.map((tag) => tag.trim()).toSet();
-    return original.length != current.length || !original.containsAll(current);
-  }
-
   Future<void> _save() async {
-    if (_isSaving) {
-      return;
-    }
-
-    AppLogger.info(
-      '[ManageTags][Dialog] Save pressed',
-      error:
-          'filePath=${widget.filePath} selectedTags=$_selectedTags draftTagText=$_draftTagText',
-    );
-
-    setState(() {
-      _isSaving = true;
-    });
-
+    if (_isSaving) return;
+    final l10n = AppLocalizations.of(context)!;
+    _submitDraft(_draftTagText);
+    _debounceTimer?.cancel();
+    _suggestionGeneration++;
+    _suggestions.value = const [];
+    setState(() => _isSaving = true);
     try {
-      _commitDraftTag();
-
-      final tagsToPersist = List<String>.from(_selectedTags);
-      AppLogger.info(
-        '[ManageTags][Dialog] Persisting tags',
-        error: 'filePath=${widget.filePath} tags=$tagsToPersist',
+      final result = await TagManager.saveTagSelection(
+        widget.paths,
+        _originalTags,
+        _selectedTags,
       );
-
-      if (_hasChanges || _draftTagText.trim().isNotEmpty) {
-        final success = await TagManager.setTags(
-          widget.filePath,
-          tagsToPersist,
-        );
-        if (!success) {
-          throw Exception('Failed to persist tags for "${widget.filePath}"');
-        }
-      }
-
-      if (!mounted) {
-        return;
-      }
-
-      Navigator.of(context, rootNavigator: true).pop(true);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      Navigator.of(context).pop(
+        widget.batch
+            ? l10n.tagsUpdated(
+                widget.paths.length,
+                result.added,
+                result.removed,
+              )
+            : l10n.tagsSavedSuccessfully,
+      );
     } catch (error, stackTrace) {
-      final l10n = AppLocalizations.of(context)!;
       AppLogger.error(
-        '[ManageTags][Dialog] Save failed',
-        error: 'filePath=${widget.filePath} error=$error',
+        '[ManageTags] Save failed',
+        error: error,
         stackTrace: stackTrace,
       );
-      if (!mounted) {
-        return;
-      }
-      AppToast.error(context, l10n.errorSavingTags(error.toString()));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSaving = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      AppToast.error(
+        context,
+        widget.batch
+            ? l10n.batchTagProcessingError(error.toString())
+            : l10n.errorSavingTags(error.toString()),
+      );
     }
   }
 
@@ -377,7 +303,7 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return ResizableDialog(
-      prefsKeyPrefix: 'manage_tags_dialog',
+      prefsKeyPrefix: widget.batch ? 'batch_tags_dialog' : 'manage_tags_dialog',
       minSize: const Size(360, 320),
       titlePadding: const EdgeInsets.fromLTRB(
         CbSpacing.lg,
@@ -392,7 +318,7 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
         CbSpacing.xs,
       ),
       title: Text(
-        l10n.manageTags,
+        widget.batch ? l10n.batchAddTags(widget.paths.length) : l10n.manageTags,
         style: CbTypography.headingMd.copyWith(
           color: context.cbColors.textPrimary,
         ),
@@ -401,58 +327,58 @@ class _SingleFileTagDialogState extends State<_SingleFileTagDialog> {
         if (_isLoading) {
           return const Center(child: CbLoadingText());
         }
-        return _TagDialogBody(
-          input: TagChipsField(
-            fieldKey: _inputKey,
-            tags: _selectedTags,
-            suggestions: _tagSuggestions,
-            scopeParent: _scopeParent,
-            onScopeChanged: _onScopeChanged,
-            onSuggestionSelected: _onSuggestionSelected,
-            hintText: l10n.propertiesTagHint,
-            onTextChanged: (value) {
-              _draftTagText = value;
-              _updateTagSuggestions(value);
-            },
-            onSubmitted: _submitDraft,
-            onRemoved: _removeTag,
-          ),
-          picker: TagEditorPicker(
-            selectedTags: _selectedTags,
-            onTagSelected: _addTag,
-            onTagDeselected: _removeTag,
-            fillHeight: true,
+        return IgnorePointer(
+          ignoring: _isSaving,
+          child: _TagDialogBody(
+            input: ValueListenableBuilder<List<String>>(
+              valueListenable: _suggestions,
+              builder: (context, suggestions, _) => TagChipsField(
+                fieldKey: _inputKey,
+                tags: _selectedTags,
+                suggestions: suggestions,
+                scopeParent: _scopeParent,
+                onScopeChanged: _onScopeChanged,
+                onSuggestionSelected: _onSuggestionSelected,
+                hintText: l10n.propertiesTagHint,
+                onTextChanged: (value) {
+                  _draftTagText = value;
+                  _updateTagSuggestions(value);
+                },
+                onSubmitted: _submitDraft,
+                onRemoved: _removeTag,
+              ),
+            ),
+            picker: TagEditorPicker(
+              recentTags: _recent,
+              selectedTags: _selectedTags,
+              onTagSelected: _addTag,
+              onTagDeselected: _removeTag,
+              fillHeight: true,
+            ),
           ),
         );
       },
       actions: [
-        Expanded(
-          child: CbTooltip(
-            message: widget.filePath,
-            child: Text(
-              p.basename(widget.filePath),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: CbTypography.labelSm.copyWith(
-                color: context.cbColors.textSecondary,
+        if (!widget.batch)
+          Expanded(
+            child: CbTooltip(
+              message: widget.paths.first,
+              child: Text(
+                p.basename(widget.paths.first),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: CbTypography.labelSm.copyWith(
+                  color: context.cbColors.textSecondary,
+                ),
               ),
             ),
           ),
-        ),
         const SizedBox(width: CbSpacing.sm),
         TextFieldTapRegion(
           child: CbButton(
-            label: l10n.close,
+            label: widget.batch ? l10n.cancel : l10n.close,
             variant: CbButtonVariant.ghost,
-            onPressed: _isSaving
-                ? null
-                : () {
-                    AppLogger.info(
-                      '[ManageTags][Dialog] Close pressed',
-                      error: 'filePath=${widget.filePath}',
-                    );
-                    Navigator.of(context, rootNavigator: true).pop(false);
-                  },
+            onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
           ),
         ),
         const SizedBox(width: CbSpacing.xs),
@@ -610,397 +536,6 @@ void showDeleteTagDialog(
       );
     },
   );
-}
-
-/// Dialog for batch adding tags
-void showBatchAddTagDialog(BuildContext context, List<String> selectedFiles) {
-  final focusNode = FocusNode();
-  final inputKey = GlobalKey<ChipsInputState<String>>();
-  List<String> tagSuggestions = [];
-  List<String> selectedTags = [];
-  String draftTagText = '';
-  int suggestionGeneration = 0;
-
-  /// Parent tag the input is scoped to — see _SingleFileTagDialogState.
-  String? scopeParent;
-  bool isSaving = false;
-
-  final thumbnailManager = TagThumbnailManager.instance;
-  final hierarchyManager = TagHierarchyManager.instance;
-  Future.wait([thumbnailManager.initialize(), hierarchyManager.initialize()]);
-
-  AppLogger.info(
-    '[ManageTags][BatchDialog] Opening batch dialog',
-    error: 'selectedFiles=$selectedFiles',
-  );
-
-  /// Inside a scope the pill supplies the parent, so the draft carries only
-  /// the child name.
-  String scopedQuery(String text) {
-    final draft = text.trim();
-    final scope = scopeParent;
-    return scope == null ? draft : '$scope:$draft';
-  }
-
-  Future<void> updateTagSuggestions(String text) async {
-    final generation = ++suggestionGeneration;
-    final suggestions = await computeTagSuggestions(
-      scopedQuery(text),
-      hierarchyManager: hierarchyManager,
-      isSelected: selectedTags.contains,
-    );
-    if (generation == suggestionGeneration) tagSuggestions = suggestions;
-  }
-
-  /// Handles "parent:child1,child2" input by adding the parent + children to
-  /// the selection and creating the hierarchy relationships in the background.
-  /// Returns true when the input was hierarchy input (and was handled).
-  bool addHierarchyTags(String input) {
-    final parsed = parseHierarchyInput(input);
-    if (parsed == null || !parsed.isValid) return false;
-
-    // Only add child tags to the selection; the parent is ensured in the
-    // tag store via createHierarchyRelationships but NOT auto-assigned.
-    final tagsToAdd = parsed.childNames
-        .where((child) => !selectedTags.contains(child))
-        .toList(growable: false);
-
-    selectedTags.addAll(tagsToAdd);
-    inputKey.currentState?.clearDraft();
-    draftTagText = '';
-    tagSuggestions = [];
-
-    createHierarchyRelationships(
-      hierarchyManager,
-      parsed.parentName,
-      parsed.childNames,
-    );
-
-    AppLogger.info(
-      '[ManageTags][BatchDialog] Hierarchy tags added',
-      error: 'parent=${parsed.parentName} children=${parsed.childNames}',
-    );
-    return true;
-  }
-
-  void addTag(String tag) {
-    final trimmed = tag.trim();
-    if (trimmed.isEmpty) return;
-
-    // parent:child syntax — create hierarchy instead of a flat tag.
-    if (trimmed.contains(':')) {
-      if (addHierarchyTags(trimmed)) return;
-    }
-
-    if (!selectedTags.contains(trimmed)) {
-      selectedTags.add(trimmed);
-      inputKey.currentState?.clearDraft();
-      draftTagText = '';
-    }
-  }
-
-  /// Submits the typed draft, composing "parent:child" while scoped.
-  void submitDraft(String value) {
-    if (value.trim().isEmpty) {
-      return;
-    }
-    addTag(scopedQuery(value));
-    tagSuggestions = [];
-  }
-
-  void commitDraftTag() {
-    submitDraft(draftTagText);
-  }
-
-  void refreshParentUIBatch() {
-    TagManager.clearCache();
-
-    try {
-      if (selectedFiles.isNotEmpty) {
-        for (final file in selectedFiles) {
-          TagManager.instance.notifyTagChanged("preserve_scroll:$file");
-        }
-      }
-    } catch (_) {}
-  }
-
-  final batchTagManager = BatchTagManager.getInstance();
-  batchTagManager.findCommonTags(selectedFiles).then((commonTags) {
-    if (!context.mounted) return;
-
-    selectedTags = commonTags;
-    AppLogger.info(
-      '[ManageTags][BatchDialog] Loaded common tags',
-      error: 'selectedFiles=$selectedFiles commonTags=$commonTags',
-    );
-
-    RouteUtils.showAcrylicDialog(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            void refreshSuggestions(String value) {
-              // computeTagSuggestions is async; without repainting when it
-              // resolves the overlay lags a keystroke behind, and a scope
-              // change would show no children at all.
-              updateTagSuggestions(value).then((_) {
-                if (context.mounted) setState(() {});
-              });
-            }
-
-            void handleTextChange(String value) {
-              draftTagText = value;
-              setState(() => tagSuggestions = []);
-              refreshSuggestions(value);
-            }
-
-            void handleScopeChange(String? parent) {
-              setState(() {
-                scopeParent = parent;
-                draftTagText = '';
-                tagSuggestions = [];
-              });
-              refreshSuggestions('');
-            }
-
-            void handleTagSubmit(String value) {
-              if (value.trim().isNotEmpty) {
-                setState(() {
-                  submitDraft(value);
-                });
-                AppLogger.info(
-                  '[ManageTags][BatchDialog] Tag submitted',
-                  error: 'selectedFiles=$selectedFiles tag=$value',
-                );
-              }
-            }
-
-            void handleTagSelected(String tag) {
-              // In the batch dialog, tapping a popular/recent tag should add it
-              // to the input (like the single-file dialog), not open a search
-              // tab. Opening a search tab here is unexpected for the user.
-              setState(() {
-                addTag(tag);
-                tagSuggestions = [];
-              });
-              AppLogger.info(
-                '[ManageTags][BatchDialog] Quick tag added',
-                error: 'selectedFiles=$selectedFiles tag=$tag',
-              );
-            }
-
-            void handleTagDeselected(String tag) {
-              final normalized = tag.trim().toLowerCase();
-              setState(() {
-                selectedTags.removeWhere(
-                  (value) => value.trim().toLowerCase() == normalized,
-                );
-              });
-            }
-
-            final l10n = AppLocalizations.of(context)!;
-            return ResizableDialog(
-              prefsKeyPrefix: 'batch_tags_dialog',
-              minSize: const Size(360, 320),
-              titlePadding: const EdgeInsets.fromLTRB(
-                CbSpacing.lg,
-                CbSpacing.md,
-                CbSpacing.sm,
-                0,
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(
-                CbSpacing.lg,
-                CbSpacing.sm,
-                CbSpacing.lg,
-                CbSpacing.xs,
-              ),
-              title: Text(
-                l10n.batchAddTags(selectedFiles.length),
-                style: CbTypography.headingMd.copyWith(
-                  color: context.cbColors.textPrimary,
-                ),
-              ),
-              contentBuilder: (context, _) {
-                return _TagDialogBody(
-                  input: Focus(
-                    focusNode: focusNode,
-                    child: TagChipsField(
-                      fieldKey: inputKey,
-                      tags: selectedTags,
-                      suggestions: tagSuggestions,
-                      scopeParent: scopeParent,
-                      hintText: l10n.propertiesTagHint,
-                      onScopeChanged: handleScopeChange,
-                      onSuggestionSelected: (tag) {
-                        setState(() {
-                          final scope = scopeParent;
-                          addTag(
-                            scope != null
-                                ? '$scope:$tag'
-                                : resolvePickedSuggestion(draftTagText, tag),
-                          );
-                          tagSuggestions = [];
-                        });
-                      },
-                      onTextChanged: handleTextChange,
-                      onSubmitted: handleTagSubmit,
-                      onRemoved: handleTagDeselected,
-                    ),
-                  ),
-                  picker: TagEditorPicker(
-                    selectedTags: selectedTags,
-                    onTagSelected: handleTagSelected,
-                    onTagDeselected: handleTagDeselected,
-                    fillHeight: true,
-                  ),
-                );
-              },
-              actions: [
-                TextFieldTapRegion(
-                  child: CbButton(
-                    label: l10n.cancel,
-                    variant: CbButtonVariant.ghost,
-                    onPressed: isSaving
-                        ? null
-                        : () => RouteUtils.safePopDialog(context),
-                  ),
-                ),
-                const SizedBox(width: CbSpacing.xs),
-                TextFieldTapRegion(
-                  child: CbButton(
-                    label: l10n.save,
-                    variant: CbButtonVariant.primary,
-                    loading: isSaving,
-                    onPressed: isSaving
-                        ? null
-                        : () async {
-                            AppLogger.info(
-                              '[ManageTags][BatchDialog] Save pressed',
-                              error:
-                                  'selectedFiles=$selectedFiles selectedTags=$selectedTags draftTagText=$draftTagText',
-                            );
-                            final l10n = AppLocalizations.of(context)!;
-                            // Persistence happens through TagManager; UI refresh is
-                            // driven by the coalesced tag-change notification fired in
-                            // refreshParentUIBatch(). No bloc lookup is needed here.
-                            final toast = AppToast.capture(context);
-                            final navigator = Navigator.of(context);
-
-                            try {
-                              setState(() {
-                                commitDraftTag();
-                                isSaving = true;
-                              });
-                              try {
-                                toast.info(l10n.applyingChanges);
-                              } catch (_) {}
-
-                              TagManager.clearCache();
-
-                              final commonTags = await batchTagManager
-                                  .findCommonTags(selectedFiles);
-
-                              int tagsAdded = 0;
-                              int tagsRemoved = 0;
-
-                              // Read every file's existing tags in a single batched
-                              // round-trip instead of awaiting getTags() one file at
-                              // a time — the per-file await was a big part of the UI
-                              // stall on large selections.
-                              final existingTagsByFile =
-                                  await TagManager.getTagsForFiles(
-                                    selectedFiles,
-                                  );
-
-                              final Set<String> currentTagsSet =
-                                  Set<String>.from(selectedTags);
-                              final Set<String> commonTagsSet =
-                                  Set<String>.from(commonTags);
-                              final commonTagsToRemove = commonTagsSet
-                                  .difference(currentTagsSet);
-
-                              for (final filePath in selectedFiles) {
-                                final existingTags =
-                                    existingTagsByFile[filePath] ??
-                                    const <String>[];
-
-                                final Set<String> originalTagsSet =
-                                    Set<String>.from(existingTags);
-                                final updatedTags = Set<String>.from(
-                                  originalTagsSet,
-                                );
-
-                                updatedTags.removeAll(commonTagsToRemove);
-                                tagsRemoved += originalTagsSet
-                                    .intersection(commonTagsToRemove)
-                                    .length;
-
-                                final tagsToAdd = currentTagsSet.difference(
-                                  originalTagsSet,
-                                );
-                                updatedTags.addAll(tagsToAdd);
-                                tagsAdded += tagsToAdd.length;
-
-                                // Suppress the per-file tag-change event; a single
-                                // coalesced refresh is fired below via
-                                // refreshParentUIBatch(). Otherwise each file would
-                                // trigger a full folder-list reload.
-                                await TagManager.setTags(
-                                  filePath,
-                                  updatedTags.toList(),
-                                  notify: false,
-                                );
-                              }
-
-                              refreshParentUIBatch();
-                              AppLogger.info(
-                                '[ManageTags][BatchDialog] Save completed',
-                                error:
-                                    'selectedFiles=$selectedFiles tagsAdded=$tagsAdded tagsRemoved=$tagsRemoved',
-                              );
-
-                              try {
-                                toast.success(
-                                  l10n.tagsUpdated(
-                                    selectedFiles.length,
-                                    tagsAdded,
-                                    tagsRemoved,
-                                  ),
-                                );
-                                navigator.pop();
-                              } catch (_) {}
-                            } catch (e) {
-                              AppLogger.error(
-                                '[ManageTags][BatchDialog] Save failed',
-                                error: 'selectedFiles=$selectedFiles error=$e',
-                              );
-                              AppLogger.warning(
-                                'Error processing batch tags: $e',
-                              );
-                              try {
-                                toast.error(
-                                  l10n.batchTagProcessingError(e.toString()),
-                                );
-                              } catch (_) {}
-                            } finally {
-                              // Reset the saving flag only if the dialog is still
-                              // open (the success path pops it and unmounts).
-                              if (context.mounted) {
-                                setState(() {
-                                  isSaving = false;
-                                });
-                              }
-                            }
-                          },
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  });
 }
 
 /// Dialog for managing all tags

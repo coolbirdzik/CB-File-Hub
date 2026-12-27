@@ -191,6 +191,10 @@ class _CbInlineRenameFieldState extends State<CbInlineRenameField> {
         counterText: '',
         isDense: true,
         contentPadding: EdgeInsets.zero,
+        // The outer field owns focus and error state. Prevent the desktop
+        // Material theme from painting another edge inside it.
+        enabledBorder: CbDecorations.desktop ? InputBorder.none : null,
+        focusedBorder: CbDecorations.desktop ? InputBorder.none : null,
       ),
     );
 
@@ -207,10 +211,11 @@ class _CbInlineRenameFieldState extends State<CbInlineRenameField> {
             horizontal: CbSpacing.sm,
             vertical: widget.dense ? CbSpacing.xxs : CbSpacing.xs + 1,
           ),
-          // The field floats on its shadow; focus and error show as the
-          // shared field hairline plus a crisp translucent ring.
+          // A single focus or error edge is enough inside the desktop panel.
           decoration: BoxDecoration(
-            color: c.surfaceOverlay,
+            color: CbDecorations.desktop
+                ? Color.alphaBlend(c.fill, c.surfaceOverlay)
+                : c.surfaceOverlay,
             borderRadius: CbRadii.mdAll,
             border: CbDecorations.fieldIndicator(
               c,
@@ -221,7 +226,7 @@ class _CbInlineRenameFieldState extends State<CbInlineRenameField> {
               ...tokens.shadowLevel2,
               // A crisp ring rather than a blur: at 13px type a soft halo only
               // muddies the edge of the field.
-              if (_focused || widget.hasError)
+              if (!CbDecorations.desktop && (_focused || widget.hasError))
                 BoxShadow(
                   color: accent.withValues(alpha: tokens.isDark ? 0.30 : 0.18),
                   spreadRadius: CbStrokes.emphasis,

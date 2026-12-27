@@ -87,6 +87,128 @@ void main() {
     }
   }
 
+  testWidgets('Whisper speech detector selection persists across panels', (
+    tester,
+  ) async {
+    await showPanel(tester, compact: true);
+    final finder = find.byKey(const ValueKey('subtitle-vad'));
+    final select = tester.widget<CbSelect<SubtitleVad>>(finder);
+    expect(select.value, SubtitleVad.silero);
+    expect(select.items.first.label, startsWith('#1  FireRedVAD'));
+    expect(select.items[1].label, startsWith('#2  Silero'));
+    expect(select.items.map((i) => i.value), SubtitleVad.available);
+    expect(
+      select.items.any((i) => i.value == SubtitleVad.ten),
+      SubtitleVad.tenSupported,
+    );
+    expect(
+      select.items.singleWhere((i) => i.value == SubtitleVad.fireRed).label,
+      contains('97.57%'),
+    );
+    select.onChanged!(SubtitleVad.fireRed);
+    await tester.pumpAndSettle();
+    final reopened = SubtitlePreferences(preferences.prefs);
+    addTearDown(reopened.dispose);
+    expect(reopened.vad, SubtitleVad.fireRed);
+    expect(
+      tester.widget<CbSelect<SubtitleVad>>(finder).value,
+      SubtitleVad.fireRed,
+    );
+    expect(find.textContaining('FLEURS-VAD-102'), findsOneWidget);
+    expect(find.textContaining('2.69%'), findsOneWidget);
+    await preferences.setSpeechModel(SubtitleModelCatalog.nemotronId);
+    await tester.pumpAndSettle();
+    final builtIn = tester.widget<CbSelect<SubtitleVad>>(finder);
+    expect(builtIn.enabled, isFalse);
+    expect(builtIn.value, isNull);
+    expect(builtIn.onChanged, isNull);
+    expect(find.textContaining('Nemotron tự xác định'), findsOneWidget);
+    expect(find.textContaining('FLEURS-VAD-102'), findsNothing);
+    await preferences.setSpeechModel('whisper/small');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CbSelect<SubtitleVad>>(finder).value,
+      SubtitleVad.fireRed,
+    );
+  });
+
+  testWidgets('speech rankings change by language without switching models', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 560);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await showPanel(tester, onManageModels: () {});
+    final selected = preferences.speechModel;
+    final picker = tester.widget<CbSelect<String>>(
+      find.byKey(ValueKey('subtitle-model:speech:$selected')),
+    );
+    final gguf = picker.items.where(
+      (entry) => SubtitleModelCatalog.projectors.containsKey(entry.value),
+    );
+    expect(
+      gguf,
+      hasLength(
+        SubtitleModelCatalog.availableEntries
+            .where((e) => SubtitleModelCatalog.projectors.containsKey(e.id))
+            .length,
+      ),
+    );
+    for (final entry in gguf) {
+      expect(entry.enabled, isTrue);
+      expect(models.catalogEntryFor(entry.value), isNotNull);
+    }
+    final open = find.byKey(const ValueKey('subtitle-speech-ranking'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    for (final purpose in [
+      LocalModelPurpose.speech,
+      LocalModelPurpose.translation,
+    ]) {
+      await tester.tap(find.byKey(ValueKey('rank-group:${purpose.name}')));
+      await tester.pumpAndSettle();
+      for (final entry in SubtitleModelCatalog.forPurpose(purpose)) {
+        final row = find.byKey(ValueKey('rank-model:${entry.id}'));
+        expect(row, findsOneWidget);
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.text('#${SubtitleModelCatalog.rank(entry.id)}'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.textContaining('%')),
+          purpose == LocalModelPurpose.speech ? findsOneWidget : findsNothing,
+        );
+      }
+    }
+    await tester.tap(find.byKey(const ValueKey('rank-group:fleurs')));
+    await tester.pumpAndSettle();
+    expect(find.text('2.99%'), findsOneWidget);
+    expect(find.text('4.51%'), findsOneWidget);
+    for (final metric in [SpeechMetric.japanese, SpeechMetric.vietnamese]) {
+      final tab = find.byKey(ValueKey('speech-rank:${metric.name}'));
+      await tester.ensureVisible(tab);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(find.text('2.99%'), findsNothing);
+      expect(
+        find.text(metric == SpeechMetric.japanese ? '2.28%' : '3.05%'),
+        findsOneWidget,
+      );
+      final third = find.byKey(const ValueKey('speech-row:Qwen3-ASR · 1.7B'));
+      final whisper = find.byKey(const ValueKey('speech-row:Whisper Large v3'));
+      expect(
+        tester.getTopLeft(third).dy < tester.getTopLeft(whisper).dy,
+        metric == SpeechMetric.vietnamese,
+      );
+    }
+    expect(preferences.speechModel, selected);
+    expect(tester.takeException(), isNull);
+  });
+
   CbSelect<String> field(WidgetTester tester, String key) =>
       tester.widget(find.byKey(ValueKey(key)));
   List<String> labels(CbSelect<String> field) =>
@@ -141,38 +263,34 @@ void main() {
     expect(target.items.map((item) => item.value), isNot(contains('sv')));
   });
 
-  testWidgets(
-    'Japanese can be found and selected for audio on every speech model',
-    (tester) async {
-      await showPanel(tester);
-      final select = find.byKey(const ValueKey('Ngôn ngữ audio:auto'));
-      await tester.ensureVisible(select);
-      await tester.tap(select);
+  testWidgets('Japanese stays selected across multilingual Whisper models', (
+    tester,
+  ) async {
+    await showPanel(tester);
+    final select = find.byKey(const ValueKey('Ngôn ngữ audio:auto'));
+    await tester.ensureVisible(select);
+    await tester.tap(select);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Japanese');
+    await tester.pumpAndSettle();
+    expect(find.text('Japanese'), findsWidgets);
+    expect(find.text('English'), findsNothing);
+    await tester.tap(find.text('Japanese').last);
+    await tester.pumpAndSettle();
+    for (final model in [
+      'whisper/base',
+      'whisper/small',
+      'whisper/large-v3-turbo',
+    ]) {
+      await preferences.setSpeechModel(model);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Japanese');
-      await tester.pumpAndSettle();
-      expect(find.text('Japanese'), findsWidgets);
-      expect(find.text('English'), findsNothing);
-      await tester.tap(find.text('Japanese').last);
-      await tester.pumpAndSettle();
-      for (final model in [
-        'whisper/base',
-        'whisper/small',
-        'whisper/large-v3-turbo',
-      ]) {
-        await preferences.setSpeechModel(model);
-        await tester.pumpAndSettle();
-        expect(preferences.sourceLanguage, 'ja');
-        expect(preferences.resolvedSourceLanguage, 'ja');
-        expect(field(tester, 'Ngôn ngữ audio:ja').value, 'ja');
-        expect(
-          labels(field(tester, 'Ngôn ngữ audio:ja')),
-          contains('Japanese'),
-        );
-      }
-      expect(tester.takeException(), isNull);
-    },
-  );
+      expect(preferences.sourceLanguage, 'ja');
+      expect(preferences.resolvedSourceLanguage, 'ja');
+      expect(field(tester, 'Ngôn ngữ audio:ja').value, 'ja');
+      expect(labels(field(tester, 'Ngôn ngữ audio:ja')), contains('Japanese'));
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('subtitle language search also finds Japanese by language code', (
     tester,
@@ -344,7 +462,19 @@ void main() {
         find.byKey(ValueKey('subtitle-model:${purpose.name}:$selected')),
       );
       await tester.pumpAndSettle();
-      for (final entry in SubtitleModelCatalog.forPurpose(purpose)) {
+      // The menu is lazy and opens near the selected model. Visit each
+      // row so the check also covers options outside the initial viewport.
+      final menu = tester.widget<ListView>(find.byType(ListView).last);
+      final controller = menu.controller!;
+      final entries = SubtitleModelCatalog.forPurpose(purpose);
+      for (final (index, entry) in entries.indexed) {
+        controller.jumpTo(
+          (index * menu.itemExtent!).clamp(
+            0.0,
+            controller.position.maxScrollExtent,
+          ),
+        );
+        await tester.pumpAndSettle();
         expect(
           find.textContaining(entry.displayName),
           findsWidgets,
@@ -355,12 +485,13 @@ void main() {
           findsOneWidget,
           reason: entry.id,
         );
+        if (entry.id == 'whisper/tiny') {
+          expect(find.textContaining('78 MB'), findsWidgets);
+        }
       }
-      // Whisper Tiny's size: listed only in the open speech menu.
-      expect(
-        find.textContaining('78 MB'),
-        purpose == LocalModelPurpose.speech ? findsWidgets : findsNothing,
-      );
+      if (purpose == LocalModelPurpose.translation) {
+        expect(find.textContaining('78 MB'), findsNothing);
+      }
       expect(tester.takeException(), isNull, reason: purpose.name);
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();

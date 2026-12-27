@@ -471,6 +471,7 @@ void main() {
     WidgetTester tester, {
     double width = 1100,
     String locale = 'en',
+    Brightness brightness = Brightness.light,
     String? initialSource,
     bool tabbed = false,
     bool settle = true,
@@ -490,7 +491,7 @@ void main() {
       BlocProvider.value(
         value: tabs,
         child: fluent.FluentApp(
-          theme: fluent.FluentThemeData(brightness: Brightness.light),
+          theme: fluent.FluentThemeData(brightness: brightness),
           locale: Locale(locale),
           supportedLocales: const [Locale('en'), Locale('vi')],
           localizationsDelegates: const [
@@ -501,7 +502,7 @@ void main() {
           ],
           builder: (context, child) => Theme(
             data: CbThemeBuilder.build(
-              brightness: Brightness.light,
+              brightness: brightness,
               accent: Colors.teal,
             ),
             child: child!,
@@ -948,6 +949,7 @@ void main() {
       }
 
       final show = find.byKey(const ValueKey('torrent-show-download-dialog'));
+      final clipboard = find.byKey(const ValueKey('torrent-watch-clipboard'));
       final start = find.byKey(
         const ValueKey('torrent-default-start-immediately'),
       );
@@ -957,14 +959,18 @@ void main() {
 
       // Cancel discards every draft change.
       await openSettings();
+      expect(tester.widget<CheckboxListTile>(clipboard).value, isFalse);
+      await tapKey('torrent-watch-clipboard');
       await tapKey('torrent-show-download-dialog');
       await tapKey('torrent-default-start-immediately');
       expect(tester.widget<CheckboxListTile>(show).value, isFalse);
       await tapKey('torrent-settings-cancel');
+      expect(service.watchClipboard, isFalse);
       expect(service.showDownloadDialog, isTrue);
       expect(service.startDownloadsImmediately, isTrue);
 
       await openSettings();
+      await tapKey('torrent-watch-clipboard');
       if (Platform.isWindows) {
         await tapKey('torrent-receive-in-background');
         final disabledShow = tester.widget<CheckboxListTile>(show);
@@ -982,12 +988,15 @@ void main() {
       expect(service.defaultDownloadDirectory, isNot(directory));
       await tapKey('torrent-settings-save');
       expect(find.byKey(const ValueKey('torrent-settings-save')), findsNothing);
+      expect(service.watchClipboard, isTrue);
       expect(service.receiveInBackground, isFalse);
       expect(service.showDownloadDialog, isFalse);
       expect(service.startDownloadsImmediately, isFalse);
       expect(service.defaultDownloadDirectory, directory);
 
       await openSettings();
+      expect(tester.widget<CheckboxListTile>(clipboard).value, isTrue);
+      await tapKey('torrent-watch-clipboard');
       final previous = FilePickerPlatform.instance;
       final picker = _DirectoryPicker()..selection = Directory.systemTemp.path;
       FilePickerPlatform.instance = picker;
@@ -1012,11 +1021,18 @@ void main() {
       );
       expect(service.defaultDownloadDirectory, directory);
       await tapKey('torrent-settings-save');
+      expect(service.watchClipboard, isFalse);
       expect(service.defaultDownloadDirectory, Directory.systemTemp.path);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
-      await mount(tester, width: 390, locale: 'vi');
+      await mount(
+        tester,
+        width: 390,
+        locale: 'vi',
+        brightness: Brightness.dark,
+      );
       await openSettings();
+      expect(tester.widget<CheckboxListTile>(clipboard).value, isFalse);
       expect(tester.widget<CheckboxListTile>(show).value, isFalse);
       expect(tester.widget<CheckboxListTile>(start).value, isFalse);
       expect(

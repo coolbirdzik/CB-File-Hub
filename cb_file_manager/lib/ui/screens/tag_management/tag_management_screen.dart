@@ -85,7 +85,7 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
   late TagColorManager _tagColorManager;
   late TagThumbnailManager _tagThumbnailManager;
   late TagHierarchyManager _tagHierarchyManager;
-  StreamSubscription<String>? _tagChangeSubscription;
+  StreamSubscription<TagChange>? _tagChangeSubscription;
   Timer? _tagReloadDebounce;
 
   bool _isInitializing = true;
@@ -225,8 +225,10 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
 
     // Auto-reload when tags change (e.g., after seeding from dev tools)
     // Debounce to avoid flooding with multiple rapid tag additions
-    _tagChangeSubscription = TagManager.onTagChanged.listen((event) {
-      if (event.startsWith('global:') && mounted && !_isInitializing) {
+    _tagChangeSubscription = TagManager.changes.listen((change) {
+      if ((change.assignments != null || change.event.startsWith('global:')) &&
+          mounted &&
+          !_isInitializing) {
         _tagReloadDebounce?.cancel();
         _tagReloadDebounce = Timer(const Duration(milliseconds: 600), () {
           if (mounted && !_isInitializing) {

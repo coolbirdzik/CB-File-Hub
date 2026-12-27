@@ -170,6 +170,47 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleSource => 'Ses dili';
   @override
+  String aiSubtitleVadScore(String falseAlarm, String miss) =>
+      'Yanlış alarm %$falseAlarm · Kaçırılan konuşma %$miss\nFireRedTeam · FLEURS-VAD-102. Yüksek F1 daha iyi konuşma algılama demektir. Altyazı zamanlaması değişebilir.';
+  @override
+  String get aiSubtitleVad => 'Konuşma algılama (VAD)';
+  @override
+  String get aiSubtitleVadBuiltIn => 'Modelde yerleşik';
+  @override
+  String get aiSubtitleVadBuiltInHint =>
+      'Nemotron zamanlamayı kendisi belirler. VAD seçimini değiştirmek için Whisper, Cohere veya Qwen3-ASR seçin. Önceki tercih korunur.';
+  @override
+  String get aiSpeechRuntime =>
+      'Ortak çalışma ortamı otomatik indirilir (en fazla 32 MB). Windows x64 önce GPU hızlandırmayı dener. Zamanlamayı VAD belirler.';
+  @override
+  String get aiSpeechRanking => 'Model sıralaması';
+  @override
+  String get aiSpeechAverage => '14 dil ortalaması';
+  @override
+  String get aiSpeechJapanese => 'Japonca · CER';
+  @override
+  String get aiSpeechVietnamese => 'Vietnamca · WER';
+  @override
+  String get aiOriginalSpeechError => 'Orijinal model hatası';
+  @override
+  String get aiSpeechComparisonHint =>
+      'WER sözcük, CER karakter hatasını ölçer. Düşük değer daha iyidir. Yalnızca aynı veri kümesi, dil ve ölçütü karşılaştırın. Nicemleme sonucu değiştirebilir.';
+  @override
+  String get aiShortEnglish => 'İngilizce · kısa kayıtlar';
+  @override
+  String get aiSpeechErrorHint =>
+      'Cohere · FLEURS · 6 özgün model. Düşük hata oranı daha iyidir. CER karakter, WER sözcük hatalarını ölçer.';
+  @override
+  String get aiSpeechCandidate => 'Q8 mevcut';
+  @override
+  String get aiSpeechReference => 'Referans';
+  @override
+  String get aiSpeechAvailability =>
+      'Cohere altı özgün modeli ölçtü. Q8 indirmelerine ses kodlayıcısı dahildir. Zamanlamayı VAD belirler. Nicemleme sonuçları değiştirebilir.';
+  @override
+  String get aiSubtitleTenHint =>
+      'TEN VAD uzun duraklamalarda konuşmayı böler. Alçak sesle söylenen sözcükleri kaçırabilir.';
+  @override
   String get aiSubtitleTarget => 'Altyazı dili';
   @override
   String get aiSubtitleFollowApp => 'Uygulama dilini kullan';
@@ -286,7 +327,7 @@ class TurkishLocalizations implements AppLocalizations {
   String get aiModelQuality => 'Kalite';
   @override
   String get aiModelPerformanceHint =>
-      'Hız ve kalite aynı adımdaki modelleri karşılaştırır. Gerçek hız CPU ve GPU\'nuza bağlıdır; RAM tahminidir.';
+      'Tahmini kaliteye göre sıralanır (5 üzerinden). Eşitlikte önce FLEURS ortalama hatası düşük olanlar, sonra bu verisi olmayanlar, ardından hızlı ve küçük modeller gelir.';
   @override
   String get aiModelRemoveFailed =>
       'Model silinemedi. Modeli kullanan uygulamaları kapatıp tekrar deneyin.';
@@ -414,6 +455,12 @@ class TurkishLocalizations implements AppLocalizations {
       'Cihaz albümlerini göstermek için fotoğraf ve video erişimine izin verin.';
   @override
   String get deviceMediaManageAccess => 'Daha fazla fotoğraf ve video seçin';
+  @override
+  String get torrentWatchClipboard =>
+      'Panodaki magnet bağlantılarını otomatik ekle';
+  @override
+  String get torrentWatchClipboardHint =>
+      'Uygulama çalışırken yeni kopyalanan bağlantıları sormadan ekler. Varsayılan klasörü ve kayıtlı başlatma ayarını kullanır.';
   @override
   String get torrentReceiveInBackground =>
       'Açılan torrentleri arka planda ekle';
@@ -3712,6 +3759,8 @@ class TurkishLocalizations implements AppLocalizations {
   String failedToMoveImageToTrashWithError(String error) =>
       'Görsel çöp kutusuna taşınamadı: $error';
   @override
+  String get copyPath => 'Yolu kopyala';
+  @override
   String get copiedPathToClipboard => 'Yol panoya kopyalandı';
   @override
   String get unableToOpenWithExternalApp => 'Harici uygulamayla açılamıyor';
@@ -6409,6 +6458,31 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get vpVideoSettings => 'Video ayarları';
   @override
+  String get vpPerformanceOverlay => 'Performans göstergesi';
+  @override
+  String get vpAsrModel => 'Konuşma';
+  @override
+  String get vpMtModel => 'Çeviri';
+  @override
+  String get vpOnGpu => 'GPU’ya yüklendi';
+  @override
+  String get vpLayerCount => 'katman';
+  @override
+  String get vpEncoder => 'Ses kodlayıcı';
+  @override
+  String get vpCpuFallback => 'CPU’ya geçildi';
+  @override
+  String get vpWarmingGpu => 'CPU · GPU hazırlanıyor';
+  @override
+  String get vpNotLoaded => 'Yüklenmedi';
+  @override
+  String get vpLoadingModel => 'Yükleniyor…';
+  @override
+  String get vpDeviceUnknown => 'Yüklendi · cihaz bilinmiyor';
+  @override
+  String get vpPerformanceHint =>
+      'FPS, CPU ve RAM kullanımını ve GPU’ya yüklenen altyazı modellerini göster.';
+  @override
   String get vpReset => 'Sıfırla';
   @override
   String get vpResetToDefault => 'Varsayılana sıfırla';
@@ -7982,6 +8056,14 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get subtitleQueueClearFinished => 'Bitenleri temizle';
   @override
+  String get subtitleQueueClearAll => 'Tüm kuyruğu temizle';
+  @override
+  String subtitleQueueClearAllConfirm(int count) =>
+      'Çalışan işlemler durdurulsun ve gizli olanlar dahil tüm kurallardaki $count işlem kaldırılsın mı? Videolar, SRT dosyaları, model bilgileri, önbellek ve kurallar korunacak.';
+  @override
+  String get subtitleQueueNoMatchingModels =>
+      'Bu SRT dosyasıyla eşleşen model bilgisi bulunamadı.';
+  @override
   String get subtitleQueueCleanGenerated => 'Oluşturulan altyazıları temizle';
   @override
   String get subtitleQueueCleanPause =>
@@ -8075,6 +8157,8 @@ class TurkishLocalizations implements AppLocalizations {
   String get subtitleRuleAutoDetect => 'Otomatik algıla';
   @override
   String get subtitleRuleFollowApp => 'Uygulama dilini izle';
+  @override
+  String get subtitleRuleGlobalModels => 'Genel model ayarlarını kullan';
   @override
   String subtitleQueueWaitingCount(int count) => '$count video bekliyor';
   @override

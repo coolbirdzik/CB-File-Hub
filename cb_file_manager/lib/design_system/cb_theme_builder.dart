@@ -33,13 +33,13 @@ import 'tokens/cb_type_tokens.dart';
 ///
 ///  * **Resting chrome is borderless.** Buttons, cards and chips separate
 ///    from the page by a step on the fill ramp.
-///  * **Floating layers get a hairline.** Menus, dialogs, tooltips and
+///  * **Floating layers get a hairline.** Menus, tooltips and
 ///    snackbars draw a 1px [CbDecorations.floatingEdge] plus a soft, wide
 ///    shadow, so they read on the acrylic backdrop.
 ///  * **Selection is neutral.** Selected rows, chips, segments and tabs use a
 ///    grey wash and primary text; the accent is reserved for the primary
 ///    action and for state (focus, toggles, progress).
-///  * **Inputs are hairline fields** that brighten on hover and focus.
+///  * Desktop forms use tonal fields and reserve edges for focus and errors.
 class CbThemeBuilder {
   const CbThemeBuilder._();
 
@@ -70,6 +70,8 @@ class CbThemeBuilder {
     }
     final c = tokens.colors;
     final bool isDark = tokens.isDark;
+    final desktop = CbDecorations.desktop;
+    final restingInput = _inputBorder(CbDecorations.fieldEdge(c));
 
     final colorScheme = _colorScheme(c, brightness);
     final textTheme = _textTheme(c);
@@ -204,9 +206,13 @@ class CbThemeBuilder {
         shadowColor: c.shadow,
         elevation: _floatingElevation,
         barrierColor: c.scrim,
-        titleTextStyle: CbTypography.headingLg.copyWith(color: c.textPrimary),
+        titleTextStyle:
+            (desktop ? CbTypography.headingMd : CbTypography.headingLg)
+                .copyWith(color: c.textPrimary),
         contentTextStyle: CbTypography.body.copyWith(color: c.textSecondary),
-        shape: CbDecorations.floatingShape(c, radius: CbRadii.xl),
+        shape: desktop
+            ? RoundedRectangleBorder(borderRadius: CbRadii.all(CbRadii.xl))
+            : CbDecorations.floatingShape(c, radius: CbRadii.xl),
       ),
 
       bottomSheetTheme: BottomSheetThemeData(
@@ -274,13 +280,14 @@ class CbThemeBuilder {
       ),
 
       // ─── Inputs ──────────────────────────────────────────────────────────
-      // Kept in step with CbTextField (CbDecorations.field): a tonal fill
-      // with a hairline edge that brightens on focus and turns danger on
-      // error.
+      // Share focus and error states with CbTextField and CbSelect.
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: WidgetStateColor.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return c.fillSubtle;
+          if (desktop && states.contains(WidgetState.focused)) {
+            return c.fillHover;
+          }
           return c.fill;
         }),
         isDense: true,
@@ -293,10 +300,10 @@ class CbThemeBuilder {
         floatingLabelStyle: CbTypography.labelSm.copyWith(color: c.textPrimary),
         helperStyle: CbTypography.caption.copyWith(color: c.textTertiary),
         errorStyle: CbTypography.caption.copyWith(color: c.status.danger),
-        border: _inputBorder(c.stroke),
-        enabledBorder: _inputBorder(c.stroke),
+        border: restingInput,
+        enabledBorder: restingInput,
         disabledBorder: _inputBorder(Colors.transparent),
-        focusedBorder: _inputBorder(c.textTertiary),
+        focusedBorder: _inputBorder(CbDecorations.fieldEdge(c, focused: true)),
         errorBorder: _inputBorder(c.status.danger),
         focusedErrorBorder: _inputBorder(c.status.danger),
       ),

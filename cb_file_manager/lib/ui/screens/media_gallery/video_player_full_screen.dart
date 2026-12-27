@@ -6,6 +6,8 @@ import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:flutter/rendering.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:provider/provider.dart';
+import '../../../services/media/local_subtitle_session.dart';
 import '../../utils/route.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as pathlib;
@@ -243,7 +245,12 @@ class _VideoPlayerFullScreenState extends State<VideoPlayerFullScreen> {
       extendBodyBehindAppBar: false,
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.black,
-      body: Center(child: _buildPlayer(context)),
+      // This scope survives the file-keyed player, but never another window.
+      body: Provider<PlaybackSubtitleModels>(
+        create: (_) => PlaybackSubtitleModels(),
+        dispose: (_, models) => unawaited(models.dispose()),
+        child: Center(child: _buildPlayer(context)),
+      ),
     );
 
     if (isMobile) {

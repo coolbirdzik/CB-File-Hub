@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:cb_file_manager/models/local_ai/local_ai_advisor_model.dart';
 import 'package:cb_file_manager/services/local_ai/gguf_llama_cpp_runtime.dart';
 import 'package:cb_file_manager/services/local_ai/llama_cpp_server_launch.dart';
+import 'package:cb_file_manager/services/local_ai/model_placement.dart';
 import 'package:cb_file_manager/services/media/subtitle_translation_pool.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_models.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_processes.dart';
@@ -31,6 +32,7 @@ Future<void> main(List<String> args) async {
   String arg(String name) => args[args.indexOf(name) + 1];
   final path = arg('-m');
   final layers = arg('-ngl');
+  stderr.writeln('offloaded ${layers == "0" ? 0 : 20}/20 layers to GPU');
   if (arg('--batch-size') != '512' || arg('--ubatch-size') != '128' || arg('--cache-ram') != '0') exit(24);
   File('$path.trace').writeAsStringSync('${arg('--parallel')}:${arg('-c')}\n', mode: FileMode.append);
   File('$path.gpu.trace').writeAsStringSync('$layers\n', mode: FileMode.append);
@@ -99,6 +101,7 @@ Future<void> main(List<String> args) async {
     slots: 4,
     createRuntime: (slots) => GgufLlamaCppLocalAiChatRuntime(
       nGpuLayers: gpuFallback ? 99 : 0,
+      reportPlacement: true,
       allowCpuFallback: gpuFallback,
       parallelSlots: slots,
       maxResponseTokens: 512,
@@ -141,6 +144,10 @@ Future<void> main(List<String> args) async {
           request(leases[i], installed, 'loss-$i').join(),
       ]);
       expect(responses, List.generate(4, (i) => 'loss-$i'));
+      expect(
+        leases.map((lease) => lease.placement.device),
+        everyElement(ModelDevice.fallback),
+      );
       expect(await File('${installed.localPath}.gpu.trace').readAsLines(), [
         '99',
         '0',

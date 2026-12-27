@@ -48,11 +48,11 @@ class SubtitleBatchAutoScaler {
   /// Below this the limit drops, also while videos run.
   final int minFreeRam, minFreeVram;
 
-  /// An extra video must raise throughput by this fraction to stay.
+  /// Minimum useful gain at low concurrency, scaled for larger queues.
   final double minGain;
 
   SubtitleBatchAutoScaler({
-    this.maxLimit = 4,
+    required this.maxLimit,
     this.window = const Duration(seconds: 90),
     this.warmup = const Duration(seconds: 45),
     this.holdAfterRevert = const Duration(minutes: 10),
@@ -126,6 +126,16 @@ class SubtitleBatchAutoScaler {
       _lower(now, processedMs, SubtitleBatchAutoReason.lowMemory);
       return _limit;
     }
+    // A reduced limit lets excess jobs finish. Their throughput would
+    // inflate the baseline for the smaller group. A probe near the end
+    // of a queue is also inconclusive until all its slots are occupied.
+    if (running > _limit || (running < _limit && !pending)) {
+      _measure(now, processedMs, warm: true);
+      return _limit;
+    }
+    // A normal handoff briefly leaves a slot empty before the queue
+    // claims its replacement. Keep the current measurement window.
+    if (running < _limit) return _limit;
     final from = _measureFrom!;
     if (now.isBefore(from)) return _limit;
     if (_warming) {
@@ -140,23 +150,29 @@ class SubtitleBatchAutoScaler {
     if (_probing) {
       _probing = false;
       final kept = baseline;
-      if (kept != null && speed < kept * (1 + minGain)) {
+      // Going from seven to eight videos only adds 14.3% even with ideal
+      // scaling. Above four, require the same fraction of ideal gain as
+      // the four-to-five step instead of an increasingly unreachable 15%.
+      final gain = minGain * 4 / math.max(4, _limit - 1);
+      if (kept != null && speed < kept * (1 + gain)) {
         _lower(now, processedMs, SubtitleBatchAutoReason.noGain);
         return _limit;
       }
       reason = SubtitleBatchAutoReason.faster;
     }
-    // Only a full set of slots measures what this limit can do.
-    if (running >= _limit) baseline = speed;
+    baseline = speed;
     _measure(now, processedMs, warm: false);
     final hold = _holdUntil;
     final roomy =
         (ram == null || ram >= ramPerJob) &&
         (vram == null || vram >= vramPerJob);
+    // Don't exceed the former automatic ceiling on machines where the
+    // OS cannot report memory headroom. Manual selection remains available.
+    final canMeasure = _limit < 4 || (ram != null && vram != null);
     if (_limit < maxLimit &&
-        running >= _limit &&
+        canMeasure &&
         pending &&
-        baseline != null &&
+        speed > 0 &&
         (hold == null || !now.isBefore(hold))) {
       if (!roomy) {
         reason = SubtitleBatchAutoReason.lowMemory;

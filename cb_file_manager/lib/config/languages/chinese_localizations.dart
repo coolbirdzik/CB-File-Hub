@@ -157,6 +157,46 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleSource => '音频语言';
   @override
+  String aiSubtitleVadScore(String falseAlarm, String miss) =>
+      '误报 $falseAlarm% · 漏检 $miss%\nFireRedTeam · FLEURS-VAD-102。F1 越高，语音检测越准确。字幕时间可能有偏差。';
+  @override
+  String get aiSubtitleVad => '语音活动检测 (VAD)';
+  @override
+  String get aiSubtitleVadBuiltIn => '模型内置';
+  @override
+  String get aiSubtitleVadBuiltInHint =>
+      'Nemotron 自行确定语音时间。切换到 Whisper、Cohere 或 Qwen3-ASR 即可更改 VAD。已保留之前的选择。';
+  @override
+  String get aiSpeechRuntime =>
+      '自动下载共用运行时（最多 32 MB）。Windows x64 优先使用 GPU 加速。字幕时间由 VAD 确定。';
+  @override
+  String get aiSpeechRanking => '模型排名';
+  @override
+  String get aiSpeechAverage => '14 种语言平均值';
+  @override
+  String get aiSpeechJapanese => '日语 · CER';
+  @override
+  String get aiSpeechVietnamese => '越南语 · WER';
+  @override
+  String get aiOriginalSpeechError => '原模型错误率';
+  @override
+  String get aiSpeechComparisonHint =>
+      'WER 按词、CER 按字符计算，越低越好。请在相同数据集、语言和指标下比较。量化后的结果可能不同。';
+  @override
+  String get aiShortEnglish => '英语 · 短音频';
+  @override
+  String get aiSpeechErrorHint =>
+      'Cohere · FLEURS · 6 个原始模型。错误率越低越好。CER 按字符统计，WER 按词统计。';
+  @override
+  String get aiSpeechCandidate => '可安装 Q8';
+  @override
+  String get aiSpeechReference => '参考';
+  @override
+  String get aiSpeechAvailability =>
+      'Cohere 测试了六个原始模型。Q8 包含音频编码器，由 VAD 确定时间。量化后错误率可能变化。';
+  @override
+  String get aiSubtitleTenHint => 'TEN VAD 会在长停顿处分开语音，可能会漏掉轻声说出的话。';
+  @override
   String get aiSubtitleTarget => '字幕语言';
   @override
   String get aiSubtitleFollowApp => '跟随应用语言';
@@ -266,7 +306,7 @@ class ChineseLocalizations implements AppLocalizations {
   String get aiModelQuality => '质量';
   @override
   String get aiModelPerformanceHint =>
-      '速度和质量是同一步骤模型之间的比较。实际速度取决于你的 CPU/GPU；内存为估算值。';
+      '按预估质量（满分 5）排序。同分时优先选择有 FLEURS 数据且平均错误率较低的模型，然后考虑速度和下载大小。';
   @override
   String get aiModelRemoveFailed => '无法删除模型，请关闭正在使用它的应用后重试。';
 
@@ -373,6 +413,11 @@ class ChineseLocalizations implements AppLocalizations {
   String get deviceMediaPermission => '允许访问照片和视频以显示设备相册。';
   @override
   String get deviceMediaManageAccess => '选择更多照片和视频';
+  @override
+  String get torrentWatchClipboard => '自动添加剪贴板中的磁力链接';
+  @override
+  String get torrentWatchClipboardHint =>
+      '应用运行时，自动添加新复制的链接，无需确认。使用默认下载文件夹和已保存的立即下载设置。';
   @override
   String get torrentReceiveInBackground => '在后台添加打开的种子';
   @override
@@ -3446,6 +3491,8 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String failedToMoveImageToTrashWithError(String error) => '无法将图片移到回收站：$error';
   @override
+  String get copyPath => '复制路径';
+  @override
   String get copiedPathToClipboard => '路径已复制到剪贴板';
   @override
   String get unableToOpenWithExternalApp => '无法使用外部应用打开';
@@ -5927,6 +5974,30 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get vpVideoSettings => '视频设置';
   @override
+  String get vpPerformanceOverlay => '显示性能信息';
+  @override
+  String get vpAsrModel => '语音识别';
+  @override
+  String get vpMtModel => '翻译';
+  @override
+  String get vpOnGpu => '已加载到 GPU';
+  @override
+  String get vpLayerCount => '层';
+  @override
+  String get vpEncoder => '音频编码器';
+  @override
+  String get vpCpuFallback => '已回退到 CPU';
+  @override
+  String get vpWarmingGpu => 'CPU · GPU 预热中';
+  @override
+  String get vpNotLoaded => '未加载';
+  @override
+  String get vpLoadingModel => '加载中…';
+  @override
+  String get vpDeviceUnknown => '已加载 · 设备未知';
+  @override
+  String get vpPerformanceHint => '查看帧率、CPU 和内存占用，以及哪些字幕模型已加载到 GPU。';
+  @override
   String get vpReset => '重置';
   @override
   String get vpResetToDefault => '恢复默认';
@@ -7392,6 +7463,13 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get subtitleQueueClearFinished => '清除已完成';
   @override
+  String get subtitleQueueClearAll => '清空整个队列';
+  @override
+  String subtitleQueueClearAllConfirm(int count) =>
+      '停止运行中的任务并移除所有规则下的全部 $count 个任务（包括隐藏的任务）？视频、SRT 文件、模型信息、缓存和规则将保留。';
+  @override
+  String get subtitleQueueNoMatchingModels => '找不到与此 SRT 文件匹配的模型信息。';
+  @override
   String get subtitleQueueCleanGenerated => '清理已生成的字幕';
   @override
   String get subtitleQueueCleanPause => '请暂停队列并等待正在运行的任务停止后再清理。';
@@ -7475,6 +7553,8 @@ class ChineseLocalizations implements AppLocalizations {
   String get subtitleRuleAutoDetect => '自动检测';
   @override
   String get subtitleRuleFollowApp => '跟随应用语言';
+  @override
+  String get subtitleRuleGlobalModels => '使用全局模型设置';
   @override
   String subtitleQueueWaitingCount(int count) => '$count 个视频等待中';
   @override

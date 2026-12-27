@@ -64,10 +64,10 @@ The radius and spacing scales top out much lower than Material's. M3's 20px pill
 | --- | --- |
 | **Neutral greys.** `CbNeutral` carries only a trace of blue, so panels never read as "themed". | `tokens/cb_color_tokens.dart` |
 | **Resting chrome is borderless.** Cards, buttons and chips separate from the page by a step on the translucent fill ramp. | `CbThemeBuilder`, `CbSurface` |
-| **Floating layers get a hairline.** Menus, popovers, dialogs, tooltips, snackbars and the palette draw a 1px `c.stroke` edge (`CbDecorations.floatingEdge`) plus a soft, wide shadow, so they read on the acrylic backdrop. | `CbDecorations.floating`, `floatingShape` |
+| **Desktop dialogs use shadow and tone.** The modal and its action strip have no decorative line. Menus, popovers, tooltips, snackbars, the palette and mobile dialogs keep the 1px edge. | `CbThemeBuilder`, `CbDialog`, `CbDecorations.floatingShape` |
 | **Selection is neutral.** Selected rows, tabs, chips, segments and sidebar items use a grey wash and primary text. `selectionFill` stays at least twice as far off the canvas as hover. Media tiles add a 2px primary-text ring (`selectedOverlay`). | `CbDecorations.selectionFill`, `ItemInteractionStyle` |
 | **The accent is rare.** One primary action per screen, plus state: focus ring, switches, checkboxes, progress, drop targets. | — |
-| **Fields are hairline boxes** that brighten on hover and focus (`c.textTertiary`) and turn danger on error — no Windows-style bottom indicator. | `CbDecorations.field`, `inputBorder` |
+| **Desktop fields use a tonal fill.** Reserve one edge for focus (`c.focusRing`) or error (`c.status.danger`). Keep its width constant to avoid moving text. Mobile retains its neutral outline. | `CbDecorations.fieldEdge`, `field`, `inputBorder` |
 | **Rows inside menus are inset and rounded**, 32px tall, with icons one step quieter than labels. | `shared_file_context_menu.dart` |
 
 `test/design_system/cb_design_system_test.dart` asserts the borderless/hairline split and neutral selection.

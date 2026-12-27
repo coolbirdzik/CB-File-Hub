@@ -114,6 +114,16 @@ final _legacyWhisperLanguages = Map<String, String>.unmodifiable({
 /// Single-language fine-tunes accept only their own language. Unknown IDs keep
 /// the complete list.
 Map<String, String> subtitleSourceLanguagesFor(String modelId) {
+  if (SubtitleModelCatalog.projectors.containsKey(modelId)) {
+    final codes = modelId.startsWith('ggml-org/cohere-')
+        ? 'en fr de it es pt el nl pl zh ja ko vi ar'
+        : 'zh en yue ar de fr es pt id it ko ru th vi ja tr hi ms nl sv da fi pl cs tl fa el hu mk ro';
+    final supported = codes.split(' ').toSet();
+    return Map.unmodifiable({
+      for (final e in subtitleSourceLanguages.entries)
+        if (supported.contains(e.key)) e.key: e.value,
+    });
+  }
   // The 8 adaptation-ready locales are not usable out of the box.
   if (modelId == SubtitleModelCatalog.nemotronId) {
     const supported = {

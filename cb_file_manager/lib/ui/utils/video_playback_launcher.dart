@@ -65,6 +65,7 @@ class VideoPlaybackLauncher {
         final launched = await AppBusyCursor.run(
           () => VideoWindowService.openVideoWindow(
             file.path,
+            reuseExisting: !forceNewWindow,
             initiallyMaximized: parentIsMaximized,
             parentWindowId: parentWindowId,
           ),

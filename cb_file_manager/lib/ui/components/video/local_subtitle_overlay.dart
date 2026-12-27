@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../services/media/local_subtitle_session.dart';
 import '../../../../services/media/media_kit_playback.dart';
@@ -80,7 +81,7 @@ class _LocalSubtitleOverlayState extends State<LocalSubtitleOverlay> {
     if (_inVr) {
       _loadId++;
       _session?.removeListener(_announceExports);
-      _session?.dispose();
+      _session?.dispose(keepModels: false);
       if (_session != null) setState(() => _session = null);
     } else if (_session == null) {
       unawaited(_load());
@@ -96,6 +97,9 @@ class _LocalSubtitleOverlayState extends State<LocalSubtitleOverlay> {
       preferences: services.preferences,
       models: services.models,
       cache: services.cache,
+      playbackModels: widget.continuous
+          ? context.read<PlaybackSubtitleModels?>()
+          : null,
       continuous: widget.continuous,
     )..addListener(_announceExports);
     setState(() {});
@@ -174,6 +178,9 @@ class LocalSubtitleControls extends StatelessWidget {
     final session = LocalSubtitleScope.of(context);
     return SubtitleControlButton(
       progress: session?.progress,
+      liveProgress: session == null
+          ? null
+          : (changes: session, read: () => session.progress),
       displayDelayMs: session?.displayDelayMs,
       onEnabledChanged: session?.preferences.setEnabled,
       onSettings: onSettings,

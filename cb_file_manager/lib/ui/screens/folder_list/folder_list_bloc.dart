@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 import 'package:cb_file_manager/helpers/files/file_icon_helper.dart';
 import 'package:cb_file_manager/helpers/core/filesystem_sorter.dart';
 import 'package:cb_file_manager/helpers/core/text_utils.dart';
-import 'package:cb_file_manager/helpers/tags/tag_manager.dart';
 import 'package:cb_file_manager/helpers/tags/tag_hierarchy_manager.dart';
 import 'package:cb_file_manager/helpers/core/uri_utils.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_event.dart';
@@ -44,7 +43,6 @@ class FolderListBloc extends Bloc<FolderListEvent, FolderListState> {
   StreamSubscription? _navSubscription;
   StreamSubscription? _opsSubscription;
   StreamSubscription? _tagSubscription;
-  StreamSubscription? _tagChangeSubscription;
 
   int _tagProjectionRevision = 0;
   ({
@@ -119,11 +117,6 @@ class FolderListBloc extends Bloc<FolderListEvent, FolderListState> {
     _navSubscription = _navigationBloc.stream.listen(_onNavStateChanged);
     _opsSubscription = _operationsBloc.stream.listen(_onOpsStateChanged);
     _tagSubscription = _tagSearchBloc.stream.listen(_onTagStateChanged);
-
-    // ── External subscriptions ────────────────────────────────────
-    _tagChangeSubscription = TagManager.onTagChanged.listen(
-      _onExternalTagChanged,
-    );
   }
 
   @override
@@ -136,7 +129,6 @@ class FolderListBloc extends Bloc<FolderListEvent, FolderListState> {
       if (_navSubscription != null) _navSubscription!.cancel(),
       if (_opsSubscription != null) _opsSubscription!.cancel(),
       if (_tagSubscription != null) _tagSubscription!.cancel(),
-      if (_tagChangeSubscription != null) _tagChangeSubscription!.cancel(),
     ]);
     await Future.wait<void>([
       _navigationBloc.close(),
@@ -480,19 +472,6 @@ class FolderListBloc extends Bloc<FolderListEvent, FolderListState> {
         folderPath: event.folderPath,
       ),
     );
-  }
-
-  // ── External tag change listener ────────────────────────────────
-
-  void _onExternalTagChanged(String filePath) {
-    if (filePath.startsWith('preserve_scroll:')) {
-      filePath = filePath.substring('preserve_scroll:'.length);
-    }
-    if (filePath == "global:tag_deleted") {
-      add(LoadAllTags(state.currentPath.path));
-    } else {
-      add(LoadTagsFromFile(filePath));
-    }
   }
 
   // ── State merge handlers ─────────────────────────────────────────

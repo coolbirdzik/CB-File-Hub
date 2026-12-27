@@ -48,6 +48,14 @@ and source-cleanup confirmations remain required. These preferences survive
 restart (`torrent.showDownloadDialog`, `torrent.lastDownloadDirectory`,
 `torrent.startImmediately`).
 
+On desktop, **Torrent → Settings → When opening torrents → Automatically add
+magnet links from the clipboard** is off by default. Save to start watching
+while the app runs, even when the Torrent tab is closed. The current clipboard
+is skipped. Newly copied valid v1 or hybrid magnets are added in the background
+without a dialog, using the saved download folder and immediate-start choice.
+Multiple links can be copied together. Existing library hashes are ignored.
+Turning the option off and saving stops clipboard monitoring.
+
 On Windows, **Torrent → Settings → When opening torrents → Add opened torrents
 in the background** bypasses opening, destination and duplicate dialogs. It
 imports into the library, flashes the taskbar, and sends a Windows notification.

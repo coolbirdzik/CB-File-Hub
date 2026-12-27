@@ -119,6 +119,38 @@ void main() {
     expect(editor.draft, text);
   }
 
+  testWidgets(
+    'desktop tag entry uses the shared field and compact removable tags',
+    (tester) async {
+      final theme = ThemeConfig.getDarkTheme();
+      await mount(tester, theme: theme);
+      final input = tester.widget<TextField>(find.byType(TextField));
+      final decoration = input.decoration!.applyDefaults(
+        theme.inputDecorationTheme,
+      );
+      expect(decoration.filled, isTrue);
+      expect(decoration.enabledBorder!.borderSide.color, Colors.transparent);
+      expect(
+        decoration.focusedBorder!.borderSide.color,
+        theme.inputDecorationTheme.focusedBorder!.borderSide.color,
+      );
+      final chip = find.byType(TagInputChip).first;
+      expect(tester.getSize(chip).height, lessThan(32));
+      final remove = find.descendant(
+        of: chip,
+        matching: find.byWidgetPredicate(
+          (w) => w is GestureDetector && w.child is Icon,
+        ),
+      );
+      expect(remove, findsOneWidget);
+      final count = find.byType(TagInputChip).evaluate().length;
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.byType(TagInputChip), findsNWidgets(count - 1));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   for (final brightness in Brightness.values) {
     for (final textScale in [1.0, 1.5]) {
       testWidgets(

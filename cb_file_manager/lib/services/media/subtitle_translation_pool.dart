@@ -2,9 +2,12 @@ import 'dart:io';
 
 import '../../models/local_ai/local_ai_advisor_model.dart';
 import '../local_ai/gguf_llama_cpp_runtime.dart';
+import '../local_ai/model_placement.dart';
 
 /// A session owns a handle, not necessarily the underlying llama process.
 abstract interface class SubtitleTranslator {
+  ModelPlacement get placement;
+
   Future<void> prepareModel({required InstalledLocalModel model});
 
   Stream<String> sendDirectConversationStream({
@@ -20,6 +23,9 @@ abstract interface class SubtitleTranslator {
 class DedicatedSubtitleTranslator implements SubtitleTranslator {
   final GgufLlamaCppLocalAiChatRuntime runtime;
   DedicatedSubtitleTranslator(this.runtime);
+
+  @override
+  ModelPlacement get placement => runtime.placement;
 
   @override
   Future<void> prepareModel({required InstalledLocalModel model}) =>
@@ -49,6 +55,11 @@ class SubtitleTranslationPool {
   final _entries = <String, _TranslationEntry>{};
   final _closing = <String, Future<void>>{};
 
+  /// Adjacent chunks may share spare slots only for a single active video.
+  /// As soon as another lease joins, let distinct videos fill the server.
+  bool canLookAhead(InstalledLocalModel model) =>
+      slots > 1 && (_entries[model.localPath]?.users ?? 0) <= 1;
+
   SubtitleTranslationPool({
     required this.slots,
     GgufLlamaCppLocalAiChatRuntime Function(int slots)? createRuntime,
@@ -62,6 +73,7 @@ class SubtitleTranslationPool {
     int slots,
     void Function(Process)? onProcessStarted,
   ) => GgufLlamaCppLocalAiChatRuntime(
+    reportPlacement: true,
     onProcessStarted: onProcessStarted,
     parallelSlots: slots,
     maxResponseTokens: 512,
@@ -155,6 +167,11 @@ class _PooledSubtitleTranslator implements SubtitleTranslator {
   Future<void>? _disposal;
 
   _PooledSubtitleTranslator(this._entry, this._release);
+
+  @override
+  ModelPlacement get placement => _disposal == null
+      ? _entry.runtime.placement
+      : const ModelPlacement(ModelDevice.unloaded);
 
   void _check(InstalledLocalModel model) {
     if (_disposal != null || _entry.model.localPath != model.localPath) {

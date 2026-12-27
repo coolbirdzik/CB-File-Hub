@@ -16,6 +16,8 @@ import 'torrent_fixtures.dart';
 import 'package:cb_file_manager/services/torrent/torrent_entry.dart';
 import 'package:cb_file_manager/services/torrent/torrent_background_receiver.dart';
 import 'package:cb_file_manager/ui/controllers/operation_progress_controller.dart';
+import 'package:cb_file_manager/services/windowing/desktop_windowing_service.dart';
+import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
 
 // Override widget-test networking only for temporary loopback test servers.
 class _LoopbackHttpOverrides extends HttpOverrides {}
@@ -241,10 +243,12 @@ void main() {
     'opening preferences persist, validate folders and do not start downloads',
     () async {
       expect(service.showDownloadDialog, isTrue);
+      expect(await service.shouldWatchClipboard(), isFalse);
       expect(service.startDownloadsImmediately, isTrue);
       expect(service.defaultDownloadDirectory, isNull);
       final directory = p.join(root.path, 'future', 'downloads');
       await service.setShowDownloadDialog(false);
+      await service.setWatchClipboard(true);
       await service.setReceiveInBackground(true);
       await service.setStartDownloadsImmediately(false);
       await service.setDefaultDownloadDirectory(directory);
@@ -261,6 +265,7 @@ void main() {
         engine: FakeEngine(),
       );
       expect(restored.showDownloadDialog, isFalse);
+      expect(await restored.shouldWatchClipboard(), isTrue);
       expect(restored.receiveInBackground, isTrue);
       expect(restored.startDownloadsImmediately, isFalse);
       expect(restored.defaultDownloadDirectory, directory);
@@ -269,6 +274,77 @@ void main() {
       await service.setDefaultDownloadDirectory('');
       expect(service.defaultDownloadDirectory, isNull);
       expect(engine.addedDirectories, isEmpty);
+    },
+  );
+
+  test(
+    'clipboard adds only new magnets using saved background options',
+    () async {
+      final oldHash = '1' * 40;
+      final newHash = '2' * 40;
+      final oldLink = 'magnet:?xt=urn:btih:$oldHash';
+      final newLink = 'magnet:?xt=urn:btih:$newHash';
+      await service.importMagnet(oldLink);
+      await service.setStartDownloadsImmediately(false);
+      await service.setDefaultDownloadDirectory(root.path);
+      await service.setWatchClipboard(true);
+
+      final reservation = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final port = reservation.port;
+      await reservation.close();
+      final baseline = Completer<void>();
+      final received = Completer<void>();
+      var reads = 0;
+      var notices = 0;
+      final window = DesktopWindowingService.forTesting(
+        registryPort: port,
+        torrentService: service,
+        clipboardText: () async {
+          reads++;
+          if (reads == 1) {
+            baseline.complete();
+            return null;
+          }
+          return '$oldLink\n$newLink';
+        },
+        torrentNotice:
+            ({required title, required body, required isError}) async {
+              notices++;
+              if (!received.isCompleted) received.complete();
+            },
+      );
+      final tabs = TabManagerBloc();
+      final otherTabs = TabManagerBloc();
+      final otherWindow = DesktopWindowingService.forTesting(
+        registryPort: port,
+        torrentService: service,
+        clipboardText: () async =>
+            fail('Only the registry owner should read the clipboard'),
+      );
+      try {
+        await window.attachTabBloc(tabs);
+        await baseline.future.timeout(const Duration(seconds: 5));
+        await otherWindow.attachTabBloc(otherTabs);
+        await received.future.timeout(const Duration(seconds: 5));
+        expect((await repo.get(oldHash))!.status, 'library');
+        final entry = (await repo.get(newHash))!;
+        expect(entry.status, 'paused');
+        expect(entry.downloadDir, root.path);
+        expect(notices, 1);
+        await service.setWatchClipboard(false);
+        await otherWindow.refreshTorrentClipboard();
+        final stoppedAt = reads;
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        expect(reads, stoppedAt);
+      } finally {
+        await otherWindow.dispose();
+        await otherTabs.close();
+        await window.dispose();
+        await tabs.close();
+      }
     },
   );
 

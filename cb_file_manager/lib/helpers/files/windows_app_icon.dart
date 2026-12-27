@@ -11,6 +11,49 @@ class WindowsAppIcon {
   /// Cache for extracted icons
   static final Map<String, ui.Image> _iconCache = {};
 
+  /// SHGetFileInfo also resolves customized directory and drive icons.
+  /// Folder paths are unbounded, so the caller owns and disposes this image
+  /// instead of adding every visited path to the application icon cache.
+  static Future<ui.Image?> loadFolderIcon(String path) async {
+    if (!Platform.isWindows) return null;
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'extractIconFromFile',
+        {'exePath': path},
+      );
+      final pixels = result?['iconData'];
+      final width = result?['width'];
+      final height = result?['height'];
+      if (pixels is! Uint8List ||
+          width is! int ||
+          height is! int ||
+          width <= 0 ||
+          height <= 0 ||
+          pixels.length != width * height * 4) {
+        return null;
+      }
+      // A legacy shell bitmap can have an entirely empty alpha channel.
+      var alpha = 3;
+      while (alpha < pixels.length && pixels[alpha] == 0) {
+        alpha += 4;
+      }
+      if (alpha >= pixels.length) return null;
+      final image = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        pixels,
+        width,
+        height,
+        ui.PixelFormat.bgra8888,
+        image.complete,
+      );
+      return await image.future;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Batch extract file-type icons for a list of extensions.
   /// Uses SHGetFileInfo with SHGFI_USEFILEATTRIBUTES on native side —
   /// no real file needed, just the extension string.

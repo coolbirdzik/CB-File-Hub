@@ -9,6 +9,7 @@ import '../../utils/app_logger.dart';
 import 'windows_process_reaper.dart';
 import 'llama_cpp_chat_client.dart';
 import 'llama_cpp_server_launch.dart';
+import 'model_placement.dart';
 
 /// Local chat runtime backed by a bundled llama-server process.
 ///
@@ -48,6 +49,11 @@ class GgufLlamaCppLocalAiChatRuntime
   final int? parallelSlots, threads;
   final bool allowCpuFallback;
   final bool? backgroundInference;
+  final bool reportPlacement;
+  ModelPlacement _placement = const ModelPlacement(ModelDevice.unloaded);
+  ModelPlacement get placement => _disposed || _serverProcess == null
+      ? const ModelPlacement(ModelDevice.unloaded)
+      : _placement;
   final void Function(Process)? onProcessStarted;
   bool _cpuFallback = false;
   Process? _lostGpuProcess;
@@ -62,6 +68,7 @@ class GgufLlamaCppLocalAiChatRuntime
     this.threads,
     this.allowCpuFallback = false,
     this.backgroundInference,
+    this.reportPlacement = false,
     this.onProcessStarted,
   });
 
@@ -451,7 +458,9 @@ class GgufLlamaCppLocalAiChatRuntime
         boundedInference: backgroundInference == true,
       ),
       workingDirectory: launch.workingDirectory,
-      environment: launch.environment,
+      environment: reportPlacement
+          ? {...?launch.environment, 'LLAMA_ARG_LOG_VERBOSITY': '4'}
+          : launch.environment,
     );
     onProcessStarted?.call(process);
     if (_disposed) {
@@ -460,6 +469,8 @@ class GgufLlamaCppLocalAiChatRuntime
       return;
     }
     _serverProcess = process;
+    _placement = const ModelPlacement(ModelDevice.loading);
+    final report = reportPlacement ? LlamaLoadReport() : null;
     _serverPort = port;
 
     // Assign the server to a kill-on-close Job Object so Windows terminates it
@@ -477,6 +488,13 @@ class GgufLlamaCppLocalAiChatRuntime
     final stderrDone = process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .listen((chunk) {
+          if (report != null) {
+            if (_loadedModelPath != null ||
+                !identical(_serverProcess, process)) {
+              return;
+            }
+            report.add(chunk);
+          }
           stderrTail += chunk;
           if (stderrTail.length > 8192) {
             stderrTail = stderrTail.substring(stderrTail.length - 8192);
@@ -527,6 +545,12 @@ class GgufLlamaCppLocalAiChatRuntime
     }
 
     _loadedModelPath = modelPath;
+    _placement =
+        report?.finish(
+          requestedGpu: !_cpuFallback && nGpuLayers > 0,
+          fallback: _cpuFallback,
+        ) ??
+        const ModelPlacement(ModelDevice.unknown);
     if (Platform.isWindows && _background) {
       _killOnCloseJob.lowerPriority(process.pid);
     }

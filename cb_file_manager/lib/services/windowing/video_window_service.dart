@@ -17,13 +17,11 @@ typedef VideoWindowProcessLauncher =
 
 typedef VideoWindowReuseRequester = Future<bool> Function(String filePath);
 
-/// Owns the single built-in desktop video-player window.
-///
-/// The first video starts a lightweight process of this executable. Later
-/// videos are sent to that process over loopback IPC so the source changes in
-/// place without creating another player window.
+/// Ordinary opens share a desktop player over loopback IPC. Explicit new
+/// windows run independently and never replace the shared player's endpoint.
 class VideoWindowService {
   static const String envFlagKey = 'CB_VIDEO_WINDOW';
+  static const String envIndependentKey = 'CB_VIDEO_WINDOW_INDEPENDENT';
   static const String envArgsKey = 'CB_VIDEO_WINDOW_ARGS';
   static const String envInitiallyMaximizedKey =
       'CB_VIDEO_WINDOW_INITIALLY_MAXIMIZED';
@@ -55,10 +53,11 @@ class VideoWindowService {
     String filePath, {
     bool initiallyMaximized = false,
     int? parentWindowId,
+    bool reuseExisting = true,
   }) async {
     if (!isSupported || filePath.trim().isEmpty) return false;
 
-    if (await _reuseRequester(filePath)) return true;
+    if (reuseExisting && await _reuseRequester(filePath)) return true;
 
     try {
       final executable = Platform.resolvedExecutable;
@@ -66,6 +65,7 @@ class VideoWindowService {
 
       final env = WindowsEngineHost.newWindowEnvironment();
       env[envFlagKey] = '1';
+      if (!reuseExisting) env[envIndependentKey] = '1';
       env[envArgsKey] = jsonEncode(<String, dynamic>{'path': filePath});
       env[envInitiallyMaximizedKey] = initiallyMaximized ? '1' : '0';
       if (parentWindowId != null) {
@@ -215,6 +215,7 @@ class VideoWindowService {
     void Function(String filePath) onPlay,
   ) async {
     if (!isSupported || _server != null) return;
+    if (WindowsEngineHost.environment[envIndependentKey] == '1') return;
     try {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       _server = server;

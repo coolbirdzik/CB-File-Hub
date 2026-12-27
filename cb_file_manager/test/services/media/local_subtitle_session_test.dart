@@ -39,6 +39,7 @@ class _Platform extends mk.PlatformPlayer {
 }
 
 class _Playback extends PlaybackPlayer {
+  String source = 'test.wav';
   int audioTrack = 0;
   String? cacheSource;
   @override
@@ -46,12 +47,20 @@ class _Playback extends PlaybackPlayer {
   _Playback(_Platform native)
     : super(player: mk.Player(platformPlayer: native));
   @override
-  String get subtitleSource => 'test.wav';
+  String get subtitleSource => source;
   @override
   Future<int> subtitleAudioTrackOrdinal() async => audioTrack;
 }
 
 class _Worker extends SubtitleWorker {
+  int starts = 0, inputReleases = 0;
+  bool failRelease = false;
+  @override
+  Future<void> releaseInput() async {
+    inputReleases++;
+    if (failRelease) throw StateError('decoder unavailable');
+  }
+
   String language = 'en';
   String? recognizedText;
   bool uniqueText = false;
@@ -69,6 +78,7 @@ class _Worker extends SubtitleWorker {
   Completer<void>? stopGate;
   @override
   Future<void> start(String model) async {
+    starts++;
     await startGate?.future;
   }
 
@@ -101,6 +111,21 @@ class _Worker extends SubtitleWorker {
   Future<void> stop() async {
     stopped = true;
     await stopGate?.future;
+  }
+}
+
+class _CountingCache extends SubtitleCache {
+  _CountingCache({required super.openDatabase});
+  int windows = 0;
+  @override
+  Future<List<LocalSubtitleCue>> readWindow(
+    String key,
+    int revision,
+    int from,
+    int to,
+  ) {
+    windows++;
+    return super.readWindow(key, revision, from, to);
   }
 }
 
@@ -301,6 +326,7 @@ void main() {
     bool interactive = true,
     bool wholeMedia = false,
     SubtitleTranslationPool? translationPool,
+    PlaybackSubtitleModels? playbackModels,
     SubtitleSrtWriter? writer,
   }) {
     final s = LocalSubtitleSession(
@@ -317,10 +343,279 @@ void main() {
       interactive: interactive,
       wholeMedia: wholeMedia,
       translationPool: translationPool,
+      playbackModels: playbackModels,
       srtWriter: writer,
     );
     sessions.add(s);
     return s;
+  }
+
+  group('switching files in a player window', () {
+    late PlaybackSubtitleModels window;
+    late _Translator translator;
+    late _Worker worker;
+    setUp(() async {
+      window = PlaybackSubtitleModels();
+      worker = _Worker();
+      translator = _Translator();
+      await preferences.setTarget('vi');
+    });
+    tearDown(() => window.dispose());
+
+    LocalSubtitleSession open(String path) {
+      player.source = path;
+      return session(
+        () => worker,
+        runtime: () => translator,
+        playbackModels: window,
+      );
+    }
+
+    void close(LocalSubtitleSession current) {
+      sessions.remove(current);
+      current.dispose();
+    }
+
+    test(
+      'in-flight audio is discarded and both models survive rapid switches',
+      () async {
+        worker.holdWhen = (command) => command['source'] == 'first.wav';
+        final first = open('first.wav');
+        await until(() => worker.held.isNotEmpty);
+        close(first);
+        final second = open('second.wav');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(worker.requests, hasLength(1));
+        close(second);
+        final last = open('last.wav');
+        final stages = <SubtitleWorkStage>[];
+        last.addListener(() => stages.add(last.progress.stage));
+        worker.held.single.complete({
+          'language': 'en',
+          'segments': [
+            {'start_ms': 0, 'end_ms': 8000, 'text': 'old file'},
+          ],
+        });
+        await until(() => last.cues.isNotEmpty);
+        expect(worker.starts, 1);
+        expect(worker.inputReleases, 1);
+        expect(
+          worker.requests.skip(1).map((r) => r['source']),
+          everyElement('last.wav'),
+        );
+        expect(last.cues.first.original, 'hello world');
+        expect(last.cues.first.text, 'Bản dịch');
+        expect(translator.preparations, 1);
+        expect(stages, isNot(contains(SubtitleWorkStage.loadingSpeech)));
+        expect(stages, isNot(contains(SubtitleWorkStage.loadingTranslation)));
+        expect(worker.stopped, isFalse);
+        expect(translator.disposed, isFalse);
+        close(last);
+        await window.dispose();
+        expect(worker.stopped, isTrue);
+        expect(translator.disposed, isTrue);
+      },
+    );
+
+    test('a switch during startup joins the original model loads', () async {
+      worker.startGate = Completer<void>();
+      translator.gate = Completer<void>();
+      final first = open('first.wav');
+      await until(() => worker.starts == 1);
+      close(first);
+      final second = open('second.wav');
+      worker.startGate!.complete();
+      translator.gate!.complete();
+      await until(() => second.cues.isNotEmpty);
+      expect(worker.starts, 1);
+      expect(worker.requests.first['source'], 'second.wav');
+      expect(translator.preparations, 1);
+    });
+
+    test(
+      'scrubbing during cold recognition only runs the final seek',
+      () async {
+        native.state = native.state.copyWith(
+          duration: const Duration(seconds: 90),
+        );
+        worker.holdWhen = (command) => command['start_ms'] == 0;
+        final current = open('first.wav');
+        await until(() => worker.held.isNotEmpty);
+        await native.emitPosition(34000);
+        await until(() => current.progress.pending == null);
+        await native.emitPosition(70000);
+        await Future<void>.delayed(const Duration(milliseconds: 360));
+        expect(worker.requests, hasLength(1));
+        worker.held.single.complete({
+          'language': 'en',
+          'segments': [
+            {'start_ms': 0, 'end_ms': 8000, 'text': 'obsolete'},
+          ],
+        });
+        await until(() => current.cues.isNotEmpty);
+        expect(worker.starts, 1);
+        expect(worker.stopped, isFalse);
+        expect(worker.requests[1]['start_ms'], 69200);
+        expect(current.cues.first.startMs, greaterThanOrEqualTo(69200));
+        expect(translator.preparations, 1);
+      },
+    );
+
+    test('a stalled seek falls back and ignores the old response', () async {
+      native.state = native.state.copyWith(
+        duration: const Duration(seconds: 60),
+      );
+      final old = worker..holdWhen = (_) => true;
+      final current = open('first.wav');
+      await until(() => old.held.isNotEmpty);
+      worker = _Worker();
+      await native.emitPosition(44000);
+      await until(() => old.stopped);
+      old.held.single.complete({'language': 'en', 'segments': []});
+      await until(() => current.cues.isNotEmpty);
+      expect(worker.starts, 1);
+      expect(worker.requests.first['start_ms'], 43200);
+      expect(translator.preparations, 1);
+    });
+
+    test('a failed input reset replaces only the speech worker', () async {
+      final old = worker..failRelease = true;
+      final first = open('first.wav');
+      await until(() => first.cues.isNotEmpty);
+      close(first);
+      worker = _Worker();
+      final second = open('second.wav');
+      await until(() => second.cues.isNotEmpty);
+      expect(old.stopped, isTrue);
+      expect(worker.starts, 1);
+      expect(translator.preparations, 1);
+    });
+
+    test('late translation tokens stay with the previous file', () async {
+      final stream = StreamController<String>();
+      translator.output = () => stream.stream;
+      final first = open('first.wav');
+      await until(() => stream.hasListener);
+      close(first);
+      translator.output = null;
+      final second = open('second.wav');
+      stream.add('obsolete');
+      await stream.close();
+      await until(() => second.cues.isNotEmpty);
+      expect(second.cues.first.text, 'Bản dịch');
+      expect(translator.preparations, 1);
+      expect(translator.disposed, isFalse);
+    });
+
+    test('uninstall can release models between files', () async {
+      final first = open('first.wav');
+      await until(() => first.cues.isNotEmpty);
+      close(first);
+      await models.uninstallModel('whisper/small');
+      expect(worker.stopped, isTrue);
+      expect(translator.disposed, isTrue);
+    });
+
+    test('a different speech model invalidates the handoff', () async {
+      await installAlternative('whisper/base', LocalModelPurpose.speech);
+      final old = worker;
+      final first = open('first.wav');
+      await until(() => first.cues.isNotEmpty);
+      close(first);
+      await preferences.setSpeechModel('whisper/base');
+      worker = _Worker();
+      translator = _Translator();
+      final second = open('second.wav');
+      await until(() => second.cues.isNotEmpty);
+      expect(old.stopped, isTrue);
+      expect(worker.starts, 1);
+    });
+
+    test('disabling subtitles releases idle models immediately', () async {
+      final first = open('first.wav');
+      await until(() => first.cues.isNotEmpty);
+      close(first);
+      await preferences.setEnabled(false);
+      open('second.wav');
+      expect(worker.stopped, isTrue);
+      expect(translator.disposed, isTrue);
+    });
+  });
+
+  test(
+    'nearby seeks reuse the cached window and a distant seek fetches cues',
+    () async {
+      await createCache();
+      final cache = _CountingCache(openDatabase: () async => cacheDb!);
+      native.state = native.state.copyWith(
+        duration: const Duration(seconds: 180),
+      );
+      final worker = _Worker()..uniqueText = true;
+      final current = session(() => worker, cache: cache);
+      await until(() => current.progress.reachedEnd);
+      final before = cache.windows;
+      final requests = worker.requests.length;
+      await native.emitPosition(4000);
+      await Future<void>.delayed(const Duration(milliseconds: 330));
+      await native.emitPosition(8500);
+      await Future<void>.delayed(const Duration(milliseconds: 330));
+      expect(cache.windows, before);
+      expect(current.text, isNotEmpty);
+      await native.emitPosition(148000);
+      await until(() => cache.windows > before && current.text.isNotEmpty);
+      expect(worker.requests, hasLength(requests));
+    },
+  );
+
+  for (final detector in SubtitleVad.available.where(
+    (v) => v != SubtitleVad.silero,
+  )) {
+    test(
+      'switching to ${detector.name} restarts Whisper with a separate cache',
+      () async {
+        final cache = await createCache();
+        final workers = <_Worker>[];
+        final s = session(() {
+          final worker = _Worker();
+          workers.add(worker);
+          return worker;
+        }, cache: cache);
+        await until(() => s.cues.length == 2 && s.phase == SubtitlePhase.ready);
+        final key = s.generatedCacheKey!;
+        expect(workers.single.requests.first['vad_engine'], 'silero');
+        await preferences.setVad(detector);
+        await until(
+          () => workers.length == 2 && workers.last.requests.isNotEmpty,
+        );
+        expect(workers.first.stopped, isTrue);
+        expect(workers.last.requests.first['vad_engine'], detector.name);
+        expect(s.generatedCacheKey, isNotNull);
+        expect(s.generatedCacheKey, isNot(key));
+        final rule = SubtitleBatchRule.fromPreferences(
+          preferences,
+          name: 'test',
+        );
+        final restored = SubtitleBatchRule.fromJson(
+          rule.copyWith(id: 1).toJson(),
+        );
+        final job = SubtitleBatchSettings.fromJson(
+          restored.resolve('en').toJson(),
+        );
+        expect(job.vad, detector);
+        final legacy = SubtitleBatchSettings.fromJson(
+          job.toJson()..remove('vad'),
+        );
+        expect(legacy.vad, SubtitleVad.silero);
+        expect(legacy.signature, isNot(job.signature));
+        expect(
+          rule
+              .copyWith(speechModel: SubtitleModelCatalog.nemotronId)
+              .resolve('en')
+              .vad,
+          SubtitleVad.silero,
+        );
+      },
+    );
   }
 
   test(
@@ -1536,6 +1831,42 @@ void main() {
     List<Object?> durations(_Worker worker) =>
         worker.requests.map((r) => r['duration_ms']).toList();
 
+    test('GGUF queue prepares one more chunk and commits in order', () async {
+      const id = 'ggml-org/cohere-transcribe-2.0-nano-GGUF';
+      await installAlternative(id, LocalModelPurpose.speech);
+      await preferences.setSpeechModel(id);
+      native.state = native.state.copyWith(
+        duration: const Duration(seconds: 32),
+      );
+      final worker = _Worker()..holdWhen = (_) => true;
+      final s = session(() => worker, interactive: false, wholeMedia: true);
+      await until(() => worker.held.length >= 2);
+      expect(durations(worker), [8000, 8800]);
+      worker.holdWhen = null;
+      worker.held[1].complete({
+        'language': 'en',
+        'segments': [
+          {'start_ms': 8000, 'end_ms': 15000, 'text': 'second'},
+        ],
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(s.progress.completed, isEmpty);
+      worker.held.first.complete({
+        'language': 'en',
+        'segments': [
+          {'start_ms': 0, 'end_ms': 7000, 'text': 'first'},
+        ],
+      });
+      await until(() => s.progress.reachedEnd);
+      expect(worker.requests.map((r) => r['start_ms']), [
+        0,
+        7200,
+        15200,
+        23200,
+      ]);
+      expect(s.cues.take(2).map((c) => c.original), ['first', 'second']);
+    });
+
     test('batch jobs use long chunks from the first request', () async {
       native.state = native.state.copyWith(
         duration: const Duration(seconds: 70),
@@ -1545,6 +1876,7 @@ void main() {
       await until(() => s.progress.reachedEnd);
       // 29.2 s plus the 800 ms overlap fills Whisper's 30 s window exactly.
       expect(durations(worker), [29200, 30000, 12400]);
+      expect(worker.requests.every((r) => r['batch'] == true), isTrue);
       expect(worker.requests.map((r) => r['language_reuse_ms']).toSet(), {
         LocalSubtitleSession.batchLanguageReuseMs,
       });
@@ -1566,6 +1898,7 @@ void main() {
       await until(() => worker.requests.length >= 2);
       expect(player.state.position, Duration.zero); // Runway is only 8 s.
       expect(durations(worker).take(2), [8000, 30000]);
+      expect(worker.requests.any((r) => r.containsKey('batch')), isFalse);
     });
 
     test('previews keep short chunks inside their runway', () async {
@@ -1655,6 +1988,153 @@ void main() {
   });
 
   group('batch translation', () {
+    test(
+      'exact repeats share work while keeping every cue and timestamp',
+      () async {
+        await preferences.setSource('ja');
+        await preferences.setTarget('vi');
+        final worker = _Worker()
+          ..language = 'ja'
+          ..gate = Completer<Map<String, dynamic>>();
+        final calls = <String>[];
+        final gate = Completer<String>();
+        final s = session(
+          () => worker,
+          interactive: false,
+          wholeMedia: true,
+          translationPool: SubtitleTranslationPool(slots: 4),
+          translate: (_, text, target) async {
+            calls.add(text);
+            return text == 'Yes' ? gate.future : 'other';
+          },
+        );
+        await until(() => worker.requests.isNotEmpty);
+        worker.gate!.complete({
+          'language': 'ja',
+          'segments': [
+            for (final (i, text) in [
+              'Yes',
+              'Yes',
+              'yes',
+              'Yes!',
+              'Yes',
+            ].indexed)
+              {'start_ms': i * 3000, 'end_ms': i * 3000 + 2000, 'text': text},
+          ],
+        });
+        await until(() => calls.contains('Yes!'));
+        expect(s.cues, isEmpty);
+        gate.complete('same');
+        await until(() => s.progress.reachedEnd);
+        expect(calls, ['Yes', 'yes', 'Yes!']);
+        expect(s.cues.map((c) => c.startMs), [0, 3000, 6000, 9000, 12000]);
+        expect(s.cues.map((c) => c.text), [
+          'same',
+          'same',
+          'other',
+          'other',
+          'same',
+        ]);
+        s.restart();
+        await until(() => s.progress.reachedEnd && calls.length >= 6);
+        expect(calls.length, 6);
+      },
+    );
+
+    test(
+      'one video uses a spare slot but commits only in media order',
+      () async {
+        await preferences.setSource('ja');
+        await preferences.setTarget('vi');
+        native.state = native.state.copyWith(
+          duration: const Duration(seconds: 65),
+        );
+        final worker = _Worker()
+          ..language = 'ja'
+          ..uniqueText = true;
+        final first = Completer<String>();
+        final calls = <String>[];
+        final s = session(
+          () => worker,
+          interactive: false,
+          wholeMedia: true,
+          cache: await createCache(),
+          translationPool: SubtitleTranslationPool(slots: 4),
+          translate: (_, text, target) async {
+            calls.add(text);
+            if (calls.length == 1) return first.future;
+            return 'translated $text';
+          },
+        );
+        await until(() => calls.length == 2);
+        expect(s.progress.completed, isEmpty);
+        expect(s.cues, isEmpty);
+        expect(s.recentTimings, isEmpty);
+        first.complete('first');
+        await until(() => s.progress.reachedEnd);
+        expect(calls, ['line 0', 'line 28400', 'line 57600']);
+        expect(s.cues.map((cue) => cue.text), [
+          'first',
+          'translated line 28400',
+          'translated line 57600',
+        ]);
+        expect(s.cues.map((cue) => cue.startMs), [0, 29200, 58400]);
+        expect(s.recentTimings, hasLength(3));
+      },
+    );
+
+    test(
+      'failure ahead does not skip a chunk or discard earlier work',
+      () async {
+        await preferences.setSource('ja');
+        await preferences.setTarget('vi');
+        native.state = native.state.copyWith(
+          duration: const Duration(seconds: 58),
+        );
+        final worker = _Worker()
+          ..language = 'ja'
+          ..uniqueText = true;
+        final first = Completer<String>();
+        var calls = 0;
+        final s = session(
+          () => worker,
+          interactive: false,
+          wholeMedia: true,
+          translationPool: SubtitleTranslationPool(slots: 2),
+          translate: (_, text, target) async {
+            if (++calls == 1) return first.future;
+            throw StateError('second translation failed');
+          },
+        );
+        await until(() => calls == 2);
+        expect(s.progress.completed, isEmpty);
+        first.complete('first');
+        await until(() => s.phase == SubtitlePhase.failed);
+        expect(s.error, contains('second translation failed'));
+        expect(s.progress.processedUntil?.inMilliseconds, 29200);
+        expect(s.cues.single.text, 'first');
+        expect(calls, 2);
+      },
+    );
+
+    test('another video using the same model disables lookahead', () async {
+      final pool = SubtitleTranslationPool(
+        slots: 4,
+        createRuntime: (_) => _Translator(),
+      );
+      final model = models.getManagedModels().firstWhere(
+        (m) => m.purpose == LocalModelPurpose.translation,
+      );
+      final first = pool.acquire(model);
+      expect(pool.canLookAhead(model), isTrue);
+      final other = pool.acquire(model);
+      expect(pool.canLookAhead(model), isFalse);
+      await other.dispose();
+      expect(pool.canLookAhead(model), isTrue);
+      await first.dispose();
+      expect(SubtitleTranslationPool(slots: 1).canLookAhead(model), isFalse);
+    });
+
     test('ASR fills a bounded queue while translation is blocked', () async {
       await preferences.setSource('ja');
       await preferences.setTarget('vi');

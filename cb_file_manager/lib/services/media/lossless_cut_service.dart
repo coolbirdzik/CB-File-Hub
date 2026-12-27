@@ -144,6 +144,7 @@ class LosslessCutService {
       final workUs = totalUs * (willMerge ? 2 : 1);
       var completedUs = 0;
       final outputs = <String>[];
+      final absoluteInput = p.absolute(input);
       for (var index = 0; index < cuts.length; index++) {
         _checkCancelled();
         final output = p.join(
@@ -153,7 +154,7 @@ class LosslessCutService {
         await _run(
           executable,
           cutArguments(
-            input: p.absolute(input),
+            input: absoluteInput,
             output: output,
             segment: cuts[index],
             includeSubtitles: includeSubtitles,
@@ -164,7 +165,7 @@ class LosslessCutService {
                 workUs,
           ),
         );
-        if (!await File(output).exists() || await File(output).length() == 0) {
+        if (await File(output).length() == 0) {
           throw StateError('FFmpeg produced an empty segment.');
         }
         outputs.add(output);
@@ -212,7 +213,7 @@ class LosslessCutService {
           onProgress: (progress) =>
               onProgress?.call((totalUs + progress * totalUs) / workUs),
         );
-        if (!await File(merged).exists() || await File(merged).length() == 0) {
+        if (await File(merged).length() == 0) {
           throw StateError('FFmpeg produced an empty video.');
         }
         _checkCancelled();
@@ -223,7 +224,8 @@ class LosslessCutService {
         outputs
           ..clear()
           ..add(merged);
-      } else {
+      } else if (createSubfolder) {
+        // Direct exports move staged segments straight to reserved paths below.
         for (var index = 0; index < outputs.length; index++) {
           _checkCancelled();
           final namedOutput = p.join(
@@ -239,6 +241,7 @@ class LosslessCutService {
         // Reserve destination names atomically. Rename only over our own empty
         // reservation; never let File.rename replace a pre-existing user file.
         var nextNumber = 1;
+        final folder = p.absolute(destination);
         final published = <String>[];
         for (final output in outputs) {
           File reserved;
@@ -248,7 +251,7 @@ class LosslessCutService {
                 ? '${p.basenameWithoutExtension(input)}_merged${nextNumber == 1 ? '' : '_${nextNumber - 1}'}.$extension'
                 : segmentFileName(input, nextNumber, container: extension);
             nextNumber++;
-            reserved = File(p.join(p.absolute(destination), name));
+            reserved = File(p.join(folder, name));
             try {
               await reserved.create(exclusive: true);
               publishedFiles.add(reserved);

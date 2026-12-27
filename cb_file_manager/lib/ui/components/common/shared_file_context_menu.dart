@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, PlatformException;
 import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/design_system/cb_page_transitions.dart';
@@ -1916,6 +1918,28 @@ class SharedFolderContextMenu extends StatelessWidget {
   }
 }
 
+ContextMenuAction copyPathContextMenuAction(
+  BuildContext context,
+  List<String> paths,
+) {
+  final l10n = AppLocalizations.of(context)!;
+  return ContextMenuAction(
+    id: 'copy_path',
+    label: l10n.copyPath,
+    icon: PhosphorIconsLight.clipboardText,
+    isEnabled: paths.isNotEmpty,
+    onSelected: (actionContext) async {
+      final toast = AppToast.capture(actionContext);
+      try {
+        await Clipboard.setData(ClipboardData(text: paths.join('\n')));
+        toast.info(l10n.copiedPathToClipboard);
+      } on PlatformException {
+        toast.error(l10n.operationFailed);
+      }
+    },
+  );
+}
+
 ContextMenuAction _shareContextMenuAction(
   BuildContext context,
   List<String> paths, {
@@ -2153,6 +2177,7 @@ List<ContextMenuSection> _buildFileContextMenuSections({
             folderListBloc: folderListBloc,
           ),
         ),
+        copyPathContextMenuAction(context, [remotePath ?? file.path]),
         ContextMenuAction(
           id: 'cut',
           label: l10n.cut,
@@ -2713,6 +2738,7 @@ List<ContextMenuSection> _buildFolderContextMenuSections({
             folderListBloc: folderListBloc,
           ),
         ),
+        copyPathContextMenuAction(context, [folder.path]),
         ContextMenuAction(
           id: 'cut',
           label: l10n.cut,
@@ -3093,6 +3119,7 @@ List<ContextMenuSection> _buildMultiSelectionContextMenuSections({
             folderListBloc: bloc,
           ),
         ),
+        copyPathContextMenuAction(context, selectedPaths),
         ContextMenuAction(
           id: 'cut',
           label: l10n.cut,

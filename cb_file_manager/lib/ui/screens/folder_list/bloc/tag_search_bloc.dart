@@ -87,10 +87,21 @@ class TagSearchBloc extends Bloc<TagSearchEvent, TagSearchState> {
   String? _activeDirectory;
 
   final FileNavigationBloc navigationBloc;
-  late final StreamSubscription<String> _tagChangeSubscription;
+  late final StreamSubscription<TagChange> _tagChangeSubscription;
 
   TagSearchBloc({required this.navigationBloc})
     : super(const TagSearchState()) {
+    on<TagSearchApplyAssignments>((event, emit) {
+      final updated = Map.of(state.fileTags);
+      for (final entry in event.assignments.entries) {
+        if (entry.value.isEmpty) {
+          updated.remove(entry.key);
+        } else {
+          updated[entry.key] = entry.value;
+        }
+      }
+      emit(state.copyWith(fileTags: updated, error: null));
+    });
     on<TagSearchLoadTagsForFile>(_onLoadTagsForFile);
     on<TagSearchRefreshAfterEdit>(_onRefreshAfterEdit);
     on<TagSearchLoadTagsForFiles>(_onLoadTagsForFiles);
@@ -108,7 +119,7 @@ class TagSearchBloc extends Bloc<TagSearchEvent, TagSearchState> {
     on<TagSearchRemovePaths>(_onRemovePaths);
 
     // Subscribe to TagManager changes to keep state in sync
-    _tagChangeSubscription = TagManager.onTagChanged.listen(_onTagChanged);
+    _tagChangeSubscription = TagManager.changes.listen(_onTagChanged);
   }
 
   @override
@@ -144,9 +155,9 @@ class TagSearchBloc extends Bloc<TagSearchEvent, TagSearchState> {
     );
   }
 
-  void _onTagChanged(String filePath) {
-    if (filePath.startsWith('preserve_scroll:')) {
-      filePath = filePath.substring('preserve_scroll:'.length);
+  void _onTagChanged(TagChange change) {
+    final filePath = change.event;
+    if (change.assignments != null || filePath.startsWith('preserve_scroll:')) {
       _editRefreshTimer?.cancel();
       _editRefreshTimer = Timer(const Duration(milliseconds: 150), () {
         if (!isClosed && state.currentSearchTag != null) {
@@ -155,7 +166,13 @@ class TagSearchBloc extends Bloc<TagSearchEvent, TagSearchState> {
       });
     }
 
-    if (filePath == "global:tag_deleted") {
+    if (change.assignments case final assignments?) {
+      add(TagSearchApplyAssignments(assignments));
+    } else if (filePath.startsWith('preserve_scroll:')) {
+      add(
+        TagSearchLoadTagsForFile(filePath.substring('preserve_scroll:'.length)),
+      );
+    } else if (filePath == "global:tag_deleted") {
       add(TagSearchLoadAllTags(navigationBloc.state.currentPath.path));
     } else {
       add(TagSearchLoadTagsForFile(filePath));

@@ -9,6 +9,7 @@ import '../../models/database/sqlite_database_provider.dart';
 import 'media_kit_playback.dart';
 import 'subtitle_batch/subtitle_generated_metadata.dart';
 import 'subtitle_progress.dart';
+import 'subtitle_repetition.dart';
 
 class LocalSubtitleCue {
   final int startMs, endMs;
@@ -158,9 +159,15 @@ class SubtitleCache {
   }
 
   static Iterable<LocalSubtitleCue> _decodeCues(String payload) =>
-      (jsonDecode(payload) as List).map(
-        (c) => LocalSubtitleCue.fromJson(c as List<dynamic>),
-      );
+      (jsonDecode(payload) as List)
+          .map((c) => LocalSubtitleCue.fromJson(c as List<dynamic>))
+          // Older GGUF runs could save thousands of repeated characters
+          // and an unrelated translation. Preserve coverage and other cues.
+          .where(
+            (cue) =>
+                cue.original.length < 512 ||
+                beforeSubtitleLoop(cue.original) == null,
+          );
 
   /// Seeks and overlap trimming need only nearby text. Check the revision in
   /// the same query so a cleared cache cannot return another generation's cues.

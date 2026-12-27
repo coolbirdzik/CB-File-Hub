@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
+import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/helpers/tags/tag_color_manager.dart';
 import 'package:cb_file_manager/ui/widgets/tag_chip.dart';
 
@@ -1354,9 +1355,24 @@ class _TagInputChipState extends State<TagInputChip>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tagColor = TagColorManager.instance.getTagColor(widget.tag);
-    final contentColor = TagChipStyle.readableOn(
-      TagChipStyle.background(tagColor, isDark: isDark, hovered: isHovered),
-    );
+    final desktop = CbDecorations.desktop;
+    final contentColor = desktop
+        ? Color.lerp(context.cbColors.textPrimary, tagColor, 0.35)!
+        : TagChipStyle.readableOn(
+            TagChipStyle.background(
+              tagColor,
+              isDark: isDark,
+              hovered: isHovered,
+            ),
+          );
+    final decoration = desktop
+        ? CbDecorations.tint(
+            context,
+            tagColor,
+            radius: CbRadii.sm,
+            strong: isHovered,
+          )
+        : TagChipStyle.decoration(tagColor, isDark: isDark, hovered: isHovered);
 
     final chip = AnimatedBuilder(
       animation: _controller,
@@ -1373,37 +1389,44 @@ class _TagInputChipState extends State<TagInputChip>
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: desktop
+                        ? CbRadii.smAll
+                        : BorderRadius.circular(16),
                     onTap: isDeleting
                         ? null
                         : () => widget.onSelected(widget.tag),
                     child: Container(
-                      padding: TagChipStyle.padding,
-                      decoration: TagChipStyle.decoration(
-                        tagColor,
-                        isDark: isDark,
-                        hovered: isHovered,
-                      ),
+                      padding: desktop
+                          ? const EdgeInsets.symmetric(
+                              horizontal: CbSpacing.sm,
+                              vertical: CbSpacing.xs,
+                            )
+                          : TagChipStyle.padding,
+                      decoration: decoration,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SizedBox.square(
-                            dimension: TagChipStyle.iconExtent,
-                            child: Icon(
-                              PhosphorIconsLight.tag,
-                              size: TagChipStyle.iconSize,
-                              color: contentColor,
+                          if (!desktop) ...[
+                            SizedBox.square(
+                              dimension: TagChipStyle.iconExtent,
+                              child: Icon(
+                                PhosphorIconsLight.tag,
+                                size: TagChipStyle.iconSize,
+                                color: contentColor,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 4),
+                            const SizedBox(width: 4),
+                          ],
                           Flexible(
                             child: Text(
                               widget.label ?? widget.tag,
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
-                              style: TagChipStyle.labelStyle(
-                                context,
-                              ).copyWith(color: contentColor),
+                              style:
+                                  (desktop
+                                          ? CbTypography.labelSm
+                                          : TagChipStyle.labelStyle(context))
+                                      .copyWith(color: contentColor),
                             ),
                           ),
                           const SizedBox(width: 6),

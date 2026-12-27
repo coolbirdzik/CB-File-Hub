@@ -6,6 +6,12 @@ SHA-256 digests are pinned in CMakeLists.txt. The whisper.cpp license is
 distributed as LICENSE-whisper alongside the helper. FFmpeg redistribution
 notices and corresponding-source information follow the app's FFmpeg bundle.
 
+The optional Cohere and Qwen3-ASR speech engine uses the upstream
+[llama.cpp b13718](https://github.com/ggml-org/llama.cpp/releases/tag/b13718)
+CPU release ([MIT license](https://github.com/ggml-org/llama.cpp/blob/b13718/LICENSE)).
+The app downloads this server and its libraries on demand. The archive names,
+byte counts and SHA-256 digests are pinned in `speech_runtime.dart`.
+
 Windows Vulkan builds use Vulkan SDK/runtime 1.4.350.0 from LunarG. The
 Vulkan loader is distributed in this helper's isolated directory, together
 with its complete LICENSE-VulkanRT.txt. Headers, SPIR-V headers and shader
@@ -13,6 +19,19 @@ compiler are build tools only and are not shipped in the application.
 Download URLs and SHA-256 digests are pinned in
 scripts/fetch_subtitle_vulkan.py in the source repository. Upstream source:
 https://github.com/KhronosGroup/Vulkan-Loader and https://vulkan.lunarg.com/.
+
+Windows x64 includes the unmodified TEN VAD library (Copyright 2025 Agora,
+https://github.com/TEN-framework/ten-vad). Its license includes additional
+deployment and competition conditions. See LICENSE-ten-vad.txt and
+NOTICES-ten-vad.txt alongside the worker.
+
+The Whisper worker embeds the FireRedTeam/FireRedVAD non-streaming
+checkpoint and uses its C++ filterbank and FFT frontend. Copyright 2026
+Xiaohongshu, 2017 Personal (Binbin Zhang) and 2016 Network. The DFSMN
+inference and subtitle segmentation code are adapted for this worker.
+See LICENSE-FireRedVAD (Apache 2.0), https://github.com/FireRedTeam/FireRedVAD
+and https://huggingface.co/FireRedTeam/FireRedVAD. The checkpoint is
+repacked into FP32 arrays at build time. No Python runtime is distributed.
 
 Voice activity detection uses the Silero VAD v6.2.0 weights (MIT,
 Copyright (c) 2020-present Silero Team, https://github.com/snakers4/silero-vad)

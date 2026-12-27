@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
@@ -12,11 +13,7 @@ import 'package:cb_file_manager/utils/app_logger.dart';
 // ─────────────────────────────────────────────────────────────────────────
 // Shared tag-hierarchy helpers (parent:child syntax + autocomplete)
 //
-// These top-level helpers are used by both the single-file dialog
-// (_SingleFileTagDialog) and the batch dialog (showBatchAddTagDialog) so the
-// "type parent:child to create a new tag under a parent" behavior stays
-// consistent across both flows.
-// ─────────────────────────────────────────────────────────────────────────
+// Used by the assignment modal and the properties pane.
 
 /// Result of parsing a "parent:child1,child2" style input.
 class ParsedHierarchyInput {
@@ -45,6 +42,27 @@ ParsedHierarchyInput? parseHierarchyInput(String input) {
   return ParsedHierarchyInput(parentName, childNames);
 }
 
+/// Reuse folded keys for the lifetime of one modal, including when users
+/// repeatedly refine a query. Keep the original spelling for display.
+class TagSuggestionIndex {
+  TagSuggestionIndex._(Set<String> tags)
+    : _keys = {for (final tag in tags) tag: TextUtils.searchKey(tag)};
+
+  static Future<TagSuggestionIndex> build(Set<String> tags) async {
+    if (tags.length < 1000) return TagSuggestionIndex._(tags);
+    return Isolate.run(() => TagSuggestionIndex._(tags));
+  }
+
+  final Map<String, String> _keys;
+
+  Iterable<String> matches(String query) {
+    final words = TextUtils.searchWords(query);
+    return _keys.entries
+        .where((e) => words.every(e.value.contains))
+        .map((e) => e.key);
+  }
+}
+
 /// Computes autocomplete suggestions for a tag input, honoring the
 /// "parent:child" hierarchy syntax.
 ///
@@ -57,6 +75,7 @@ Future<List<String>> computeTagSuggestions(
   String query, {
   required TagHierarchyManager hierarchyManager,
   required bool Function(String tag) isSelected,
+  TagSuggestionIndex? index,
 }) async {
   final trimmed = query.trim();
   if (trimmed.isEmpty) return const <String>[];
@@ -98,12 +117,14 @@ Future<List<String>> computeTagSuggestions(
     }
   }
 
-  final suggestions = await TagManager.instance.searchTags(trimmed);
+  final suggestions =
+      index?.matches(trimmed) ?? await TagManager.instance.searchTags(trimmed);
   return rankTagSuggestions(
     suggestions.where((tag) => !isSelected(tag)),
     trimmed,
     isParent: hierarchyManager.isParent,
-  ).take(10).toList(growable: false);
+    limit: 10,
+  );
 }
 
 final _wordSeparators = RegExp(r'[\s_\-.:/()\[\]{}]+');
@@ -118,6 +139,7 @@ List<String> rankTagSuggestions(
   Iterable<String> tags,
   String query, {
   bool Function(String tag)? isParent,
+  int? limit,
 }) {
   final lower = query.trim().toLowerCase();
   final folded = TextUtils.normalizeForSearch(lower);
@@ -138,14 +160,32 @@ List<String> rankTagSuggestions(
   final parents = {
     for (final tag in tiers.keys) tag: isParent?.call(tag) ?? false,
   };
-  return tiers.keys.toList()..sort((a, b) {
+  int compare(String a, String b) {
     final byTier = tiers[a]!.compareTo(tiers[b]!);
     if (byTier != 0) return byTier;
     if (parents[a] != parents[b]) return parents[a]! ? -1 : 1;
     final byLength = a.length.compareTo(b.length);
     if (byLength != 0) return byLength;
     return TextUtils.compareAlphabetically(a, b);
-  });
+  }
+
+  if (limit == null || tiers.length <= limit) {
+    return tiers.keys.toList()..sort(compare);
+  }
+  // Only the first ten matches are displayed. Avoid sorting the full catalog
+  // (and folding names repeatedly) for a broad one-letter query.
+  if (limit <= 0) return [];
+  final best = <String>[];
+  for (final tag in tiers.keys) {
+    if (best.length == limit && compare(tag, best.last) >= 0) continue;
+    var i = best.length;
+    while (i > 0 && compare(tag, best[i - 1]) < 0) {
+      i--;
+    }
+    best.insert(i, tag);
+    if (best.length > limit) best.removeLast();
+  }
+  return best;
 }
 
 /// Given the current draft text and a picked suggestion, reconstructs the full

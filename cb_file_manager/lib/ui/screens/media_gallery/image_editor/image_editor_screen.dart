@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:cb_file_manager/design_system/primitives/cb_decorations.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_slider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -572,14 +573,21 @@ class ImageEditorScreenState extends State<ImageEditorScreen> {
           decoration: InputDecoration(
             hintText: context.tr.edTypeSomething,
             hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
-            enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(
-                color: Colors.white.withValues(alpha: 0.2),
-              ),
-            ),
-            focusedBorder: const UnderlineInputBorder(
-              borderSide: BorderSide(color: Colors.white),
-            ),
+            fillColor: CbDecorations.desktop
+                ? Colors.white.withValues(alpha: 0.07)
+                : null,
+            enabledBorder: CbDecorations.desktop
+                ? null
+                : UnderlineInputBorder(
+                    borderSide: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.2),
+                    ),
+                  ),
+            focusedBorder: CbDecorations.desktop
+                ? CbDecorations.inputBorder(Colors.white70)
+                : const UnderlineInputBorder(
+                    borderSide: BorderSide(color: Colors.white),
+                  ),
           ),
           onSubmitted: (value) => Navigator.of(context).pop(value),
         ),
@@ -1854,7 +1862,9 @@ class _EditorDialog extends StatelessWidget {
       backgroundColor: const Color(0xFF1C1C20),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        side: CbDecorations.desktop
+            ? BorderSide.none
+            : BorderSide(color: Colors.white.withValues(alpha: 0.08)),
       ),
       title: Text(
         title,

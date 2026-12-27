@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:sqflite_common/sqlite_api.dart';
 
+import '../../../helpers/core/file_hash.dart';
 import '../../../models/database/desktop_database_factory.dart';
 import '../../../models/database/sqlite_database_provider.dart';
+import '../subtitle_services.dart';
 import 'subtitle_batch_models.dart';
 import 'subtitle_generated_metadata.dart';
 
@@ -86,6 +88,41 @@ class SubtitleBatchStore {
         jsonDecode(rows.single['metadata'] as String) as Map,
       ),
     );
+  }
+
+  /// A rescan can skip an SRT created under entirely different rule settings.
+  /// Only attribute the current file to models whose exported bytes match.
+  /// This lookup is for display only, never for deciding deletion ownership.
+  Future<SubtitleGeneratedMetadata?> metadataForOutput(String output) async {
+    final db = await _generatedDatabase();
+    final rows = await db.query(
+      _generated,
+      columns: ['metadata'],
+      where: 'output_path = ?',
+      whereArgs: [output],
+      orderBy: 'generated_at DESC, rowid DESC',
+      limit: 1,
+    );
+    final saved = rows.isEmpty
+        ? null
+        : SubtitleGeneratedMetadata.fromJson(
+            jsonDecode(rows.single['metadata'] as String)
+                as Map<String, dynamic>,
+          );
+    try {
+      if (await FileSystemEntity.type(output, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
+      final sidecar = await SubtitleGeneratedMetadata.readSidecar(output);
+      if (saved == null && sidecar == null) return null;
+      final hash = (await sha256OfFile(output)).toString();
+      if (saved?.outputSha256 == hash) return saved;
+      if (sidecar?.outputSha256 == hash) return sidecar;
+    } on FileSystemException {
+      // A removable drive may have disappeared since the last scan.
+    }
+    return null;
   }
 
   Future<bool> ownsGeneratedOutput(SubtitleBatchJob job, String output) async {
@@ -383,9 +420,12 @@ class SubtitleBatchStore {
         whereArgs: [ruleId],
       );
       await txn.rawUpdate(
-        'UPDATE OR IGNORE $_jobs SET settings = ?, signature = ?, '
+        'UPDATE OR IGNORE $_jobs SET '
+        'progress = CASE WHEN signature = ? THEN progress ELSE 0 END, '
+        'settings = ?, signature = ?, '
         'updated_at = ? WHERE rule_id = ? AND status = ?',
         [
+          settings.signature,
           jsonEncode(settings.toJson()),
           settings.signature,
           _ms,
@@ -404,6 +444,72 @@ class SubtitleBatchStore {
         ],
       );
     });
+  }
+
+  /// Rebind only waiting jobs, retaining each job's resolved target language.
+  /// In-flight and historical jobs keep their exact generation settings.
+  Future<bool> refreshGlobalModels() async {
+    final linked = (await rules()).where((r) => r.useGlobalModels).toList();
+    if (linked.isEmpty) return false;
+    final db = await _database();
+    final preferences = (await SubtitleServices.load()).preferences;
+    await preferences.refresh();
+    var changed = false;
+    for (final rule in linked) {
+      final effective = rule.effectiveModels(preferences);
+      final rows = await db.query(
+        _jobs,
+        columns: ['signature', 'settings'],
+        distinct: true,
+        where: 'rule_id = ? AND status = ?',
+        whereArgs: [rule.id, SubtitleBatchStatus.pending.name],
+      );
+      for (final row in rows) {
+        final old = SubtitleBatchSettings.fromJson(
+          jsonDecode(row['settings'] as String) as Map<String, dynamic>,
+        );
+        final next = effective.resolve(old.targetLanguage);
+        if (next.signature == row['signature']) continue;
+        final count = await db.runAppTransaction((txn) async {
+          // Another window may have unlinked, edited or deleted the rule.
+          final current = await txn.query(
+            _rules,
+            columns: ['data'],
+            where: 'id = ?',
+            whereArgs: [rule.id],
+          );
+          if (current.firstOrNull?['data'] != rule.encode()) return 0;
+          const where = 'rule_id = ? AND status = ? AND signature = ?';
+          final args = [
+            rule.id,
+            SubtitleBatchStatus.pending.name,
+            row['signature'],
+          ];
+          final updated = await txn.update(
+            _jobs,
+            {
+              'signature': next.signature,
+              'settings': jsonEncode(next.toJson()),
+              'progress': 0,
+              'message': null,
+              'updated_at': _ms,
+            },
+            where: where,
+            whereArgs: args,
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+          // A rescan may already have queued the same path and new signature.
+          final duplicates = await txn.delete(
+            _jobs,
+            where: where,
+            whereArgs: args,
+          );
+          return updated + duplicates;
+        });
+        changed = changed || count > 0;
+      }
+    }
+    return changed;
   }
 
   // ----------------------------------------------------------------- jobs
@@ -740,6 +846,16 @@ class SubtitleBatchStore {
     );
   }
 
+  /// Stop scheduling and drop every job together. Keep the lease until the
+  /// runner has stopped, and keep rules, generated metadata and files intact.
+  Future<void> clearAll() async {
+    final db = await _database();
+    await db.runAppTransaction((txn) async {
+      await txn.delete(_state, where: "key IN ('run', 'run_rule')");
+      await txn.delete(_jobs);
+    });
+  }
+
   /// Removes done, skipped and cancelled jobs, of one rule or of all.
   Future<int> clearFinished({int? ruleId}) async {
     final db = await _database();
@@ -852,9 +968,9 @@ class SubtitleBatchStore {
     return (rows.single['n'] as int) > 0;
   }
 
-  /// Upper bound for [parallelJobs]. Every job loads its own speech and
-  /// translation models, so memory grows with each one.
-  static const maxParallelJobs = 4;
+  /// Each extra job loads its own speech model. Jobs using the same
+  /// translation model share a server independently of this limit.
+  static const maxParallelJobs = 8;
 
   /// Stored for [parallelJobs] when the queue picks the number itself.
   static const autoParallelJobs = 0;

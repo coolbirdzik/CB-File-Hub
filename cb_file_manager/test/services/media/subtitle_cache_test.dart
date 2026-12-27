@@ -17,6 +17,25 @@ void main() {
   tearDown(() => db.close());
 
   test(
+    'legacy runaway captions are hidden without losing coverage or adjacent cues',
+    () async {
+      final rev = await cache.revision();
+      await cache.save('clip', rev, 0, 8000, [
+        LocalSubtitleCue(0, 4000, 'あい' * 966, 'invalid'),
+        const LocalSubtitleCue(4100, 7600, 'こんにちは', 'Xin chào'),
+      ]);
+      final snapshot = await cache.read('clip', 0, 8000);
+      expect(snapshot.ranges.single.end.inMilliseconds, 8000);
+      expect(snapshot.cues.single.text, 'Xin chào');
+      expect(
+        (await cache.readWindow('clip', rev, 0, 8000)).single.text,
+        'Xin chào',
+      );
+      expect(await cache.revision(), rev);
+    },
+  );
+
+  test(
     'window validation sees external writes and clears with equal counts',
     () async {
       final other = SubtitleCache(openDatabase: () async => db);

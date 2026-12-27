@@ -1,12 +1,38 @@
+import 'dart:ffi' show Abi;
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/language_controller.dart';
+import '../local_ai/subtitle_model_catalog.dart';
 import 'subtitle_languages.dart';
 import 'subtitle_srt.dart';
 
 export 'subtitle_languages.dart';
 export 'subtitle_srt.dart' show SubtitleFileMode;
+
+enum SubtitleVad {
+  silero('Silero VAD', 95.95, 9.41, 3.95),
+  fireRed('FireRedVAD', 97.57, 2.69, 3.62),
+  ten('TEN VAD', 95.19, 15.47, 2.95);
+
+  // FireRedTeam/FireRedVAD, FLEURS-VAD-102. Publisher settings differ
+  // from our postprocessing. These numbers measure detection, not timing.
+  const SubtitleVad(this.label, this.f1, this.falseAlarm, this.miss);
+  final String label;
+  final double f1, falseAlarm, miss;
+
+  static bool get tenSupported => Abi.current() == Abi.windowsX64;
+  static final List<SubtitleVad> available = List.unmodifiable(
+    values.where((v) => v != ten || tenSupported).toList()
+      ..sort((a, b) => b.f1.compareTo(a.f1)),
+  );
+  static SubtitleVad parse(Object? raw) =>
+      available.where((v) => v.name == raw).firstOrNull ?? silero;
+
+  SubtitleVad forModel(String model) =>
+      SubtitleModelCatalog.usesVad(model) ? this : silero;
+}
 
 /// Shared by Settings and every desktop player, including a separate video window.
 class SubtitlePreferences extends ChangeNotifier {
@@ -34,6 +60,8 @@ class SubtitlePreferences extends ChangeNotifier {
 
   bool get enabled => prefs.getBool('ai_subtitles_enabled') ?? false;
   String get speechModel => prefs.getString(_speechKey) ?? defaultSpeechModel;
+  SubtitleVad get vad => SubtitleVad.parse(prefs.getString('ai_subtitles_vad'));
+  Future<void> setVad(SubtitleVad value) => _set('vad', value.name);
 
   /// Keeps users on the old default when they installed it but never chose a
   /// model, instead of switching them to an uninstalled [defaultSpeechModel].
@@ -109,7 +137,7 @@ class SubtitlePreferences extends ChangeNotifier {
       _set('file_mode', value.name);
 
   String get _signature =>
-      '$enabled|$speechModel|$translationModel|$sourceLanguage|$targetLanguage|$bilingual|$resolvedTarget|${fileMode.name}';
+      '$enabled|$speechModel|$vad|$translationModel|$sourceLanguage|$targetLanguage|$bilingual|$resolvedTarget|${fileMode.name}';
 
   /// Other desktop windows have their own preference cache.
   Future<void> refresh() async {

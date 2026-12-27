@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as pathlib;
 import 'package:path_provider/path_provider.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
+import 'package:cb_file_manager/models/database/tag_edits.dart';
 import 'package:cb_file_manager/helpers/tags/tag_hierarchy_manager.dart';
 import 'package:cb_file_manager/helpers/tags/tag_thumbnail_manager.dart';
 import 'package:cb_file_manager/helpers/core/user_preferences.dart';
@@ -11,6 +12,10 @@ import 'package:cb_file_manager/helpers/core/text_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'package:cb_file_manager/utils/app_logger.dart';
+
+/// The string event remains available to existing widgets. A modal save also
+/// carries the committed rows so folder views can merge them in one update.
+typedef TagChange = ({String event, Map<String, List<String>>? assignments});
 
 /// A utility class for managing file tags globally
 ///
@@ -44,12 +49,17 @@ class TagManager {
   // User preferences for checking if Database is enabled
   static final UserPreferences _preferences = UserPreferences.instance;
 
-  // Thêm một StreamController để phát thông báo khi tags thay đổi
-  static final StreamController<String> _tagChangeController =
-      StreamController<String>.broadcast();
+  static final _tagChangeController = StreamController<TagChange>.broadcast();
+  static Stream<TagChange> get changes => _tagChangeController.stream;
+  static Stream<String> get onTagChanged =>
+      changes.map((change) => change.event);
 
-  // Stream công khai để lắng nghe thay đổi tag
-  static Stream<String> get onTagChanged => _tagChangeController.stream;
+  static void _emitTagChange(
+    String event, {
+    Map<String, List<String>>? assignments,
+  }) {
+    _tagChangeController.add((event: event, assignments: assignments));
+  }
 
   // Cache for tags to avoid constantly reading from files
   static final Map<String, List<String>> _tagCache = {};
@@ -58,7 +68,7 @@ class TagManager {
   void notifyTagChanged(String filePath) {
     debugPrint("TagManager: Notifying tag change for path: $filePath");
     // Fire the static stream that FileGridItem and other widgets are listening to
-    _tagChangeController.add(filePath);
+    _emitTagChange(filePath);
   }
 
   /// Dispose resources — only closes the static controller (shared singleton).
@@ -138,14 +148,7 @@ class TagManager {
     final Map<String, int> tagFrequency = {};
 
     if (_useDatabase && _databaseManager != null) {
-      // Get all unique tags from Database
-      final allUniqueTags = await _databaseManager!.getAllUniqueTags();
-
-      // Count how many files each tag appears in
-      for (final tag in allUniqueTags) {
-        final files = await _databaseManager!.findFilesByTag(tag);
-        tagFrequency[tag] = files.length;
-      }
+      return _databaseManager!.popularTags(limit);
     } else {
       // Use original implementation for JSON file
       final tagsData = await _loadGlobalTags();
@@ -495,23 +498,25 @@ class TagManager {
   static const int maxRecentTags = 40;
 
   /// Add a tag to recent tags list
-  static void addToRecentTags(String tag) {
-    // Remove tag if it already exists in recent tags
-    _recentTags.removeWhere((item) => item['tag'] == tag);
+  static void addToRecentTags(String tag) => _recordRecentTags([tag]);
 
-    // Add tag to the beginning of the list with current timestamp
-    _recentTags.insert(0, {
-      'tag': tag,
-      'timestamp': DateTime.now().millisecondsSinceEpoch,
-    });
+  static void _recordRecentTags(Iterable<String> tags) {
+    for (final tag in tags) {
+      // Remove tag if it already exists in recent tags
+      _recentTags.removeWhere((item) => item['tag'] == tag);
 
-    // Limit the list size
-    if (_recentTags.length > maxRecentTags) {
-      _recentTags = _recentTags.sublist(0, maxRecentTags);
+      // Add tag to the beginning of the list with current timestamp
+      _recentTags.insert(0, {
+        'tag': tag,
+        'timestamp': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      // Limit the list size
+      if (_recentTags.length > maxRecentTags) {
+        _recentTags = _recentTags.sublist(0, maxRecentTags);
+      }
     }
-
-    // Save recent tags to shared preferences for persistence
-    _saveRecentTags();
+    unawaited(_saveRecentTags());
   }
 
   /// Save recent tags to database
@@ -559,7 +564,10 @@ class TagManager {
 
   /// Get recently added tags
   /// Returns a list of the most recently added tags
-  static Future<List<String>> getRecentTags({int limit = 20}) async {
+  static Future<List<String>> getRecentTags({
+    int limit = 20,
+    Future<Set<String>>? catalog,
+  }) async {
     await initialize();
 
     // Load recent tags if not already loaded
@@ -574,7 +582,7 @@ class TagManager {
 
     // Filter out tags that no longer exist in the database
     // so that deleted tags don't reappear in the recent list
-    final Set<String> validTags = await getAllUniqueTags('');
+    final validTags = await (catalog ?? getAllUniqueTags(''));
 
     final List<String> filteredRecent = recentTagNames
         .where((tag) => validTags.contains(tag))
@@ -616,7 +624,7 @@ class TagManager {
           }
 
           // Thông báo thay đổi qua Stream
-          _tagChangeController.add(filePath);
+          _emitTagChange(filePath);
 
           return success;
         }
@@ -658,7 +666,7 @@ class TagManager {
           }
 
           // Thông báo thay đổi qua Stream
-          _tagChangeController.add(filePath);
+          _emitTagChange(filePath);
 
           return success;
         }
@@ -766,7 +774,7 @@ class TagManager {
         }
 
         // Thông báo thay đổi qua Stream
-        if (notify) _tagChangeController.add(filePath);
+        if (notify) _emitTagChange(filePath);
 
         return success;
       } else {
@@ -801,7 +809,7 @@ class TagManager {
         }
 
         // Thông báo thay đổi qua Stream
-        if (notify) _tagChangeController.add(filePath);
+        if (notify) _emitTagChange(filePath);
 
         return success;
       }
@@ -813,6 +821,64 @@ class TagManager {
       debugPrint('[TagManager] setTags ERROR filePath=$filePath error=$e');
       return false;
     }
+  }
+
+  /// A missing row means that file has no tags, so the intersection is empty.
+  static Future<List<String>> commonTags(List<String> paths) async {
+    if (paths.isEmpty) return [];
+    if (paths.length == 1) return getTags(paths.first);
+    final byPath = await getTagsForFiles(paths);
+    final common = List<String>.of(byPath[paths.first] ?? const []);
+    for (final path in paths.skip(1)) {
+      if (common.isEmpty) break;
+      final keys = (byPath[path] ?? const <String>[])
+          .map((t) => t.trim().toLowerCase())
+          .toSet();
+      common.removeWhere((t) => !keys.contains(t.trim().toLowerCase()));
+    }
+    return common;
+  }
+
+  static Future<({int added, int removed})> saveTagSelection(
+    List<String> paths,
+    List<String> original,
+    List<String> selected,
+  ) async {
+    final edits = TagEdits(original, selected);
+    if (edits.isEmpty || paths.isEmpty) return (added: 0, removed: 0);
+    await initialize();
+    final unique = paths.toSet().toList();
+    if (_useDatabase && _databaseManager != null) {
+      await _databaseManager!.applyTagEdits(unique, edits);
+    } else {
+      final data = await _loadGlobalTags();
+      for (final path in unique) {
+        edits.apply(path, List<String>.from(data[path] ?? const []));
+        final updated = edits.changed[path];
+        if (updated == null) continue;
+        if (updated.isEmpty) {
+          data.remove(path);
+        } else {
+          data[path] = updated;
+        }
+      }
+      if (edits.changed.isNotEmpty && !await _saveGlobalTags(data)) {
+        throw StateError('Failed to save tags');
+      }
+    }
+
+    // Publish only after commit. Keep unrelated cache entries warm.
+    if (edits.changed.isNotEmpty) {
+      _tagsCache.addAll(edits.changed);
+      if (edits.added > 0) _recordRecentTags(edits.add.values);
+      _emitTagChange(
+        edits.changed.length == 1
+            ? 'preserve_scroll:${edits.changed.keys.single}'
+            : 'global:tag_updated',
+        assignments: edits.changed,
+      );
+    }
+    return (added: edits.added, removed: edits.removed);
   }
 
   /// Read persisted tags for selected paths and their descendants.
@@ -1326,7 +1392,7 @@ class TagManager {
       // Notify about the change through the global notification
       instance.notifyTagChanged("global:tag_deleted");
       // Also notify through the static stream if anyone is still using it
-      _tagChangeController.add("global:tag_deleted");
+      _emitTagChange("global:tag_deleted");
     } catch (e) {
       debugPrint('Error deleting tag globally: $e');
       rethrow;
@@ -1471,7 +1537,7 @@ class TagManager {
         return 0;
       }
 
-      _tagChangeController.add('global:standalone_tags_bulk_added');
+      _emitTagChange('global:standalone_tags_bulk_added');
       _recordStandaloneTagDiagnostic(
         'addMultiple:success added=${standaloneTags.length - before}',
       );
@@ -1495,7 +1561,7 @@ class TagManager {
       }
 
       // Notify about standalone tag change
-      _tagChangeController.add('global:standalone_tag_added:$tag');
+      _emitTagChange('global:standalone_tag_added:$tag');
       return true;
     } catch (e) {
       debugPrint('Error adding standalone tag: $e');
@@ -1521,7 +1587,7 @@ class TagManager {
       final standaloneTags = await getStandaloneTags();
       standaloneTags.remove(tag);
       await _persistStandaloneTags(standaloneTags);
-      _tagChangeController.add('global:standalone_tag_removed:$tag');
+      _emitTagChange('global:standalone_tag_removed:$tag');
     } catch (e) {
       debugPrint('Error removing standalone tag: $e');
     }
@@ -1613,7 +1679,7 @@ class TagManager {
 
       // Notify about the change
       instance.notifyTagChanged("global:tag_renamed:$oldTag:$newTag");
-      _tagChangeController.add("global:tag_renamed:$oldTag:$newTag");
+      _emitTagChange("global:tag_renamed:$oldTag:$newTag");
 
       return true;
     } catch (e) {

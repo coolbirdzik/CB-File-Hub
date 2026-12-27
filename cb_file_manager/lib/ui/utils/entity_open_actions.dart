@@ -54,6 +54,7 @@ class EntityOpenActions {
         _tryOpenFileDirectly(
           context,
           sourcePath,
+          separateVideoWindow: true,
           forceNewWindow: forceNewWindow,
         )) {
       return true;
@@ -137,6 +138,7 @@ class EntityOpenActions {
   static bool _tryOpenFileDirectly(
     BuildContext context,
     String sourcePath, {
+    bool separateVideoWindow = false,
     bool forceNewWindow = false,
   }) {
     final trimmed = sourcePath.trim();
@@ -149,15 +151,18 @@ class EntityOpenActions {
     if (FileTypeUtils.isArchiveFile(trimmed)) return false;
     if (TorrentOpenActions.tryOpen(context, trimmed)) return true;
 
-    // Shift+Enter on a video: always a brand new player window, never the
-    // one that is already open.
-    if (forceNewWindow && FileTypeUtils.isVideoFile(trimmed)) {
+    if (separateVideoWindow && FileTypeUtils.isVideoFile(trimmed)) {
+      final file = File(trimmed);
+      // Shift+Enter explicitly requests the built-in window. Menu and mouse
+      // actions keep the user's player and window-mode preferences.
       unawaited(
-        VideoPlaybackLauncher.open(
-          context,
-          file: File(trimmed),
-          forceNewWindow: true,
-        ),
+        forceNewWindow
+            ? VideoPlaybackLauncher.open(
+                context,
+                file: file,
+                forceNewWindow: true,
+              )
+            : FileOperationsHandler.openVideoInNewWindow(context, file),
       );
       return true;
     }

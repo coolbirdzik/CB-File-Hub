@@ -15,6 +15,34 @@ class LocalModelDownload {
   String? error;
   bool _cancelRequested = false;
   final _cancelled = Completer<void>();
+  final _samples = <(int, int)>[(0, 0)];
+  Timer? _ticker;
+  int _bytesPerSecond = 0;
+
+  /// Average over the last two seconds of this transfer, including stalls.
+  /// The installer reports cumulative bytes across runtime and model files.
+  void _sample(int elapsedMs) {
+    if (elapsedMs <= _samples.last.$1) return;
+    while (_samples.length > 1 && _samples[1].$1 <= elapsedMs - 2000) {
+      _samples.removeAt(0);
+    }
+    final (start, bytes) = _samples.first;
+    _bytesPerSecond = ((downloadedBytes - bytes) * 1000 / (elapsedMs - start))
+        .round();
+    _samples.add((elapsedMs, downloadedBytes));
+  }
+
+  String get speedLabel {
+    final rate = _bytesPerSecond;
+    if (rate < 1024) return '$rate B/s';
+    if (rate < 1024 * 1024) return '${(rate / 1024).toStringAsFixed(1)} KB/s';
+    return '${(rate / (1024 * 1024)).toStringAsFixed(1)} MB/s';
+  }
+
+  String get progressLabel => [
+    if (progress case final fraction?) '${(fraction * 100).toInt()}%',
+    speedLabel,
+  ].join(' · ');
 
   LocalModelDownload(this.entry) : totalBytes = entry.sizeBytes ?? 0;
 
@@ -31,6 +59,7 @@ class LocalModelDownloads extends ChangeNotifier {
   final LocalAiAdvisorService _service;
   final _downloads = <String, LocalModelDownload>{};
   final _completed = StreamController<HuggingFaceModelEntry>.broadcast();
+  bool _disposed = false;
 
   /// Minimum gap between progress notifications; a download reports every
   /// network chunk.
@@ -70,12 +99,22 @@ class LocalModelDownloads extends ChangeNotifier {
       notifyListeners();
     } else {
       download._cancelRequested = true;
+      download._ticker?.cancel();
       if (!download._cancelled.isCompleted) download._cancelled.complete();
     }
   }
 
   Future<void> _run(LocalModelDownload download) async {
-    var lastNotified = DateTime.fromMillisecondsSinceEpoch(0);
+    final clock = Stopwatch()..start();
+    download._ticker = Timer.periodic(progressInterval, (_) {
+      final previous = download._samples.last.$2;
+      final rate = download._bytesPerSecond;
+      download._sample(clock.elapsedMilliseconds);
+      if (previous != download.downloadedBytes ||
+          rate != download._bytesPerSecond) {
+        notifyListeners();
+      }
+    });
     try {
       await _service.installModel(
         download.entry,
@@ -85,26 +124,25 @@ class LocalModelDownloads extends ChangeNotifier {
           download
             ..downloadedBytes = progress.downloadedBytes
             ..totalBytes = progress.totalBytes;
-          final now = DateTime.now();
-          if (now.difference(lastNotified) >= progressInterval) {
-            lastNotified = now;
-            notifyListeners();
-          }
         },
       );
       _downloads.remove(download.entry.id);
-      _completed.add(download.entry);
+      if (!_disposed) _completed.add(download.entry);
     } on LocalModelDownloadCancelled {
       _downloads.remove(download.entry.id);
     } catch (e) {
       download.error = e.toString();
+    } finally {
+      download._ticker?.cancel();
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     for (final download in _downloads.values) {
+      download._ticker?.cancel();
       download._cancelRequested = true;
       if (!download._cancelled.isCompleted) download._cancelled.complete();
     }

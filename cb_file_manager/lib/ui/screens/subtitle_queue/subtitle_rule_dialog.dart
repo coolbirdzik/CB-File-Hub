@@ -13,6 +13,9 @@ import '../../../services/local_ai/subtitle_model_catalog.dart';
 import '../../../services/media/subtitle_batch/subtitle_batch_models.dart';
 import '../../../services/media/subtitle_preferences.dart';
 import '../../../services/video_library_service.dart';
+import '../../components/video/subtitle_vad_choice.dart';
+import '../../components/video/subtitle_speech_ranking.dart';
+import '../../components/video/subtitle_model_performance.dart';
 
 /// Label of a batch output mode.
 String subtitleOutputModeLabel(AppLocalizations l, SubtitleFileMode mode) =>
@@ -31,17 +34,18 @@ String subtitleOutputModeHint(AppLocalizations l, SubtitleFileMode mode) =>
       SubtitleFileMode.besideHidden => l.aiSubtitleFileHiddenHint,
     };
 
-/// Creates or edits a rule. The common choices (sources, languages, where
-/// files go) come first; models and filters sit in a collapsed section.
+/// Creates or edits a rule. Keep the model choices visible for every rule.
 class SubtitleRuleDialog extends StatefulWidget {
   final SubtitleBatchRule rule;
   final LocalAiAdvisorService models;
+  final SubtitlePreferences preferences;
   final bool isNew;
 
   const SubtitleRuleDialog({
     super.key,
     required this.rule,
     required this.models,
+    required this.preferences,
     this.isNew = false,
   });
 
@@ -54,12 +58,21 @@ Future<SubtitleBatchRule?> showSubtitleRuleDialog(
   BuildContext context, {
   required SubtitleBatchRule rule,
   required LocalAiAdvisorService models,
+  required SubtitlePreferences preferences,
   bool isNew = false,
 }) => showDialog<SubtitleBatchRule>(
   context: context,
   barrierDismissible: false,
   barrierColor: context.cbColors.scrim,
-  builder: (_) => SubtitleRuleDialog(rule: rule, models: models, isNew: isNew),
+  builder: (_) => ListenableBuilder(
+    listenable: preferences,
+    builder: (_, _) => SubtitleRuleDialog(
+      rule: rule,
+      models: models,
+      preferences: preferences,
+      isNew: isNew,
+    ),
+  ),
 );
 
 class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
@@ -135,11 +148,7 @@ class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final missingModels =
-        !_installed(LocalModelPurpose.speech).contains(_rule.speechModel) ||
-        !_installed(
-          LocalModelPurpose.translation,
-        ).contains(_rule.translationModel);
+    final effective = _rule.effectiveModels(widget.preferences);
     return CbDialog(
       title: widget.isNew ? l.subtitleRuleNew : l.subtitleRuleEdit,
       icon: PhosphorIconsLight.subtitles,
@@ -155,14 +164,53 @@ class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
             label: l.subtitleRuleName,
             placeholder: l.subtitleRuleDefaultName,
           ),
+          _section(l.aiSubtitleModelsSection),
+          KeyedSubtree(
+            key: const ValueKey('subtitle-rule-global-models'),
+            child: _switchRow(
+              l.subtitleRuleGlobalModels,
+              _rule.useGlobalModels,
+              (enabled) => _update(_rule.copyWith(useGlobalModels: enabled)),
+            ),
+          ),
+          const SizedBox(height: CbSpacing.sm),
+          _modelChoice(
+            l,
+            LocalModelPurpose.speech,
+            l.aiModelSpeech,
+            effective.speechModel,
+            _setSpeechModel,
+          ),
+          const SizedBox(height: CbSpacing.md),
+          _modelChoice(
+            l,
+            LocalModelPurpose.translation,
+            l.aiModelTranslation,
+            effective.translationModel,
+            (id) => _update(_rule.copyWith(translationModel: id)),
+          ),
+          if (_rule.useGlobalModels) ...[
+            const SizedBox(height: CbSpacing.md),
+            _hint(
+              '${l.aiSubtitleVad} · ${SubtitleModelCatalog.usesVad(effective.speechModel) ? effective.vad.label : l.aiSubtitleVadBuiltIn}',
+            ),
+          ] else ...[
+            SubtitleVadChoice(
+              speechModel: _rule.speechModel,
+              value: _rule.vad,
+              onChanged: (vad) => _update(_rule.copyWith(vad: vad)),
+            ),
+            const SizedBox(height: CbSpacing.sm),
+            const SpeechRankingButton(),
+          ],
           _section(l.subtitleRuleSources),
           ..._sources(l),
           _section(l.aiSubtitleLanguagesSection),
           _pair(
-            _languageChoice(l.aiSubtitleSource, _rule.sourceLanguage, {
-              if (subtitleModelDetectsLanguage(_rule.speechModel))
+            _languageChoice(l.aiSubtitleSource, effective.sourceLanguage, {
+              if (subtitleModelDetectsLanguage(effective.speechModel))
                 'auto': l.subtitleRuleAutoDetect,
-              ...subtitleSourceLanguagesFor(_rule.speechModel),
+              ...subtitleSourceLanguagesFor(effective.speechModel),
             }, (v) => _update(_rule.copyWith(sourceLanguage: v))),
             _languageChoice(l.aiSubtitleTarget, _rule.targetLanguage, {
               SubtitlePreferences.followApp: l.subtitleRuleFollowApp,
@@ -195,38 +243,17 @@ class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
             _rule.skipExisting,
             (v) => _update(_rule.copyWith(skipExisting: v)),
           ),
-          if (missingModels) ...[
-            const SizedBox(height: CbSpacing.sm),
-            _warning(l.subtitleRuleModelMissing),
-          ],
           const SizedBox(height: CbSpacing.md),
           CbExpander(
             key: const ValueKey('subtitle-rule-advanced'),
             leading: const Icon(PhosphorIconsLight.slidersHorizontal),
             title: Text(l.advancedSettings),
-            expanded: missingModels && !widget.isNew,
             headerPadding: const EdgeInsets.symmetric(
               horizontal: CbSpacing.md,
               vertical: CbSpacing.sm,
             ),
             contentPadding: const EdgeInsets.all(CbSpacing.md),
             children: [
-              _modelChoice(
-                l,
-                LocalModelPurpose.speech,
-                l.aiModelSpeech,
-                _rule.speechModel,
-                _setSpeechModel,
-              ),
-              const SizedBox(height: CbSpacing.md),
-              _modelChoice(
-                l,
-                LocalModelPurpose.translation,
-                l.aiModelTranslation,
-                _rule.translationModel,
-                (id) => _update(_rule.copyWith(translationModel: id)),
-              ),
-              const SizedBox(height: CbSpacing.lg),
               _pair(
                 CbTextField(
                   controller: _extensions,
@@ -434,13 +461,15 @@ class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
         CbSelect<String>(
           key: ValueKey('subtitle-rule-model:${purpose.name}:$selected'),
           label: label,
+          enabled: !_rule.useGlobalModels,
+          placeholder: selected,
           value: entries.any((e) => e.id == selected) ? selected : null,
           expand: true,
           items: [
             for (final e in entries)
               CbSelectItem(
                 value: e.id,
-                label: e.displayName,
+                label: '#${SubtitleModelCatalog.rank(e.id)}  ${e.displayName}',
                 icon: installed.contains(e.id)
                     ? PhosphorIconsLight.checkCircle
                     : null,
@@ -448,19 +477,13 @@ class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
           ],
           onChanged: changed,
         ),
-        if (selected == SubtitleModelCatalog.nemotronId &&
-            entries.any((entry) => entry.id == selected)) ...[
+        if (speechErrorLabel(l, selected) case final error?) ...[
           const SizedBox(height: CbSpacing.xs),
-          _hint(
-            entries.firstWhere((entry) => entry.id == selected).description!,
-          ),
+          _hint(error),
         ],
         if (!installed.contains(selected)) ...[
           const SizedBox(height: CbSpacing.xs),
-          _hint(
-            l.subtitleRuleModelMissing,
-            color: context.cbColors.status.warning,
-          ),
+          _warning(l.subtitleRuleModelMissing),
         ],
       ],
     );
@@ -541,11 +564,9 @@ class _SubtitleRuleDialogState extends State<SubtitleRuleDialog> {
     ),
   );
 
-  Widget _hint(String text, {Color? color}) => Text(
+  Widget _hint(String text) => Text(
     text,
-    style: CbTypography.bodySm.copyWith(
-      color: color ?? context.cbColors.textSecondary,
-    ),
+    style: CbTypography.bodySm.copyWith(color: context.cbColors.textSecondary),
   );
 
   Widget _warning(String text) {

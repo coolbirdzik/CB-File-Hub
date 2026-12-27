@@ -387,6 +387,8 @@ class _CbSelectState<T> extends State<CbSelect<T>> {
   Widget build(BuildContext context) {
     final c = context.cbColors;
     final bool hasError = widget.errorText != null;
+    final singleEdge =
+        CbDecorations.desktop && widget.variant == CbSelectVariant.filled;
     final CbSelectItem<T>? selected = _selected;
     final String text = selected == null
         ? widget.placeholder ?? ''
@@ -428,16 +430,15 @@ class _CbSelectState<T> extends State<CbSelect<T>> {
             border: widget.variant == CbSelectVariant.filled || hasError
                 ? CbDecorations.fieldIndicator(
                     c,
-                    focused: _isOpen,
+                    focused: _isOpen || (singleEdge && state.focused),
                     hovered: state.hovered,
                     error: hasError,
                     enabled: !state.disabled,
                   )
                 : null,
           ),
-          // Like CbButton, the keyboard focus ring sits outside the shape. It
-          // is a separate decoration so the field edge above stays.
-          foregroundDecoration: state.focused
+          // Filled desktop triggers already show focus on the field itself.
+          foregroundDecoration: state.focused && !singleEdge
               ? BoxDecoration(
                   borderRadius: CbRadii.smAll,
                   border: CbDecorations.focusRing(c),

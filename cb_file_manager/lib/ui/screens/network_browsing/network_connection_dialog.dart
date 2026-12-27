@@ -53,7 +53,9 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
   final _passwordController = TextEditingController();
   final _portController = TextEditingController();
   final _basePathController = TextEditingController();
+  final _domainController = TextEditingController();
   bool _showPassword = false;
+  bool _showFieldErrors = false;
   bool _useSSL = true;
   String _ftpSecurity = 'none';
   String? _domain;
@@ -128,6 +130,7 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
     _passwordController.dispose();
     _portController.dispose();
     _basePathController.dispose();
+    _domainController.dispose();
     _localBloc.close();
     super.dispose();
   }
@@ -206,6 +209,7 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
 
           if (_selectedService == 'SMB' && credentials.domain != null) {
             _domain = credentials.domain;
+            if (CbDecorations.desktop) _domainController.text = _domain!;
           }
 
           if (_selectedService == 'FTP' &&
@@ -321,6 +325,7 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
             _usernameController.clear();
             _passwordController.clear();
             _domain = null;
+            _domainController.clear();
             _updateDefaultPort();
           }
 
@@ -369,9 +374,25 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
     }
   }
 
+  bool get _invalidPort {
+    final text = _portController.text;
+    if (text.isEmpty) return false;
+    final port = int.tryParse(text, radix: 10);
+    return port == null || port < 1 || port > 65535;
+  }
+
+  bool _validateConnection() {
+    if (CbDecorations.desktop &&
+        (_hostController.text.trim().isEmpty || _invalidPort)) {
+      setState(() => _showFieldErrors = true);
+      return false;
+    }
+    return _formKey.currentState!.validate();
+  }
+
   // Helper function to connect to SMB server and get shares
   Future<void> _connectToServerAndListShares() async {
-    if (!_formKey.currentState!.validate()) {
+    if (!_validateConnection()) {
       return;
     }
 
@@ -475,8 +496,92 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
                   widget.onConnectionRequested?.call(path, 'SFTP'),
             );
           }
+          final desktop = CbDecorations.desktop;
+          final inline =
+              desktop &&
+              MediaQuery.sizeOf(context).width >= 600 &&
+              MediaQuery.textScalerOf(context).scale(13) <= 16;
+          const labelWidth = 148.0;
+          const gap = SizedBox(height: CbSpacing.lg);
+
+          Widget clearHost(TextEditingController controller, FocusNode node) {
+            return ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) {
+                if (value.text.isEmpty) return const SizedBox.shrink();
+                return CbButton.icon(
+                  size: CbButtonSize.xs,
+                  icon: PhosphorIconsLight.xCircle,
+                  tooltip: l10n.clear,
+                  onPressed: isLoading
+                      ? null
+                      : () {
+                          _hostController.clear();
+                          controller.clear();
+                          node.requestFocus();
+                          if (_showFieldErrors) setState(() {});
+                        },
+                );
+              },
+            );
+          }
+
+          Widget labeled(String label, Widget child, {bool port = false}) {
+            if (!inline) return child;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: port ? 54 : labelWidth,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      top: 7,
+                      end: CbSpacing.md,
+                    ),
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.end,
+                      style: CbTypography.label.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(child: child),
+              ],
+            );
+          }
+
+          Widget pair({
+            required Widget first,
+            required Widget second,
+            bool address = false,
+          }) {
+            if (!desktop) {
+              return ConnectionFormRow(
+                first: first,
+                second: second,
+                firstFlex: address ? 3 : 1,
+              );
+            }
+            if (address && inline) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: first),
+                  const SizedBox(width: CbSpacing.md),
+                  SizedBox(width: 142, child: second),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [first, gap, second],
+            );
+          }
+
           return CbDialog(
-            width: 800,
+            width: desktop ? 596 : 800,
             icon: PhosphorIconsLight.plugsConnected,
             showCloseButton: !isLoading,
             title: l10n.connectToServiceServer(_selectedService),
@@ -490,171 +595,212 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Service Selection Dropdown
-                      CbSelect<String>(
-                        label: l10n.serviceType,
-                        expand: true,
-                        value: _selectedService,
-                        items: const [
-                          CbSelectItem(value: 'SMB', label: 'SMB'),
-                          CbSelectItem(value: 'FTP', label: 'FTP / FTPS'),
-                          CbSelectItem(value: 'SFTP', label: 'SFTP'),
-                          CbSelectItem(value: 'WebDAV', label: 'WebDAV'),
-                        ],
-                        onChanged: isLoading
-                            ? null
-                            : (value) {
-                                setState(() {
-                                  _selectedService = value;
-                                  _updateDefaultPort();
-                                  _loadSavedHosts();
-                                });
-                              },
-                      ),
-
-                      const SizedBox(height: CbSpacing.lg),
-
-                      if (_selectedService == 'FTP') ...[
+                      labeled(
+                        l10n.serviceType,
                         CbSelect<String>(
-                          label: l10n.ftpSecurity,
+                          label: inline ? null : l10n.serviceType,
                           expand: true,
-                          value: _ftpSecurity,
-                          items: [
-                            CbSelectItem(value: 'none', label: l10n.ftpPlain),
-                            CbSelectItem(
-                              value: 'explicitTls',
-                              label: l10n.ftpExplicitTls,
-                            ),
-                            CbSelectItem(
-                              value: 'implicitTls',
-                              label: l10n.ftpImplicitTls,
-                            ),
+                          value: _selectedService,
+                          items: const [
+                            CbSelectItem(value: 'SMB', label: 'SMB'),
+                            CbSelectItem(value: 'FTP', label: 'FTP / FTPS'),
+                            CbSelectItem(value: 'SFTP', label: 'SFTP'),
+                            CbSelectItem(value: 'WebDAV', label: 'WebDAV'),
                           ],
                           onChanged: isLoading
                               ? null
-                              : (value) => setState(() {
-                                  _ftpSecurity = value;
-                                  _updateDefaultPort();
-                                }),
+                              : (value) {
+                                  setState(() {
+                                    _selectedService = value;
+                                    _showFieldErrors = false;
+                                    _updateDefaultPort();
+                                    _loadSavedHosts();
+                                  });
+                                },
                         ),
-                        const SizedBox(height: CbSpacing.lg),
-                      ],
-                      ConnectionFormRow(
-                        firstFlex: 3,
-                        secondFlex: 1,
-                        first: Autocomplete<String>(
-                          fieldViewBuilder:
-                              (
-                                context,
-                                controller,
-                                focusNode,
-                                onFieldSubmitted,
-                              ) {
-                                // Sync the controller with our _hostController
-                                if (controller.text != _hostController.text) {
-                                  controller.text = _hostController.text;
-                                }
+                      ),
+                      gap,
 
-                                return CbTextField(
-                                  controller: controller,
-                                  focusNode: focusNode,
-                                  enabled: !isLoading,
-                                  label: l10n.host,
-
-                                  onChanged: (value) {
-                                    _hostController.text = value;
-                                    _loadSavedCredentials();
-                                  },
-                                  onSubmitted: (value) {
-                                    onFieldSubmitted();
-                                  },
-                                );
-                              },
-                          optionsBuilder: (TextEditingValue textEditingValue) {
-                            if (textEditingValue.text.isEmpty) {
-                              return _savedHosts;
-                            }
-                            return _savedHosts.where(
-                              (option) => TextUtils.matchesSearch(
-                                option,
-                                textEditingValue.text,
+                      if (_selectedService == 'FTP') ...[
+                        labeled(
+                          l10n.ftpSecurity,
+                          CbSelect<String>(
+                            label: inline ? null : l10n.ftpSecurity,
+                            expand: true,
+                            value: _ftpSecurity,
+                            items: [
+                              CbSelectItem(value: 'none', label: l10n.ftpPlain),
+                              CbSelectItem(
+                                value: 'explicitTls',
+                                label: l10n.ftpExplicitTls,
                               ),
-                            );
-                          },
-                          onSelected: (String option) {
-                            _hostController.text = option;
-                            _loadSavedCredentials();
-                          },
-                          optionsViewBuilder: (context, onSelected, options) {
-                            return Material(
-                              elevation: 0,
-                              child: ListView.builder(
-                                padding: EdgeInsets.zero,
-                                itemCount: options.length,
-                                shrinkWrap: true,
-                                itemBuilder: (BuildContext context, int index) {
-                                  final option = options.elementAt(index);
-                                  return ListTile(
-                                    title: Text(option),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: const Icon(
-                                            PhosphorIconsLight.pencilSimple,
-                                            size: 16,
-                                          ),
-                                          onPressed: () {
-                                            // Stop dropdown from closing
-                                            RouteUtils.safePopDialog(context);
-                                            _deleteSavedHost(option);
-                                          },
-                                          tooltip: l10n.deleteSavedConnection,
-                                        ),
-                                      ],
-                                    ),
-                                    onTap: () {
-                                      onSelected(option);
+                              CbSelectItem(
+                                value: 'implicitTls',
+                                label: l10n.ftpImplicitTls,
+                              ),
+                            ],
+                            onChanged: isLoading
+                                ? null
+                                : (value) => setState(() {
+                                    _ftpSecurity = value;
+                                    _updateDefaultPort();
+                                  }),
+                          ),
+                        ),
+                        gap,
+                      ],
+                      pair(
+                        address: true,
+                        first: labeled(
+                          l10n.host,
+                          Autocomplete<String>(
+                            fieldViewBuilder:
+                                (
+                                  context,
+                                  controller,
+                                  focusNode,
+                                  onFieldSubmitted,
+                                ) {
+                                  // Sync the controller with our _hostController
+                                  if (controller.text != _hostController.text) {
+                                    controller.text = _hostController.text;
+                                  }
+
+                                  return CbTextField(
+                                    controller: controller,
+                                    focusNode: focusNode,
+                                    enabled: !isLoading,
+                                    label: inline ? null : l10n.host,
+                                    mono: desktop,
+                                    autofocus: desktop,
+                                    suffix: desktop
+                                        ? clearHost(controller, focusNode)
+                                        : null,
+                                    errorText:
+                                        _showFieldErrors &&
+                                            _hostController.text.trim().isEmpty
+                                        ? l10n.pleaseEnterHost
+                                        : null,
+                                    onChanged: (value) {
+                                      _hostController.text = value;
+                                      if (_showFieldErrors) setState(() {});
+                                      _loadSavedCredentials();
+                                    },
+                                    onSubmitted: (value) {
+                                      onFieldSubmitted();
                                     },
                                   );
                                 },
-                              ),
-                            );
-                          },
+                            optionsBuilder:
+                                (TextEditingValue textEditingValue) {
+                                  if (textEditingValue.text.isEmpty) {
+                                    return _savedHosts;
+                                  }
+                                  return _savedHosts.where(
+                                    (option) => TextUtils.matchesSearch(
+                                      option,
+                                      textEditingValue.text,
+                                    ),
+                                  );
+                                },
+                            onSelected: (String option) {
+                              _hostController.text = option;
+                              if (_showFieldErrors) setState(() {});
+                              _loadSavedCredentials();
+                            },
+                            optionsViewBuilder: (context, onSelected, options) {
+                              return Material(
+                                elevation: 0,
+                                child: ListView.builder(
+                                  padding: EdgeInsets.zero,
+                                  itemCount: options.length,
+                                  shrinkWrap: true,
+                                  itemBuilder:
+                                      (BuildContext context, int index) {
+                                        final option = options.elementAt(index);
+                                        return ListTile(
+                                          title: Text(option),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IconButton(
+                                                icon: const Icon(
+                                                  PhosphorIconsLight
+                                                      .pencilSimple,
+                                                  size: 16,
+                                                ),
+                                                onPressed: () {
+                                                  // Stop dropdown from closing
+                                                  RouteUtils.safePopDialog(
+                                                    context,
+                                                  );
+                                                  _deleteSavedHost(option);
+                                                },
+                                                tooltip:
+                                                    l10n.deleteSavedConnection,
+                                              ),
+                                            ],
+                                          ),
+                                          onTap: () {
+                                            onSelected(option);
+                                          },
+                                        );
+                                      },
+                                ),
+                              );
+                            },
+                          ),
                         ),
-                        second: CbTextField(
-                          controller: _portController,
-                          enabled: !isLoading,
-                          label: l10n.portOptional,
-
-                          keyboardType: TextInputType.number,
+                        second: labeled(
+                          l10n.port,
+                          CbTextField(
+                            controller: _portController,
+                            enabled: !isLoading,
+                            label: inline ? null : l10n.portOptional,
+                            mono: desktop,
+                            errorText: _showFieldErrors && _invalidPort
+                                ? l10n.sshInvalidPort
+                                : null,
+                            onChanged: (_) {
+                              if (_showFieldErrors) setState(() {});
+                            },
+                            keyboardType: TextInputType.number,
+                          ),
+                          port: true,
                         ),
                       ),
-                      const SizedBox(height: CbSpacing.xl),
-                      ConnectionFormRow(
-                        first: CbTextField(
-                          controller: _usernameController,
-                          enabled: !isLoading,
-                          label: l10n.username,
+                      SizedBox(height: desktop ? CbSpacing.lg : CbSpacing.xl),
+                      pair(
+                        first: labeled(
+                          l10n.username,
+                          CbTextField(
+                            controller: _usernameController,
+                            enabled: !isLoading,
+                            label: inline ? null : l10n.username,
+                          ),
                         ),
-                        second: CbTextField(
-                          controller: _passwordController,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          enabled: !isLoading,
-                          obscureText: !_showPassword,
-                          label: l10n.password,
-                          suffix: CbButton.icon(
-                            tooltip: l10n.password,
-                            icon: _showPassword
-                                ? PhosphorIconsLight.eye
-                                : PhosphorIconsLight.eyeSlash,
-                            onPressed: isLoading
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _showPassword = !_showPassword;
-                                    });
-                                  },
+                        second: labeled(
+                          l10n.password,
+                          CbTextField(
+                            controller: _passwordController,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enabled: !isLoading,
+                            obscureText: !_showPassword,
+                            label: inline ? null : l10n.password,
+                            suffix: CbButton.icon(
+                              tooltip: l10n.password,
+                              icon: _showPassword
+                                  ? PhosphorIconsLight.eye
+                                  : PhosphorIconsLight.eyeSlash,
+                              onPressed: isLoading
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _showPassword = !_showPassword;
+                                      });
+                                    },
+                            ),
                           ),
                         ),
                       ),
@@ -684,11 +830,14 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
                         const SizedBox(height: CbSpacing.lg),
 
                         // Base Path Field
-                        CbTextField(
-                          controller: _basePathController,
-                          enabled: !isLoading,
-                          label: l10n.basePathOptional,
-                          placeholder: l10n.basePathHint,
+                        labeled(
+                          l10n.basePathOptional,
+                          CbTextField(
+                            controller: _basePathController,
+                            enabled: !isLoading,
+                            label: inline ? null : l10n.basePathOptional,
+                            placeholder: l10n.basePathHint,
+                          ),
                         ),
                       ],
 
@@ -696,13 +845,17 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
                         const SizedBox(height: CbSpacing.lg),
 
                         // Domain Field
-                        CbTextField(
-                          enabled: !isLoading,
-                          label: l10n.domainOptional,
+                        labeled(
+                          l10n.domainOptional,
+                          CbTextField(
+                            enabled: !isLoading,
+                            label: inline ? null : l10n.domainOptional,
+                            controller: desktop ? _domainController : null,
 
-                          onChanged: (value) {
-                            _domain = value.isEmpty ? null : value;
-                          },
+                            onChanged: (value) {
+                              _domain = value.isEmpty ? null : value;
+                            },
+                          ),
                         ),
                       ],
 
@@ -739,7 +892,28 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
                       // Save Credentials Checkbox
                       CheckboxListTile(
                         title: Text(l10n.saveCredentials),
-                        subtitle: Text(l10n.saveCredentialsDescription),
+                        dense: desktop ? true : null,
+                        controlAffinity: desktop
+                            ? ListTileControlAffinity.leading
+                            : ListTileControlAffinity.platform,
+                        contentPadding: desktop
+                            ? EdgeInsetsDirectional.only(
+                                start: inline ? labelWidth - 10 : 0,
+                              )
+                            : null,
+                        subtitle: desktop
+                            ? null
+                            : Text(l10n.saveCredentialsDescription),
+                        secondary: desktop
+                            ? CbTooltip(
+                                message: l10n.saveCredentialsDescription,
+                                child: Icon(
+                                  PhosphorIconsLight.info,
+                                  color: colors.iconSubtle,
+                                  size: CbSizes.iconMd,
+                                ),
+                              )
+                            : null,
                         value: _saveCredentials,
                         onChanged: isLoading
                             ? null
@@ -756,17 +930,22 @@ class _NetworkConnectionDialogState extends State<NetworkConnectionDialog> {
             ),
             actions: [
               CbButton(
+                variant: desktop
+                    ? CbButtonVariant.ghost
+                    : CbButtonVariant.secondary,
                 onPressed: isLoading ? null : () => Navigator.pop(context),
                 label: l10n.cancel,
               ),
               CbButton(
-                variant: CbButtonVariant.primary,
+                variant: desktop
+                    ? CbButtonVariant.secondary
+                    : CbButtonVariant.primary,
                 onPressed: isLoading
                     ? null
                     : _selectedService == 'SMB'
                     ? _connectToServerAndListShares
                     : () {
-                        if (_formKey.currentState!.validate()) {
+                        if (_validateConnection()) {
                           _localBloc.add(const NetworkClearLastConnectedPath());
 
                           final host = _hostController.text.trim();

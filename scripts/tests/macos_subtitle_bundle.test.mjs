@@ -43,6 +43,8 @@ function fixture(t, native = false) {
   const ffmpegLicense = path.join(root, 'ffmpeg-license');
   fs.writeFileSync(whisperLicense, 'Whisper license');
   fs.writeFileSync(ffmpegLicense, 'FFmpeg license');
+  const fireRedLicense = path.join(root, 'firered-license');
+  fs.writeFileSync(fireRedLicense, 'FireRedVAD license');
   const binary = path.join(root, 'worker');
   const tools = path.join(root, 'tools');
   fs.mkdirSync(tools);
@@ -62,6 +64,7 @@ function fixture(t, native = false) {
         ...process.env,
         PATH: native ? process.env.PATH : `${tools}${path.delimiter}${process.env.PATH}`,
         CB_TEST_SIGN_LOG: shellPath(log),
+        CB_FIRERED_LICENSE: shellPath(fireRedLicense),
         CODE_SIGNING_ALLOWED: 'YES',
         EXPANDED_CODE_SIGN_IDENTITY: '-',
         ...environment,
@@ -73,6 +76,7 @@ function fixture(t, native = false) {
     for (const name of names) assert.ok(fs.statSync(path.join(resources, name)).size > 0);
     assert.equal(fs.readFileSync(path.join(resources, 'LICENSE-whisper'), 'utf8'), 'Whisper license');
     assert.equal(fs.readFileSync(path.join(resources, 'LICENSE-FFmpeg'), 'utf8'), 'FFmpeg license');
+    assert.equal(fs.readFileSync(path.join(resources, 'LICENSE-FireRedVAD'), 'utf8'), 'FireRedVAD license');
   }
   return { root, app, contents, helpers, resources, binary, log, stage, checkLayout };
 }

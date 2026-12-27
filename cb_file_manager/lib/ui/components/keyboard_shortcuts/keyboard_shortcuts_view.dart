@@ -337,7 +337,9 @@ class _KeyboardShortcutsWindow extends StatelessWidget {
           child: Material(
             key: const ValueKey('keyboard-shortcuts-window'),
             color: c.surfaceOverlay,
-            shape: CbDecorations.floatingShape(c, radius: CbRadii.xl),
+            shape:
+                DialogTheme.of(context).shape ??
+                CbDecorations.floatingShape(c, radius: CbRadii.xl),
             elevation: 12,
             shadowColor: c.shadow,
             clipBehavior: Clip.antiAlias,

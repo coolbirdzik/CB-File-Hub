@@ -129,7 +129,7 @@ class _FileItemState extends State<FileItem> {
     super.initState();
     _fileTags = widget.state.getTagsForFile(widget.file.path);
     // Đăng ký lắng nghe thay đổi tag
-    _tagChangeSubscription = TagManager.onTagChanged.listen(_onTagChanged);
+    _tagChangeSubscription = TagManager.changes.listen(_onTagChanged);
     _isSelectedNotifier.value = widget.isSelected;
   }
 
@@ -162,11 +162,15 @@ class _FileItemState extends State<FileItem> {
   }
 
   // Xử lý sự kiện thay đổi tag
-  void _onTagChanged(String changedFilePath) {
-    debugPrint(
-      "FileItem: received tag change notification: $changedFilePath for file: ${widget.file.path}",
-    );
-
+  void _onTagChanged(TagChange change) {
+    if (change.assignments case final assignments?) {
+      final tags = assignments[widget.file.path];
+      if (tags != null && mounted && !_areTagListsEqual(tags, _fileTags)) {
+        setState(() => _fileTags = List.of(tags));
+      }
+      return;
+    }
+    final changedFilePath = change.event;
     // Check for global notifications first
     if (changedFilePath == "global:tag_updated" ||
         changedFilePath == "global:tag_deleted") {
@@ -208,10 +212,11 @@ class _FileItemState extends State<FileItem> {
 
   bool _areTagListsEqual(List<String> list1, List<String> list2) {
     if (list1.length != list2.length) return false;
-    list1.sort();
-    list2.sort();
-    for (int i = 0; i < list1.length; i++) {
-      if (list1[i] != list2[i]) return false;
+    if (identical(list1, list2)) return true;
+    final first = List.of(list1)..sort();
+    final second = List.of(list2)..sort();
+    for (int i = 0; i < first.length; i++) {
+      if (first[i] != second[i]) return false;
     }
     return true;
   }

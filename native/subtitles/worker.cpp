@@ -5,6 +5,10 @@
 #ifndef CB_SUBTITLE_NEMO
 #include "whisper.h"
 #include "ggml-backend.h"
+#include "firered.h"
+#ifdef CB_TEN_VAD
+#include "ten_vad.h"
+#endif
 #endif
 #include <algorithm>
 #include <atomic>
@@ -21,6 +25,7 @@
 #include <vector>
 #ifdef _WIN32
 #include <windows.h>
+#include <winioctl.h>
 #include <fcntl.h>
 #include <io.h>
 #else
@@ -29,6 +34,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/base64.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/error.h>
 #include <libswresample/swresample.h>
@@ -52,7 +58,59 @@ static bool gpu_ready_to_take_over(void* flag) {
 }
 #endif
 
+#ifdef _WIN32
+// Interleaved MP4 audio can require hundreds of small reads per chunk.
+// Let a rotating disk finish one contiguous run before switching files.
+// Other volumes on the same spindle share the lock, not the drive letter.
+static HANDLE batchDiskMutex(const std::string& source) {
+    const auto offset = source.compare(0, 4, "\\\\?\\") == 0 ? 4u : 0u;
+    if (source.size() < offset + 3 || source[offset + 1] != ':' ||
+        (source[offset + 2] != '\\' && source[offset + 2] != '/')) return nullptr;
+    wchar_t root[] = L"A:\\";
+    root[0] = source[offset];
+    if (GetDriveTypeW(root) != DRIVE_FIXED) return nullptr;
+    wchar_t volume[] = L"\\\\.\\A:";
+    volume[4] = root[0];
+    const HANDLE file = CreateFileW(volume, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return nullptr;
+    STORAGE_PROPERTY_QUERY query{};
+    query.PropertyId = StorageDeviceSeekPenaltyProperty;
+    query.QueryType = PropertyStandardQuery;
+    DEVICE_SEEK_PENALTY_DESCRIPTOR penalty{};
+    STORAGE_DEVICE_NUMBER disk{};
+    DWORD bytes = 0;
+    const bool rotating = DeviceIoControl(file, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof(query),
+        &penalty, sizeof(penalty), &bytes, nullptr) && bytes >= sizeof(penalty) && penalty.IncursSeekPenalty &&
+        DeviceIoControl(file, IOCTL_STORAGE_GET_DEVICE_NUMBER, nullptr, 0,
+            &disk, sizeof(disk), &bytes, nullptr) && bytes >= sizeof(disk) &&
+        disk.DeviceType == FILE_DEVICE_DISK && disk.DeviceNumber != MAXDWORD;
+    CloseHandle(file);
+    if (!rotating) return nullptr;
+    const auto name = L"Local\\CBFileHub.SubtitleRead." + std::to_wstring(disk.DeviceNumber);
+    return CreateMutexW(nullptr, FALSE, name.c_str());
+}
+
+struct DiskReadTurn {
+    HANDLE owned = nullptr;
+    explicit DiskReadTurn(HANDLE mutex) {
+        if (!mutex) return;
+        // This is a throughput hint. A stuck reader must not stall every
+        // video on a disk. Killing a worker transfers an abandoned mutex.
+        const DWORD status = WaitForSingleObject(mutex, 10000);
+        if (status == WAIT_OBJECT_0 || status == WAIT_ABANDONED) owned = mutex;
+    }
+    ~DiskReadTurn() { if (owned) ReleaseMutex(owned); }
+    DiskReadTurn(const DiskReadTurn&) = delete;
+    DiskReadTurn& operator=(const DiskReadTurn&) = delete;
+};
+#endif
+
 struct Audio {
+#ifdef _WIN32
+    HANDLE diskMutex = nullptr;
+    bool checkedDisk = false;
+#endif
     AVFormatContext* format = nullptr;
     AVCodecContext* codec = nullptr;
     SwrContext* swr = nullptr;
@@ -80,6 +138,9 @@ struct Audio {
     ~Audio() {
         av_frame_free(&frame); av_packet_free(&packet);
         swr_free(&swr); avcodec_free_context(&codec); avformat_close_input(&format);
+#ifdef _WIN32
+        if (diskMutex) CloseHandle(diskMutex);
+#endif
     }
 };
 static void check(int status, const char* operation) {
@@ -392,8 +453,16 @@ static std::vector<float> decode(const json& request, bool* reused = nullptr, bo
             if (!reuse) {
                 input.reset();
                 input = std::make_unique<Audio>();
-                openAudio(*input, source, track);
             }
+#ifdef _WIN32
+            const bool batch = request.value("batch", false);
+            if (batch && !input->checkedDisk) {
+                input->diskMutex = batchDiskMutex(source);
+                input->checkedDisk = true;
+            }
+            DiskReadTurn turn(batch ? input->diskMutex : nullptr);
+#endif
+            if (!reuse) openAudio(*input, source, track);
             auto pcm = readAudio(*input, request);
             if (reused) *reused = reuse;
             if (resumed) *resumed = input->resumed;
@@ -422,6 +491,9 @@ static json decode_response(const json& request) {
         if (first_audible < 0 && std::fabs(pcm[i]) > 0.01f) first_audible = static_cast<int64_t>(i);
     }
     return {{"samples", pcm.size()}, {"rms", pcm.empty() ? 0 : std::sqrt(energy / pcm.size())},
+#ifdef _WIN32
+        {"batch_disk", input->diskMutex != nullptr && request.value("batch", false)},
+#endif
         {"reused_input", reused}, {"resumed_read", resumed}, {"first_audible", first_audible},
         {"skipped_packets", input->skipped}, {"decoded_frames", input->decoded}};
 }
@@ -471,13 +543,11 @@ struct LanguagePlan {
     // frames are faster for short chunks but can reduce accuracy.
     int audio_ctx = 0;
     bool vad = false;
+    bool ten = false;
+    bool fire = false;
 };
 // Silero VAD weights, set by init when the file loads. Empty = no VAD.
 static std::string vad_model;
-// whisper.cpp runs Silero on the CPU, about 0.4 s per 30 s chunk. That is
-// noise beside CPU recognition, but slower than a GPU recognizes the same
-// chunk, so accelerated workers skip VAD unless a request asks for it.
-static bool vad_by_default = true;
 static LanguagePlan language_plan(const json& request, LanguageMemory& memory) {
     const auto source = request.at("source").get<std::string>();
     const int track = request.value("audio_track", 0);
@@ -497,13 +567,128 @@ static LanguagePlan language_plan(const json& request, LanguageMemory& memory) {
     LanguagePlan plan{language, hint, reuse, valid_hint, language == "auto" && !valid_hint && !reuse,
         std::clamp(request.value("duration_ms", 8000), 1000, 30000), position};
     plan.audio_ctx = std::clamp(request.value("audio_ctx", 0), 0, 1500);
-    plan.vad = !vad_model.empty() && request.value("vad", vad_by_default);
+    const auto engine = request.value("vad_engine", std::string("silero"));
+    plan.ten = engine == "ten";
+    plan.fire = engine == "fireRed";
+    plan.vad = !plan.ten && !plan.fire && !vad_model.empty() && request.value("vad", true);
     return plan;
 }
 struct Transcription {
     json response;
     LanguageMemory memory;
 };
+struct SpeechSpan {
+    int64_t start, end;
+};
+
+static std::vector<SpeechSpan> firered_speech(const float* pcm, size_t count) {
+    const auto probabilities = firered_probabilities(pcm, count);
+    std::vector<SpeechSpan> groups;
+    // Five-frame smoothing and a minimum of 200 ms of speech. Allow short
+    // dropouts but never add silent lead-in to the displayed subtitle.
+    float sum = 0;
+    int voiced = 0;
+    SpeechSpan span{};
+    auto finish = [&] {
+        if (voiced >= 20) {
+            if (!groups.empty() && span.start - groups.back().end <= 1500)
+                groups.back().end = span.end;
+            else groups.push_back(span);
+        }
+        voiced = 0;
+    };
+    for (size_t i = 0; i < probabilities.size(); ++i) {
+        sum += probabilities[i];
+        if (i >= 5) sum -= probabilities[i - 5];
+        if (sum < 0.4f * std::min<size_t>(5, i + 1)) continue;
+        const int64_t at = i * 10;
+        if (voiced && at - span.end >= 200) finish();
+        if (!voiced) span.start = at;
+        span.end = at + 10;
+        ++voiced;
+    }
+    finish();
+    return groups;
+}
+
+// TEN works in 16 ms frames. Reset its recurrent state at every request:
+// a seek or the 800 ms overlap must not inherit the previous window.
+static std::vector<SpeechSpan> ten_speech(const float* pcm, size_t count) {
+#ifdef CB_TEN_VAD
+    static const auto library = LoadLibraryExW(L"ten_vad.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+    if (!library) throw std::runtime_error("TEN VAD library missing beside subtitle worker");
+    static const auto create = reinterpret_cast<decltype(&ten_vad_create)>(GetProcAddress(library, "ten_vad_create"));
+    static const auto process = reinterpret_cast<decltype(&ten_vad_process)>(GetProcAddress(library, "ten_vad_process"));
+    static const auto destroy = reinterpret_cast<decltype(&ten_vad_destroy)>(GetProcAddress(library, "ten_vad_destroy"));
+    if (!create || !process || !destroy) throw std::runtime_error("Incompatible TEN VAD library");
+    constexpr size_t hop = 256;
+    ten_vad_handle_t handle = nullptr;
+    check(create(&handle, hop, 0.75f), "Cannot initialize TEN VAD");
+    const auto cleanup = [](void* h) { destroy(&h); };
+    std::unique_ptr<void, decltype(cleanup)> owner(handle, cleanup);
+    std::vector<SpeechSpan> groups;
+    SpeechSpan burst{}, group{};
+    int voiced_ms = 0, group_ms = 0;
+    auto finish_group = [&] {
+        if (group_ms >= 320) groups.push_back(group);
+        group_ms = 0;
+    };
+    auto finish = [&] {
+        // Ignore isolated clicks. Keep brief intra-word dropouts and combine
+        // neighboring words, but never decode across a long silent interval.
+        if (voiced_ms >= 96) {
+            if (group_ms && burst.start - group.end > 1800) finish_group();
+            if (!group_ms) group.start = burst.start;
+            group.end = burst.end;
+            group_ms += voiced_ms;
+        }
+        voiced_ms = 0;
+    };
+    for (size_t i = 0; i < count; i += hop) {
+        int16_t frame[hop]{};
+        for (size_t j = 0; j < hop && i + j < count; ++j)
+            frame[j] = static_cast<int16_t>(std::clamp(pcm[i + j], -1.0f, 1.0f) * 32767);
+        float probability = 0;
+        int voice = 0;
+        check(process(handle, frame, hop, &probability, &voice), "TEN VAD processing failed");
+        if (!voice) continue;
+        const int64_t at = i * 1000 / rate;
+        if (voiced_ms && at - burst.end > 160) finish();
+        if (!voiced_ms) burst.start = at;
+        burst.end = std::min(i + hop, count) * 1000 / rate;
+        voiced_ms += 16;
+    }
+    finish();
+    finish_group();
+    return groups;
+#else
+    throw std::runtime_error("TEN VAD is unavailable in this build");
+#endif
+}
+// Whisper concatenates speech before decoding. A single text segment can
+// therefore map back across a long pause. Keep the group with the most
+// actual speech inside this cue, allowing short pauses within a sentence.
+static SpeechSpan align_to_speech(whisper_context* context, SpeechSpan cue) {
+    constexpr int64_t max_pause_ms = 1500;
+    SpeechSpan best{}, group{};
+    int64_t best_ms = 0, speech_ms = 0;
+    for (int i = 0; i < whisper_full_n_vad_segments(context); ++i) {
+        const auto start = std::max(cue.start, whisper_full_get_vad_segment_t0(context, i) * 10);
+        const auto end = std::min(cue.end, whisper_full_get_vad_segment_t1(context, i) * 10);
+        if (end <= start) continue;
+        if (!speech_ms || start - group.end > max_pause_ms) {
+            group.start = start;
+            speech_ms = 0;
+        }
+        group.end = end;
+        speech_ms += end - start;
+        if (speech_ms > best_ms) {
+            best = group;
+            best_ms = speech_ms;
+        }
+    }
+    return best;
+}
 static Transcription transcribe(whisper_context* context, const LanguagePlan& plan,
         LanguageMemory memory, const std::vector<float>& pcm, std::atomic<bool>* cancel = nullptr) {
     json response = {{"segments", json::array()}, {"language", plan.language},
@@ -552,9 +737,6 @@ static Transcription transcribe(whisper_context* context, const LanguagePlan& pl
             response["timings"]["detect_ms"] = milliseconds(started);
         }
         // Look-ahead informs language only; recognition cannot see future words.
-        std::vector<float> speech(pcm.begin(), pcm.begin() + audible);
-        if (speech.size() < rate) speech.resize(rate, 0);
-        params.duration_ms = plan.duration_ms;
         params.audio_ctx = plan.audio_ctx;
         if (plan.vad) {
             // Recognize only speech. A chunk of music or noise skips the
@@ -563,23 +745,100 @@ static Transcription transcribe(whisper_context* context, const LanguagePlan& pl
             params.vad_model_path = vad_model.c_str();
         }
         const auto started = Clock::now();
-        check(whisper_full(context, params, speech.data(), static_cast<int>(speech.size())),
-            "Speech recognition failed");
-        response["timings"]["asr_ms"] = milliseconds(started);
-        response["vad"] = plan.vad;
+        response["vad"] = plan.vad || plan.ten || plan.fire;
+        response["vad_engine"] = plan.fire ? "fireRed" : plan.ten ? "ten" : plan.vad ? "silero" : "none";
         // Every plan resolves a concrete language before recognition. With
         // VAD, a chunk without speech returns before whisper sets its own.
         response["language"] = params.language;
         response["language_confidence"] = plan.valid_hint ? 1.0f : memory.confidence;
-        for (int i = 0; i < whisper_full_n_segments(context); ++i) {
-            const auto from = std::clamp<int64_t>(whisper_full_get_segment_t0(context, i) * 10, 0, plan.duration_ms);
-            const auto to = std::clamp<int64_t>(whisper_full_get_segment_t1(context, i) * 10, from, plan.duration_ms);
-            if (to > from) response["segments"].push_back({{"start_ms", plan.position + from},
-                {"end_ms", plan.position + to}, {"text", whisper_full_get_segment_text(context, i)}});
+        const auto groups = plan.fire ? firered_speech(pcm.data(), audible)
+                          : plan.ten ? ten_speech(pcm.data(), audible)
+                                     : std::vector<SpeechSpan>{{0, plan.duration_ms}};
+        for (const auto group : groups) {
+            // Give the recognizer consonant context without displaying text
+            // before the detected onset. Never read language look-ahead.
+            const auto offset = std::max<int64_t>(0, group.start - 320);
+            const auto end = std::min<size_t>(audible, (group.end + 320) * rate / 1000);
+            std::vector<float> speech(pcm.begin() + offset * rate / 1000, pcm.begin() + end);
+            if (speech.size() < rate) speech.resize(rate, 0);
+            params.duration_ms = (plan.ten || plan.fire) ? static_cast<int>(speech.size() * 1000 / rate) : plan.duration_ms;
+            check(whisper_full(context, params, speech.data(), static_cast<int>(speech.size())),
+                "Speech recognition failed");
+            for (int i = 0; i < whisper_full_n_segments(context); ++i) {
+                SpeechSpan cue{
+                    std::max(group.start, offset + whisper_full_get_segment_t0(context, i) * 10),
+                    std::min(group.end, offset + whisper_full_get_segment_t1(context, i) * 10)};
+                if (plan.vad) cue = align_to_speech(context, cue);
+                if (cue.end > cue.start) response["segments"].push_back({{"start_ms", plan.position + cue.start},
+                    {"end_ms", plan.position + cue.end}, {"text", whisper_full_get_segment_text(context, i)}});
+            }
         }
+        response["timings"]["asr_ms"] = milliseconds(started);
     }
     memory.start = plan.position; memory.end = plan.position + plan.duration_ms;
     return {std::move(response), std::move(memory)};
+}
+
+// The GGUF recognizers take one audio file per request and do not return
+// word times. Keep timestamps on the original media timeline, and send only
+// voice regions over the private pipe. No temporary audio files.
+static json speech_audio(const json& request) {
+    const auto started = Clock::now();
+    bool reused = false, resumed = false;
+    const auto pcm = decode(request, &reused, &resumed);
+    const auto decode_ms = milliseconds(started);
+    const int64_t base = std::max<int64_t>(0, request.value("start_ms", int64_t(0)));
+    const int64_t duration = static_cast<int64_t>(pcm.size()) * 1000 / rate;
+    const auto engine = request.value("vad_engine", std::string("silero"));
+    std::vector<SpeechSpan> groups;
+    if (duration >= 25) {
+        if (engine == "fireRed") groups = firered_speech(pcm.data(), pcm.size());
+        else if (engine == "ten") groups = ten_speech(pcm.data(), pcm.size());
+        else if (engine == "silero") {
+            const auto path = request.at("vad_model").get<std::string>();
+            static std::unique_ptr<whisper_vad_context, decltype(&whisper_vad_free)> detector(nullptr, whisper_vad_free);
+            if (!detector) {
+                auto options = whisper_vad_default_context_params();
+                options.use_gpu = false;
+                detector.reset(whisper_vad_init_from_file_with_params(path.c_str(), options));
+                if (!detector) throw std::runtime_error("Could not load Silero VAD");
+            }
+            auto params = whisper_vad_default_params();
+            params.min_silence_duration_ms = 500;
+            params.speech_pad_ms = 0;
+            std::unique_ptr<whisper_vad_segments, decltype(&whisper_vad_free_segments)> spans(
+                whisper_vad_segments_from_samples(detector.get(), params, pcm.data(), static_cast<int>(pcm.size())),
+                whisper_vad_free_segments);
+            if (!spans) throw std::runtime_error("Silero speech detection failed");
+            for (int i = 0; i < whisper_vad_segments_n_segments(spans.get()); ++i) {
+                groups.push_back({std::llround(10 * whisper_vad_segments_get_segment_t0(spans.get(), i)),
+                                  std::llround(10 * whisper_vad_segments_get_segment_t1(spans.get(), i))});
+            }
+        } else throw std::runtime_error("Unknown speech detector");
+    }
+    json segments = json::array();
+    for (const auto& group : groups) {
+        const auto from = std::clamp<int64_t>(group.start, 0, duration);
+        const auto to = std::clamp<int64_t>(group.end, from, duration);
+        if (to <= from) continue;
+        const auto begin = std::max<int64_t>(0, from - 120) * rate / 1000;
+        const auto end = std::min<int64_t>(duration, to + 120) * rate / 1000;
+        std::vector<uint8_t> bytes;
+        bytes.reserve((end - begin) * 2);
+        for (auto i = begin; i < end; ++i) {
+            const auto sample = static_cast<uint16_t>(static_cast<int16_t>(
+                std::clamp(pcm[i] * 32768.f, -32768.f, 32767.f)));
+            bytes.push_back(static_cast<uint8_t>(sample));
+            bytes.push_back(static_cast<uint8_t>(sample >> 8));
+        }
+        const int size = static_cast<int>(bytes.size());
+        std::vector<char> encoded(AV_BASE64_SIZE(size));
+        if (!av_base64_encode(encoded.data(), static_cast<int>(encoded.size()), bytes.data(), size))
+            throw std::runtime_error("Speech encoding failed");
+        segments.push_back({{"start_ms", base + from}, {"end_ms", base + to}, {"pcm", encoded.data()}});
+    }
+    return {{"segments", std::move(segments)}, {"audio_ms", duration}, {"vad_engine", engine},
+        {"timings", {{"decode_ms", decode_ms}, {"detect_ms", milliseconds(started) - decode_ms}}}};
 }
 
 int main() {
@@ -638,7 +897,6 @@ int main() {
                 ctx.reset(load_model(model_path, use_gpu));
                 accelerated = use_gpu && (ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU) ||
                     ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU));
-                vad_by_default = !accelerated;
                 if (accelerated) {
                     // Context creation can take a backend-global lock. Prepare
                     // the bounded CPU bridge BEFORE GPU shader compilation;
@@ -673,6 +931,8 @@ int main() {
 #ifdef CB_SUBTITLE_TEST_HOOKS
                 response["test_hooks"] = true;
 #endif
+            } else if (command == "speech_audio") {
+                response = speech_audio(request);
             } else if (command == "decode") {
                 // Also available without a model for decoder/timeline validation.
                 response = decode_response(request);

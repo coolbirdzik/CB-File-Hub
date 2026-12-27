@@ -304,6 +304,8 @@ class FolderContextMenu {
               destinationPath: currentPath,
             ),
           ),
+          if (currentPath.isNotEmpty && !currentPath.startsWith('#'))
+            copyPathContextMenuAction(context, [currentPath]),
           ContextMenuAction(
             id: 'refresh',
             label: l10n.refresh,

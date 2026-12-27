@@ -2,11 +2,12 @@ import 'dart:io';
 
 import 'package:cb_file_manager/config/languages/app_localizations_delegate.dart';
 import 'package:cb_file_manager/services/local_ai/local_ai_advisor_service.dart';
+import 'package:cb_file_manager/services/media/local_subtitle_session.dart';
 import 'package:cb_file_manager/services/media/media_kit_playback.dart';
-import 'package:cb_file_manager/services/media/subtitle_progress.dart';
 import 'package:cb_file_manager/services/quest/link_vr_subtitles.dart';
 import 'package:cb_file_manager/ui/components/video/local_subtitle_overlay.dart';
 import 'package:cb_file_manager/ui/components/video/video_player/video_player.dart';
+import 'package:cb_file_manager/ui/screens/media_gallery/video_player_full_screen.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -14,6 +15,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:media_kit/media_kit.dart' as mk;
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Timeline extends mk.PlatformPlayer {
@@ -47,6 +49,28 @@ void main() {
     () =>
         SharedPreferences.setMockInitialValues({'ai_subtitles_enabled': true}),
   );
+
+  testWidgets('a new file replaces the player but keeps the window models', (
+    tester,
+  ) async {
+    Future<PlaybackSubtitleModels?> showFile(String path) async {
+      await tester.pumpWidget(_app(VideoPlayerFullScreen(file: File(path))));
+      await tester.pump();
+      expect(find.byKey(ValueKey<String>(path)), findsOneWidget);
+      return tester
+          .element(find.byType(LocalSubtitleLayer))
+          .read<PlaybackSubtitleModels?>();
+    }
+
+    final first = await showFile('first.mp4');
+    expect(first, isNotNull);
+    expect(await showFile('second.mp4'), same(first));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(await showFile('third.mp4'), isNot(same(first)));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 
   for (final local in [true, false]) {
     testWidgets(

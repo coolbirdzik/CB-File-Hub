@@ -4,6 +4,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/config/translation_helper.dart';
 import '../core/tab_manager.dart';
 import '../core/tab_data.dart';
+import '../core/tab_icon.dart';
 import '../core/tabbed_folder/tabbed_folder_list_screen.dart';
 
 /// A widget that displays tabs and their content
@@ -107,9 +108,8 @@ class TabView extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              tab.isPinned ? PhosphorIconsLight.pushPin : tab.icon,
-              size: 16,
+            TabDestinationIcon(
+              tab,
               color: isActive
                   ? Theme.of(context).primaryColor
                   : Theme.of(context).iconTheme.color,

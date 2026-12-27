@@ -16,6 +16,7 @@ import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_sca
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_store.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_generated_metadata.dart';
 import 'package:cb_file_manager/services/media/subtitle_cache.dart';
+import 'package:cb_file_manager/services/media/subtitle_preferences.dart';
 import 'package:cb_file_manager/services/media/subtitle_srt.dart';
 import 'package:cb_file_manager/services/media/subtitle_worker.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -596,6 +597,7 @@ void main() {
       );
       final rules = await store.rules();
       expect(rules.single.id, saved.id);
+      expect(rules.single.useGlobalModels, isFalse);
       expect(rules.single.sourceLanguage, 'ja');
       expect(rules.single.resolve('vi').targetLanguage, 'vi');
       expect(rules.single.matches('D:/Anime/Show S01E02.mkv'), isTrue);
@@ -603,6 +605,74 @@ void main() {
       expect(rules.single.matches('D:/Anime/Show S01E02.mp4'), isFalse);
     });
   });
+
+  test(
+    'linked model settings follow global changes only for waiting jobs',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'ai_subtitles_speech': 'whisper/small',
+        'ai_subtitles_translation': 'translation/first',
+        'ai_subtitles_target': 'de',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final saved = await store.saveRule(
+        SubtitleBatchRule(
+          name: 'linked',
+          useGlobalModels: true,
+          folders: [sandbox.path],
+          speechModel: 'whisper/large-v3-q5_0',
+          translationModel: 'translation/private',
+          sourceLanguage: 'en',
+          targetLanguage: SubtitlePreferences.followApp,
+          bilingual: true,
+        ),
+      );
+      final rule = (await store.rules()).single;
+      expect(rule.useGlobalModels, isTrue);
+      for (final name in ['one.mkv', 'two.mkv', 'three.mkv']) {
+        await video(name);
+      }
+      final scanner = SubtitleBatchScanner(
+        store: store,
+        libraryFiles: (_) async => const [],
+      );
+      await scanner.enqueueRule(rule, appLanguage: 'vi');
+      final done = (await store.claimNext())!;
+      expect(done.settings.speechModel, 'whisper/small');
+      expect(done.settings.translationModel, 'translation/first');
+      await store.finish(done, SubtitleBatchStatus.done, progress: 1);
+      final running = (await store.claimNext())!;
+      final paused = (await store.claimNext())!;
+      await store.requeue(paused, progress: .5);
+      await prefs.setString('ai_subtitles_speech', 'whisper/kotoba-v2.0-q5_0');
+      await prefs.setString('ai_subtitles_translation', 'translation/second');
+      await prefs.setString('ai_subtitles_vad', 'fireRed');
+      expect(await store.refreshGlobalModels(), isTrue);
+      expect(await store.refreshGlobalModels(), isFalse);
+      final waiting = (await store.job(paused.id))!;
+      expect(waiting.settings.speechModel, 'whisper/kotoba-v2.0-q5_0');
+      expect(waiting.settings.translationModel, 'translation/second');
+      expect(waiting.settings.vad, SubtitleVad.fireRed);
+      expect(waiting.settings.sourceLanguage, 'ja');
+      expect(waiting.settings.targetLanguage, 'vi');
+      expect(waiting.settings.bilingual, isTrue);
+      expect(waiting.progress, 0);
+      for (final previous in [running, done]) {
+        expect(
+          (await store.job(previous.id))!.settings.signature,
+          previous.settings.signature,
+        );
+      }
+      final local = (await store.rules()).single.copyWith(
+        useGlobalModels: false,
+      );
+      expect(local.id, saved.id);
+      final settings = await local.resolveForQueue('vi');
+      expect(settings.speechModel, 'whisper/large-v3-q5_0');
+      expect(settings.translationModel, 'translation/private');
+      expect(settings.sourceLanguage, 'en');
+    },
+  );
 
   test('scanner skips videos that already have the sidecar', () async {
     final done = await video('show/a.mkv');
@@ -772,6 +842,38 @@ void main() {
         SubtitleBatchStatus.done,
       );
     });
+
+    test(
+      'clear all stops active twins and drops jobs outside the run scope',
+      () async {
+        await store.enqueue(
+          ['a', 'b'],
+          settings: _settings,
+          ruleId: 1,
+          ruleName: 'one',
+        );
+        await store.enqueue(
+          ['a', 'c'],
+          settings: _settings,
+          ruleId: 2,
+          ruleName: 'two',
+        );
+        await store.setParallelJobs(1);
+        runner.hold = Completer<void>();
+        await queue.start(ruleId: 1);
+        await until(() => runner.active == 1);
+        await queue.clearAll();
+        await queue.pump();
+        expect(runner.lastAbort!.reason, SubtitleBatchAbortReason.removed);
+        expect(runner.ran, ['a']);
+        expect(queue.activeJobs, isEmpty);
+        expect(queue.state, SubtitleBatchQueueState.paused);
+        expect(await store.jobs(), isEmpty);
+        expect(await store.runRequested(), isFalse);
+        expect(await store.runRule(), isNull);
+        expect(await store.parallelJobs(), 1);
+      },
+    );
 
     test('Start runs only the focused rule', () async {
       await store.enqueue(
@@ -1024,6 +1126,35 @@ void main() {
           SubtitleBatchStatus.done,
         });
       });
+
+      test(
+        'raises a live queue to eight and drains without cancelling',
+        () async {
+          final paths = List.generate(9, (i) => 'clip-$i');
+          await store.enqueue(paths, settings: _settings, ruleName: 'r');
+          runner.hold = Completer<void>();
+          await queue.setParallelJobs(4);
+          await queue.start();
+          await until(() => queue.activeJobs.length == 4);
+          await queue.setParallelJobs(8);
+          await until(() => runner.ran.length == 8);
+          expect(queue.activeJobs.length, 8);
+          expect(await store.parallelJobs(), 8);
+          await queue.setParallelJobs(2);
+          await until(() => queue.parallelLimit == 2);
+          expect(queue.activeJobs.length, 8);
+          runner.hold!.complete();
+          await until(() => queue.state == SubtitleBatchQueueState.idle);
+          expect(runner.maxActive, 8);
+          expect(runner.ran, unorderedEquals(paths));
+          expect(
+            (await store.jobs()).every(
+              (job) => job.status == SubtitleBatchStatus.done,
+            ),
+            isTrue,
+          );
+        },
+      );
 
       test('never generates one file twice at the same time', () async {
         await store.enqueue(
@@ -1300,6 +1431,23 @@ void main() {
       expect(again.kind, SubtitleBatchOutcomeKind.done);
       expect(workers.last.requests, 0, reason: 'everything came from cache');
       expect(progress.last, 1);
+    });
+
+    test('a long video reports the first chunk below half a percent', () async {
+      final path = await video('long.mkv');
+      final abort = SubtitleBatchAbort();
+      final progress = <double>[];
+      final outcome = await jobRunner(duration: const Duration(hours: 4)).run(
+        job(path),
+        abort: abort,
+        onProgress: (value) {
+          progress.add(value);
+          if (value > 0) abort.abort('pause');
+        },
+      );
+      expect(outcome.kind, SubtitleBatchOutcomeKind.aborted);
+      expect(progress.last, inExclusiveRange(0, .005));
+      expect(progress.toSet(), hasLength(progress.length));
     });
 
     test('a job resumed after an abort continues where it stopped', () async {

@@ -644,6 +644,10 @@ class FileOperationsHandler {
     }
   }
 
+  /// Use the configured player, keeping any existing window playing.
+  static Future<void> openVideoInNewWindow(BuildContext context, File file) =>
+      _openVideoFile(context: context, file: file, separateWindow: true);
+
   /// Priority:
   /// 1) User-selected preferred external app for video (if set)
   /// 2) System default app when setting enabled
@@ -651,8 +655,9 @@ class FileOperationsHandler {
   static Future<void> _openVideoFile({
     required BuildContext context,
     required File file,
-    required SelectionState selectionSnapshot,
+    SelectionState? selectionSnapshot,
     SelectionBloc? selectionBloc,
+    bool separateWindow = false,
   }) async {
     final prefs = locator<UserPreferences>();
     // The preference reads are independent SQLite round trips; issue them
@@ -680,6 +685,7 @@ class FileOperationsHandler {
       context,
       file: file,
       inNewWindow: inNewWindow,
+      forceNewWindow: separateWindow && inNewWindow,
       onClosed: () {
         _tryRestoreSelectionAfterViewer(
           // ignore: use_build_context_synchronously

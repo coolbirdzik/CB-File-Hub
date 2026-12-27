@@ -24,6 +24,7 @@ void main() {
     VoidCallback? regenerate,
     VoidCallback? export,
     ValueNotifier<int>? displayDelayMs,
+    ValueNotifier<SubtitleProgress>? live,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -63,6 +64,9 @@ void main() {
                           ),
                           SubtitleControlButton(
                             progress: progress,
+                            liveProgress: live == null
+                                ? null
+                                : (changes: live, read: () => live.value),
                             displayDelayMs: displayDelayMs,
                             onEnabledChanged: onEnabledChanged ?? (_) {},
                             onSettings: settings ?? () {},
@@ -82,6 +86,45 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 20));
   }
+
+  testWidgets('an open CC menu follows long-video progress beyond 25%', (
+    tester,
+  ) async {
+    SubtitleProgress sample(int seconds) => SubtitleProgress(
+      duration: const Duration(seconds: 8000),
+      position: Duration.zero,
+      phase: SubtitlePhase.processing,
+      completed: [SubtitleTimeRange(Duration.zero, Duration(seconds: seconds))],
+      pending: SubtitleTimeRange(
+        Duration(seconds: seconds),
+        Duration(seconds: seconds + 8),
+      ),
+    );
+    final live = ValueNotifier(sample(2000));
+    addTearDown(live.dispose);
+    await show(tester, live.value, live: live);
+    await tester.tap(
+      find.byKey(const ValueKey('ai-subtitle-settings-control')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final card = find.byKey(const ValueKey('ai-subtitle-status'));
+    expect(
+      find.descendant(of: card, matching: find.text('25.0%')),
+      findsOneWidget,
+    );
+    live.value = sample(2008);
+    await tester.pump();
+    expect(
+      find.descendant(of: card, matching: find.text('25.1%')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Processing 33:28'), findsOneWidget);
+    live.value = sample(7999);
+    await tester.pump();
+    expect(find.text('99.9%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('CC timing adjusts in place and resets for saved subtitles', (
     tester,

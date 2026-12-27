@@ -1,16 +1,30 @@
 # Local subtitle scheduling and performance
 
 The desktop pipeline uses a persistent C++ FFmpeg/whisper.cpp worker and a
-separate llama-server for translation. PCM, model tensors and inference never
-cross the Flutter UI isolate. The implementation and UI are described in
+separate llama-server for translation. GGUF speech uses an additional local
+server per worker and passes VAD-selected PCM through Dart. The implementation and UI are described in
 [local AI subtitles](../features/12-local-ai-subtitles.md).
 
 ## Scheduling
 
+- On Windows, queue workers reading a local fixed disk that reports a seek
+  penalty take turns opening and decoding one audio window per physical disk.
+  This keeps small reads for interleaved MP4 audio together across separate
+  worker processes. The turn ends before voice detection, ASR or translation.
+  A worker gives up waiting after ten seconds and proceeds independently.
+  Playback, SSDs, remote inputs and unknown devices retain independent reads.
+  The queue's Audio meter includes time spent waiting for a turn.
+
 - Recognize chunks with 800 ms overlap. Interactive sessions prepare at most
   one additional request while translation finishes; batch sessions keep up to
-  three recognized chunks ahead, with only one native request in flight per
-  worker. Results are consumed and committed in media order; restart, seek or
+  three recognized chunks ahead. For GGUF speech, the native decoder prepares
+  one more chunk while the server recognizes the previous one. GPU jobs submit
+  pairs of VAD slices, retaining separate timestamps and restoring media order
+  even if the second response arrives first. The pinned server forces Cohere
+  encoder-decoder models to a single slot, so this overlaps request preparation
+  and upload with inference. Each video keeps an independent decoder and ASR
+  process. A worker serializes recognition and any backend recovery before
+  consuming the next chunk. Results are committed in media order. Restart, seek or
   cache invalidation discards stale look-ahead. Whisper encodes a fixed
   30 s window, so batch jobs use 29.2 s chunks; a watched video uses 8 s
   chunks until 20 s are ready ahead of the playhead, then 29.2 s. A
@@ -39,11 +53,30 @@ cross the Flutter UI isolate. The implementation and UI are described in
   for `language_reuse_ms` (≥ 30 s or two chunks when watching, 10 min in batch).
   Each detection is an extra encoder pass (1.7–7 s for Small on CPU).
 - The worker discards non-audio streams and continues a sequential request
-  from the previous request's PCM instead of seeking. On CPU workers, Silero
-  VAD skips the encoder for chunks without speech (GPU workers skip VAD: its
-  CPU cost exceeds GPU recognition). Batch chunks translate their cues
-  concurrently over the shared server's slots, and batch speech workers are
-  pooled between videos.
+  from the previous request's PCM instead of seeking. Whisper defaults to Silero
+  VAD to skip recognition on non-speech chunks and align cues across pauses.
+  Silero runs on CPU even with GPU recognition, so speech detection can
+  take longer than recognition on a fast GPU. FireRedVAD on desktop and TEN
+  VAD on Windows x64 run a Whisper pass per speech group. Batch pools keep detectors
+  separate to avoid reusing Silero's timestamp map. Batch chunks translate their cues
+  concurrently over the shared server's slots. When a single video uses the
+  translation model, spare slots can translate the next contiguous, recognized
+  chunk while the current one finishes. This uses the same ASR worker and MT
+  server. A second lease on that model stops further lookahead. The consumer
+  checks the model path, target language, text and trimmed cue boundaries before
+  reusing the result. Each queue session also shares up to 256 recent translation
+  requests keyed by model path, target language and exact source text.
+  Repeated cues retain individual timestamps. Failed requests are evicted,
+  and restarting the session clears the in-memory entries. Playback keeps
+  its normal streaming behavior. Only successful chunks commit in timeline order. Batch
+  speech workers are pooled between videos.
+- FireRedVAD uses the upstream audio frontend and a native CPU implementation
+  of its non-streaming DFSMN. CMake verifies the upstream source, checkpoint
+  and normalization data by SHA-256. Python 3 is needed at build time to
+  pack the FP32 tensors into the worker. Inference needs neither Python nor
+  a separate model download. Distribute `LICENSE-FireRedVAD` with the worker.
+  See the [subtitle guide](../features/12-local-ai-subtitles.md) for thresholds,
+  benchmark sources and the difference between detection and cue timing.
 - Windows uses Vulkan by default and retries a failed GPU worker on CPU.
   Base/Small prepare a temporary CPU context before asynchronous GPU warm-up.
   The first ready CPU/GPU result wins; an outstanding CPU loser is cancelled

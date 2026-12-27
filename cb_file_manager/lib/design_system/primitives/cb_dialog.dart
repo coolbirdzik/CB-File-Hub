@@ -4,6 +4,7 @@ import '../cb_tokens.dart';
 import '../tokens/cb_geometry_tokens.dart';
 import '../tokens/cb_type_tokens.dart';
 import 'cb_button.dart';
+import 'cb_decorations.dart';
 
 /// The dialog primitive.
 ///
@@ -75,7 +76,12 @@ class CbDialog extends StatelessWidget {
     final iconColor = destructive ? c.status.danger : c.icon;
     final media = MediaQuery.of(context);
     final narrow = media.size.width < 600;
-    final padding = narrow ? CbSpacing.lg : CbSpacing.xxl;
+    final desktop = CbDecorations.desktop;
+    final padding = narrow
+        ? CbSpacing.lg
+        : desktop
+        ? CbSpacing.xl
+        : CbSpacing.xxl;
 
     return Dialog(
       insetPadding: EdgeInsets.symmetric(
@@ -95,7 +101,12 @@ class CbDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(padding, CbSpacing.xl, padding, 0),
+              padding: EdgeInsets.fromLTRB(
+                padding,
+                desktop ? CbSpacing.lg : CbSpacing.xl,
+                padding,
+                0,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -156,7 +167,7 @@ class CbDialog extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
                     padding,
-                    CbSpacing.xl,
+                    desktop ? CbSpacing.lg : CbSpacing.xl,
                     padding,
                     CbSpacing.xl,
                   ),
@@ -168,21 +179,21 @@ class CbDialog extends StatelessWidget {
                 margin: content == null
                     ? const EdgeInsets.only(top: CbSpacing.xl)
                     : EdgeInsets.zero,
-                padding: EdgeInsets.fromLTRB(
-                  padding,
-                  CbSpacing.lg,
-                  padding,
-                  CbSpacing.lg,
+                padding: EdgeInsets.symmetric(
+                  horizontal: desktop ? CbSpacing.lg : padding,
+                  vertical: desktop ? CbSpacing.md : CbSpacing.lg,
                 ),
                 decoration: BoxDecoration(
                   color: c.fillSubtle,
-                  border: Border(top: BorderSide(color: c.strokeSubtle)),
+                  border: desktop
+                      ? null
+                      : Border(top: BorderSide(color: c.strokeSubtle)),
                 ),
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: Wrap(
                     alignment: WrapAlignment.end,
-                    spacing: CbSpacing.md,
+                    spacing: desktop ? CbSpacing.sm : CbSpacing.md,
                     runSpacing: CbSpacing.md,
                     children: actions,
                   ),

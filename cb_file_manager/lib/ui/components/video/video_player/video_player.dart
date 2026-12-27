@@ -55,6 +55,7 @@ import 'video_player_seek_preview.dart';
 import 'video_player_seek_slider.dart';
 import 'video_player_utils.dart';
 import 'video_player_osd.dart';
+import 'video_performance_overlay.dart';
 import '../local_subtitle_overlay.dart';
 import '../subtitle_status_overlay.dart';
 import '../subtitle_settings_panel.dart';
@@ -1292,9 +1293,26 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
   @override
   Widget build(BuildContext context) {
     // Determine the appropriate player widget (it already shows its own loading when needed)
-    final Widget playerWidget = widget.file != null
+    final surface = widget.file != null
         ? _buildLocalFilePlayer()
         : _buildStreamingPlayer();
+    // Keep the surface at a stable element depth when diagnostics change.
+    final playerWidget = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        surface,
+        if (_showPerformance && _player != null)
+          Positioned(
+            top: CbSpacing.md,
+            left: CbSpacing.md,
+            right: CbSpacing.md,
+            child: VideoPerformanceOverlay(
+              key: ObjectKey(_player),
+              player: _player!,
+            ),
+          ),
+      ],
+    );
     // Local files have their own surface/control layout. Mount the AI session
     // above both layouts so opening a file also starts subtitle generation.
     if (widget.fileType == FileCategory.video &&
@@ -2840,16 +2858,7 @@ class _VideoPlayerState extends _VideoPlayerSettingsHost
               alignment: Alignment.bottomCenter,
               heightFactor: 1,
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: 960,
-                  maxHeight: math.max(
-                    0,
-                    math.min(
-                      math.max(280, constraints.maxHeight * 0.58),
-                      constraints.maxHeight - 96,
-                    ),
-                  ),
-                ),
+                constraints: VideoCutPanel.constraintsFor(constraints.biggest),
                 child: VideoCutPanel(
                   key: _cutPanelKey,
                   source: widget.file!.path,

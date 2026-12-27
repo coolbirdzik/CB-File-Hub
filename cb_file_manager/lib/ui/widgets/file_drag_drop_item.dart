@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import '../components/common/file_entry_presentation.dart';
+import '../utils/entity_open_actions.dart';
+import '../utils/file_type_utils.dart';
 import 'package:cb_file_manager/helpers/files/file_type_registry.dart';
 import 'package:cb_file_manager/ui/widgets/thumbnail_loader.dart';
 import 'package:material_ui/material_ui.dart';
@@ -104,6 +106,14 @@ class _FileDragDropItemState extends State<FileDragDropItem> {
       onPointerDown: (event) => _pointer = event.pointer,
       child: draggable,
     );
+    if (!widget.isFolder && FileTypeUtils.isVideoFile(path)) {
+      return GestureDetector(
+        excludeFromSemantics: true,
+        onTertiaryTapUp: (_) =>
+            EntityOpenActions.openInNewWindow(context, sourcePath: path),
+        child: source,
+      );
+    }
     if (!widget.isFolder ||
         widget.onMoveItemsToFolder == null ||
         path.startsWith('#')) {

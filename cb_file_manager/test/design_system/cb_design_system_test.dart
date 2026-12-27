@@ -32,7 +32,9 @@ void main() {
       }
     });
 
-    test('resting chrome is borderless; floating layers carry a hairline', () {
+    test('mobile keeps hairlines on fields and floating layers', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       BorderSide sideOf(ShapeBorder? shape) =>
           shape is OutlinedBorder ? shape.side : BorderSide.none;
 
@@ -68,6 +70,86 @@ void main() {
         expect(inputs.errorBorder!.borderSide.color, c.status.danger);
       }
     });
+
+    for (final platform in [
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+      TargetPlatform.linux,
+    ]) {
+      test('$platform reserves form edges for focus and errors', () {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        for (final theme in [
+          ThemeConfig.getLightTheme(),
+          ThemeConfig.getDarkTheme(),
+        ]) {
+          final c = theme.cb.colors;
+          final inputs = theme.inputDecorationTheme;
+          expect(
+            (theme.dialogTheme.shape! as OutlinedBorder).side,
+            BorderSide.none,
+          );
+          expect(
+            (theme.popupMenuTheme.shape! as OutlinedBorder).side.color,
+            c.stroke,
+          );
+          expect(inputs.enabledBorder!.borderSide.color, Colors.transparent);
+          expect(inputs.focusedBorder!.borderSide.color, c.focusRing);
+          expect(inputs.focusedErrorBorder!.borderSide.color, c.status.danger);
+          expect(CbDecorations.fieldEdge(c, hovered: true), Colors.transparent);
+          expect(
+            CbDecorations.fieldEdge(c, focused: true, error: true),
+            c.status.danger,
+          );
+          expect(
+            CbDecorations.fieldEdge(c, enabled: false, focused: true),
+            Colors.transparent,
+          );
+        }
+      });
+    }
+
+    testWidgets(
+      'desktop custom and Material fields share one focus edge without shifting text',
+      (tester) async {
+        final theme = ThemeConfig.getDarkTheme();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: const Scaffold(body: CbTextField(placeholder: 'File name')),
+          ),
+        );
+        final context = tester.element(find.byType(CbTextField));
+        final decoration = const InputDecoration().flat(context, radius: 12);
+        final box = find.descendant(
+          of: find.byType(CbTextField),
+          matching: find.byType(AnimatedContainer),
+        );
+        Color edge() =>
+            ((tester.widget<AnimatedContainer>(box).decoration!
+                            as BoxDecoration)
+                        .border!
+                    as Border)
+                .top
+                .color;
+        final position = tester.getRect(find.byType(EditableText));
+        expect(edge(), Colors.transparent);
+        expect(decoration.enabledBorder!.borderSide.color, edge());
+        await tester.tap(find.byType(TextField));
+        await tester.pumpAndSettle();
+        expect(edge(), theme.cb.colors.focusRing);
+        expect(decoration.focusedBorder!.borderSide.color, edge());
+        expect(tester.getRect(find.byType(EditableText)), position);
+        expect(
+          tester
+              .widget<TextField>(find.byType(TextField))
+              .decoration!
+              .focusedBorder,
+          InputBorder.none,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
 
     test('selection is neutral: no accent on selected rows, chips, tabs', () {
       for (final theme in [

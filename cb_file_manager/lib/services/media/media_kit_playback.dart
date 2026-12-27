@@ -31,6 +31,8 @@ String playbackMediaSource(String source) {
       : uri.toString();
 }
 
+typedef PlaybackFrameStats = ({double? fps, int? drops, String? hwdec});
+
 /// Shared media_kit backend for the main player, PiP and frame picker.
 class PlaybackPlayer {
   PlaybackPlayer({
@@ -338,6 +340,48 @@ class PlaybackPlayer {
     await native.waitForPlayerInitialization;
     await native.waitForVideoControllerInitializationIfAttached;
     return _disposal == null && !native.disposed;
+  }
+
+  /// mpv's measured filter output rate, adjusted for playback speed. Flutter
+  /// frame timings measure UI paints and miss native video texture updates.
+  Future<PlaybackFrameStats?> frameStats() async {
+    final native = _player.platform;
+    if (_disposal != null || native is! mk.NativePlayer) return null;
+    try {
+      if (!await _nativeReady(native) || _disposal != null || native.disposed) {
+        return null;
+      }
+      Future<String?> read(String property) async {
+        try {
+          return await native.getProperty(
+            property,
+            waitForInitialization: false,
+          );
+        } catch (_) {
+          return null;
+        }
+      }
+
+      final (rate, drops, hwdec) = await (
+        read('estimated-vf-fps'),
+        read('frame-drop-count'),
+        read('hwdec-current'),
+      ).wait;
+      if (_disposal != null) return null;
+      final fps = double.tryParse(rate ?? '');
+      return (
+        fps: !state.playing || state.buffering
+            ? 0.0
+            : fps != null && fps.isFinite && fps > 0
+            ? fps * state.rate
+            : null,
+        drops: int.tryParse(drops ?? ''),
+        hwdec: hwdec,
+      );
+    } catch (_) {
+      // Initialization can be interrupted by a file switch.
+      return null;
+    }
   }
 
   /// Samples the active SMB source in bytes per second while listened to.

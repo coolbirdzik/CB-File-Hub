@@ -27,6 +27,8 @@ class SubtitleBatchPreferences extends SubtitlePreferences {
   @override
   String get speechModel => settings.speechModel;
   @override
+  SubtitleVad get vad => settings.vad;
+  @override
   String get translationModel => settings.translationModel;
   @override
   String get sourceLanguage => settings.sourceLanguage;
@@ -97,11 +99,17 @@ class SubtitleBatchJobRunner {
 
   /// Speech workers survive from one video to the next; see
   /// [SubtitleWorkerPool].
-  static final _workerPool = SubtitleWorkerPool(
-    create: () => SubtitleWorker(
-      onProcessStarted: SubtitleBatchProcesses.instance.register,
-    ),
-  );
+  // whisper.cpp retains the previous Silero timestamp map in its context.
+  // A TEN job needs a context that has never compressed audio with Silero.
+  static final _workerPools = {
+    for (final vad in SubtitleVad.values)
+      vad: SubtitleWorkerPool(
+        create: () => SubtitleWorker(
+          batch: true,
+          onProcessStarted: SubtitleBatchProcesses.instance.register,
+        ),
+      ),
+  };
   final PlaybackPlayer Function() createPlayer;
   final Future<SharedPreferences> Function() loadPrefs;
   final Future<SubtitleBatchSessionFactory> Function() sessionFactory;
@@ -112,6 +120,9 @@ class SubtitleBatchJobRunner {
   /// video is stuck; one making no progress for [stallTimeout] is too.
   final Duration idleTimeout, stallTimeout, watchInterval;
   final _activeSessions = <int, LocalSubtitleSession>{};
+
+  SubtitleModelStatuses? modelStatusesFor(int jobId) =>
+      _activeSessions[jobId]?.modelStatuses;
 
   /// Recent committed work in this runner only; each stage is measured
   /// independently because recognition, translation and jobs overlap.
@@ -143,12 +154,16 @@ class SubtitleBatchJobRunner {
       interactive: false,
       wholeMedia: true,
       translationPool: _translationPool,
-      createWorker: _workerPool.lease,
+      createWorker:
+          _workerPools[preferences.vad.forModel(preferences.speechModel)]!
+              .lease,
     );
   }
 
   /// Stops idle pooled speech workers, e.g. before playback needs the GPU.
-  static Future<void> releaseIdleWorkers() => _workerPool.drain();
+  static Future<void> releaseIdleWorkers() async {
+    await Future.wait(_workerPools.values.map((pool) => pool.drain()));
+  }
 
   /// Fraction of the timeline that is recognized and translated.
   static double progressOf(SubtitleProgress progress) {
@@ -244,7 +259,9 @@ class SubtitleBatchJobRunner {
         // Between chunks the session is ready for a moment; only an
         // uninterrupted ready state counts as idle.
         if (!_idle(progress)) idleSince = null;
-        if (fraction - lastReported >= .005 || fraction == 1) {
+        // On long videos even 0.5% spans many chunks. Publish each advance
+        // once. The queue monitor still batches database writes.
+        if (fraction > lastReported) {
           lastReported = fraction;
           onProgress?.call(fraction);
         }

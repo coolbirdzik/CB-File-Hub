@@ -37,6 +37,63 @@ class _PendingFtpService implements NetworkServiceBase {
 }
 
 void main() {
+  testWidgets(
+    'desktop connection fields adapt to width and keep errors inline',
+    (tester) async {
+      final service = _PendingFtpService();
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(900, 800);
+      await tester.pumpWidget(
+        host(
+          NetworkConnectionDialog(
+            initialService: 'FTP',
+            registry: NetworkServiceRegistry.withServices([service]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      final fields = find.byType(CbTextField);
+      expect(
+        tester.getTopLeft(find.text('Host')).dx,
+        lessThan(tester.getTopLeft(fields.first).dx),
+      );
+      expect(
+        tester.getTopLeft(fields.first).dy,
+        tester.getTopLeft(fields.at(1)).dy,
+      );
+      expect(
+        tester.getTopLeft(fields.at(2)).dy,
+        lessThan(tester.getTopLeft(fields.at(3)).dy),
+      );
+      await tester.enterText(fields.at(1), '65536');
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter a host'), findsOneWidget);
+      expect(find.text('Enter a port from 1 to 65535.'), findsOneWidget);
+      expect(service.attempts, isEmpty);
+      await tester.enterText(fields.first, 'files.example.test');
+      await tester.enterText(fields.at(1), '');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter a host'), findsNothing);
+      expect(find.text('Enter a port from 1 to 65535.'), findsNothing);
+      tester.view.physicalSize = const Size(360, 760);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(fields.first).dy,
+        lessThan(tester.getTopLeft(fields.at(1)).dy),
+      );
+      expect(
+        tester.widget<CbTextField>(fields.first).controller!.text,
+        'files.example.test',
+      );
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   for (final withCallback in [false, true]) {
     testWidgets(
       'FTP dialog shows progress and closes on success (callback=$withCallback)',

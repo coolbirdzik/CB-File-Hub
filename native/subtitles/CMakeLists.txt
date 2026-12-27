@@ -94,6 +94,22 @@ set(CB_SUBTITLE_VAD_MODEL "${CMAKE_CURRENT_BINARY_DIR}/ggml-silero-v6.2.0.bin")
 file(DOWNLOAD https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin
   "${CB_SUBTITLE_VAD_MODEL}" EXPECTED_HASH SHA256=2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987 TLS_VERIFY ON TIMEOUT 120)
 add_executable(cb-subtitle-worker worker.cpp)
+include(firered.cmake)
+if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$" AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "ARM64")
+  set(TEN_VAD_URL "https://raw.githubusercontent.com/TEN-framework/ten-vad/d3bf5b1719f89e81c91d42c9bdc6b23fa5cf6a76")
+  function(cb_ten_vad_file source name digest)
+    file(DOWNLOAD "${TEN_VAD_URL}/${source}" "${CMAKE_CURRENT_BINARY_DIR}/${name}"
+      EXPECTED_HASH "SHA256=${digest}" TLS_VERIFY ON TIMEOUT 120)
+  endfunction()
+  cb_ten_vad_file(lib/Windows/x64/ten_vad.dll ten_vad.dll 38937f5604fa93a7941db7b9326992b792fa3731ebf9353973b3234457c6064b)
+  cb_ten_vad_file(include/ten_vad.h ten_vad.h 21409e22b80a104d1eeeb11527812baeaf96f9a59819e2e2fb3b3d462c609f7f)
+  cb_ten_vad_file(LICENSE LICENSE-ten-vad.txt 03d862b922867b8c3406a0c17791e256ed3d76f197d88c1996c4aebfb79f688e)
+  cb_ten_vad_file(NOTICES NOTICES-ten-vad.txt 83a1d666450e06c846be76efcdd311294c28d07417bed0cb119d6400ba3cdc3b)
+  target_compile_definitions(cb-subtitle-worker PRIVATE CB_TEN_VAD)
+  add_custom_command(TARGET cb-subtitle-worker POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/ten_vad.dll"
+      "$<TARGET_FILE_DIR:cb-subtitle-worker>" VERBATIM)
+endif()
 option(CB_SUBTITLE_TEST_HOOKS "Enable deterministic native component-test hooks" OFF)
 if(CB_SUBTITLE_TEST_HOOKS)
   target_compile_definitions(cb-subtitle-worker PRIVATE CB_SUBTITLE_TEST_HOOKS)
@@ -128,6 +144,13 @@ if(NOT DEFINED CB_SUBTITLE_INSTALL_DIR)
   set(CB_SUBTITLE_INSTALL_DIR subtitles)
 endif()
 install(TARGETS cb-subtitle-worker RUNTIME DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LICENSE-FireRedVAD" DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)
+if(DEFINED TEN_VAD_URL)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ten_vad.dll"
+    "${CMAKE_CURRENT_BINARY_DIR}/LICENSE-ten-vad.txt"
+    "${CMAKE_CURRENT_BINARY_DIR}/NOTICES-ten-vad.txt"
+    DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)
+endif()
 install(FILES "${whisper_SOURCE_DIR}/LICENSE" DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" RENAME LICENSE-whisper COMPONENT Runtime)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)
 install(FILES "${CB_SUBTITLE_VAD_MODEL}" DESTINATION "${CB_SUBTITLE_INSTALL_DIR}" COMPONENT Runtime)

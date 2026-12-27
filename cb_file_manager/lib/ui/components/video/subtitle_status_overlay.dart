@@ -146,6 +146,8 @@ enum _SubtitleAction { settings, retry, regenerate, export }
 /// A compact CC toggle next to a progress/settings button.
 class SubtitleControlButton extends StatelessWidget {
   final SubtitleProgress? progress;
+  // A popup lives in another route, outside the player inherited notifier.
+  final ({Listenable changes, SubtitleProgress Function() read})? liveProgress;
   final ValueNotifier<int>? displayDelayMs;
   final ValueChanged<bool>? onEnabledChanged;
   final VoidCallback onSettings, onRetry;
@@ -156,6 +158,7 @@ class SubtitleControlButton extends StatelessWidget {
   const SubtitleControlButton({
     super.key,
     this.progress,
+    this.liveProgress,
     this.displayDelayMs,
     required this.onEnabledChanged,
     required this.onSettings,
@@ -167,7 +170,7 @@ class SubtitleControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final current = this.progress;
+    final current = progress;
     final enabled = current != null && current.phase != SubtitlePhase.off;
     Widget toggle(Color color) => Semantics(
       toggled: enabled,
@@ -205,84 +208,141 @@ class SubtitleControlButton extends StatelessWidget {
         ),
       );
     }
-    final progress = current;
-    String? percentage;
-    final duration = progress.duration.inMicroseconds;
-    if (duration > 0 &&
-        (progress.busy || progress.phase == SubtitlePhase.ready)) {
-      // Session and cache snapshots merge overlapping completed ranges.
-      var completedMicros = 0;
-      for (final range in progress.completed) {
-        final start = range.start.inMicroseconds.clamp(0, duration);
-        final end = range.end.inMicroseconds.clamp(0, duration);
-        completedMicros += (end - start).toInt();
+    _StatusDetails details(SubtitleProgress progress) {
+      String? percentage;
+      final duration = progress.duration.inMicroseconds;
+      if (duration > 0 &&
+          (progress.busy || progress.phase == SubtitlePhase.ready)) {
+        // Session and cache snapshots merge overlapping completed ranges.
+        var completedMicros = 0;
+        for (final range in progress.completed) {
+          final start = range.start.inMicroseconds.clamp(0, duration);
+          final end = range.end.inMicroseconds.clamp(0, duration);
+          completedMicros += (end - start).toInt();
+        }
+        // A single percent can represent several minutes of a long movie.
+        // Truncate so an incomplete export never appears to be finished.
+        final tenths = completedMicros * 1000 ~/ duration;
+        percentage = progress.reachedEnd
+            ? '100%'
+            : duration >= const Duration(minutes: 30).inMicroseconds
+            ? '${tenths ~/ 10}.${tenths % 10}%'
+            : '${tenths ~/ 10}%';
       }
-      percentage = '${completedMicros * 100 ~/ duration}%';
-    }
-    final failed = progress.phase == SubtitlePhase.failed;
-    final warning =
-        progress.phase == SubtitlePhase.missingModels || progress.lagging;
-    final color = failed
-        ? const Color(0xFFFF9696)
-        : progress.busy || warning
-        ? const Color(0xFFFFC36B)
-        : const Color(0xFF61DEC9);
-    final title = switch (progress.phase) {
-      SubtitlePhase.off => l.aiSubtitleOff,
-      SubtitlePhase.missingModels => l.aiSubtitleMissing,
-      SubtitlePhase.failed => l.aiSubtitleFailed,
-      SubtitlePhase.ready =>
-        progress.cacheState == SubtitleCacheState.reused
-            ? l.aiSubtitleCacheReused
-            : progress.reachedEnd
-            ? l.aiSubtitleComplete
-            : l.aiSubtitleReady,
-      SubtitlePhase.loading ||
-      SubtitlePhase.processing => _subtitleWorkLabel(l, progress),
-    };
-    final model = progress.modelName;
-    final source = progress.sourceLanguage;
-    final target = progress.targetLanguage;
-    final languages = source == null || target == null
-        ? null
-        : '${source == 'auto' ? l.aiSubtitleAuto : subtitleLanguageEnglishName(source)} → ${subtitleLanguageEnglishName(target)}';
-    final cacheLabel = switch (progress.cacheState) {
-      SubtitleCacheState.checking => l.aiSubtitleCacheReading,
-      SubtitleCacheState.automatic => l.aiSubtitleCacheAutomatic,
-      SubtitleCacheState.reused => l.aiSubtitleCacheReused,
-      SubtitleCacheState.saved => l.aiSubtitleCacheSaved,
-      SubtitleCacheState.failed => l.aiSubtitleCacheFailed,
-      SubtitleCacheState.unavailable => l.aiSubtitleCacheUnavailable,
-    };
-    String time(Duration value) => VideoPlayerUtils.formatDuration(value);
-    final processed = progress.processedUntil;
-    final completedLabel = processed == null
-        ? l.aiSubtitleNoProcessed
-        : l.aiSubtitleProcessedUntil(
-            time(processed),
-            progress.duration > Duration.zero
-                ? time(progress.duration)
-                : '--:--',
-          );
-    final pending = progress.pending;
-    final rangeLabel = pending == null
-        ? null
-        : l.aiSubtitleProcessingRange(time(pending.start), time(pending.end));
-    final detail = [
-      title,
-      ?model,
-      ?languages,
-      completedLabel,
-      ?rangeLabel,
-      cacheLabel,
-      if (progress.lagging) l.aiSubtitleLag,
-      if (progress.error != null) progress.error!,
-    ].join('\n');
+      final failed = progress.phase == SubtitlePhase.failed;
+      final warning =
+          progress.phase == SubtitlePhase.missingModels || progress.lagging;
+      final color = failed
+          ? const Color(0xFFFF9696)
+          : progress.busy || warning
+          ? const Color(0xFFFFC36B)
+          : const Color(0xFF61DEC9);
+      final title = switch (progress.phase) {
+        SubtitlePhase.off => l.aiSubtitleOff,
+        SubtitlePhase.missingModels => l.aiSubtitleMissing,
+        SubtitlePhase.failed => l.aiSubtitleFailed,
+        SubtitlePhase.ready =>
+          progress.cacheState == SubtitleCacheState.reused
+              ? l.aiSubtitleCacheReused
+              : progress.reachedEnd
+              ? l.aiSubtitleComplete
+              : l.aiSubtitleReady,
+        SubtitlePhase.loading ||
+        SubtitlePhase.processing => _subtitleWorkLabel(l, progress),
+      };
+      final model = progress.modelName;
+      final source = progress.sourceLanguage;
+      final target = progress.targetLanguage;
+      final languages = source == null || target == null
+          ? null
+          : '${source == 'auto' ? l.aiSubtitleAuto : subtitleLanguageEnglishName(source)} → ${subtitleLanguageEnglishName(target)}';
+      final cacheLabel = switch (progress.cacheState) {
+        SubtitleCacheState.checking => l.aiSubtitleCacheReading,
+        SubtitleCacheState.automatic => l.aiSubtitleCacheAutomatic,
+        SubtitleCacheState.reused => l.aiSubtitleCacheReused,
+        SubtitleCacheState.saved => l.aiSubtitleCacheSaved,
+        SubtitleCacheState.failed => l.aiSubtitleCacheFailed,
+        SubtitleCacheState.unavailable => l.aiSubtitleCacheUnavailable,
+      };
+      String time(Duration value) => VideoPlayerUtils.formatDuration(value);
+      final processed = progress.processedUntil;
+      final completedLabel = processed == null
+          ? l.aiSubtitleNoProcessed
+          : l.aiSubtitleProcessedUntil(
+              time(processed),
+              progress.duration > Duration.zero
+                  ? time(progress.duration)
+                  : '--:--',
+            );
+      final pending = progress.pending;
+      final rangeLabel = pending == null
+          ? null
+          : l.aiSubtitleProcessingRange(time(pending.start), time(pending.end));
+      final detail = [
+        title,
+        ?model,
+        ?languages,
+        completedLabel,
+        ?rangeLabel,
+        cacheLabel,
+        if (progress.lagging) l.aiSubtitleLag,
+        if (progress.error != null) progress.error!,
+      ].join('\n');
 
+      return _StatusDetails(
+        progress: progress,
+        displayDelayMs: displayDelayMs,
+        title: title,
+        percentage: percentage,
+        color: color,
+        failed: failed,
+        model: model,
+        languages: languages,
+        cacheLabel: cacheLabel,
+        // Kept as text: the timeline cannot show where processing stands
+        // for a screen reader.
+        semanticsDetail: detail,
+        actions: [
+          (
+            _SubtitleAction.settings,
+            PhosphorIconsLight.gearSix,
+            l.aiSubtitles,
+            'ai-subtitle-settings',
+          ),
+          if (failed)
+            (
+              _SubtitleAction.retry,
+              PhosphorIconsLight.arrowClockwise,
+              l.retry,
+              'ai-subtitle-retry',
+            ),
+          if (onExport != null && progress.completed.isNotEmpty)
+            (
+              _SubtitleAction.export,
+              PhosphorIconsLight.downloadSimple,
+              l.aiSubtitleExportSrt,
+              'ai-subtitle-export',
+            ),
+          if (onRegenerate != null)
+            (
+              _SubtitleAction.regenerate,
+              PhosphorIconsLight.arrowsClockwise,
+              l.aiSubtitleRegenerate,
+              'ai-subtitle-regenerate',
+            ),
+        ],
+      );
+    }
+
+    final status = details(current);
+    final percentage = status.percentage,
+        color = status.color,
+        title = status.title;
+    final live = liveProgress;
     final settings = PopupMenuButton<_SubtitleAction>(
       popUpAnimationStyle: CbPopoverTransition.menuStyleOf(context),
       key: const ValueKey('ai-subtitle-settings-control'),
-      tooltip: '${l.aiSubtitles} · ${l.settings}\n$detail',
+      tooltip: '${l.aiSubtitles} · ${l.settings}\n${status.semanticsDetail}',
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(maxWidth: 360),
       onSelected: (action) {
@@ -299,47 +359,13 @@ class SubtitleControlButton extends StatelessWidget {
       },
       itemBuilder: (context) => [
         _SubtitleStatusCard(
-          progress: progress,
-          displayDelayMs: displayDelayMs,
-          title: title,
-          percentage: percentage,
-          color: color,
-          failed: failed,
-          model: model,
-          languages: languages,
-          cacheLabel: cacheLabel,
-          // Kept as text: the timeline cannot show where processing stands
-          // for a screen reader.
-          semanticsDetail: detail,
-          actions: [
-            (
-              _SubtitleAction.settings,
-              PhosphorIconsLight.gearSix,
-              l.aiSubtitles,
-              'ai-subtitle-settings',
-            ),
-            if (failed)
-              (
-                _SubtitleAction.retry,
-                PhosphorIconsLight.arrowClockwise,
-                l.retry,
-                'ai-subtitle-retry',
-              ),
-            if (onExport != null && progress.completed.isNotEmpty)
-              (
-                _SubtitleAction.export,
-                PhosphorIconsLight.downloadSimple,
-                l.aiSubtitleExportSrt,
-                'ai-subtitle-export',
-              ),
-            if (onRegenerate != null)
-              (
-                _SubtitleAction.regenerate,
-                PhosphorIconsLight.arrowsClockwise,
-                l.aiSubtitleRegenerate,
-                'ai-subtitle-regenerate',
-              ),
-          ],
+          height: displayDelayMs == null ? 160 : 200,
+          child: live == null
+              ? status
+              : ListenableBuilder(
+                  listenable: live.changes,
+                  builder: (context, _) => details(live.read()),
+                ),
         ),
       ],
       child: Semantics(
@@ -354,10 +380,10 @@ class SubtitleControlButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(PhosphorIconsLight.gearSix, color: color, size: 14),
-                if (percentage != null || progress.busy) ...[
+                if (percentage != null || current.busy) ...[
                   const SizedBox(width: 3),
                   ExcludeSemantics(
-                    child: progress.busy
+                    child: current.busy
                         ? CbLoadingText(
                             key: const ValueKey('ai-subtitle-busy'),
                             text: percentage ?? title,
@@ -386,6 +412,23 @@ typedef _CardAction = (_SubtitleAction, IconData, String label, String key);
 /// The CC popover: status at a glance, details as icon rows, actions as icons.
 /// A custom entry because a disabled [PopupMenuItem] cannot host buttons.
 class _SubtitleStatusCard extends PopupMenuEntry<_SubtitleAction> {
+  final Widget child;
+  @override
+  final double height;
+  const _SubtitleStatusCard({required this.height, required this.child});
+  @override
+  bool represents(_SubtitleAction? value) => false;
+
+  @override
+  State<_SubtitleStatusCard> createState() => _SubtitleStatusCardState();
+}
+
+class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _StatusDetails extends StatelessWidget {
   final SubtitleProgress progress;
   final ValueNotifier<int>? displayDelayMs;
   final String title;
@@ -395,7 +438,7 @@ class _SubtitleStatusCard extends PopupMenuEntry<_SubtitleAction> {
   final bool failed;
   final List<_CardAction> actions;
 
-  const _SubtitleStatusCard({
+  const _StatusDetails({
     required this.progress,
     required this.displayDelayMs,
     required this.title,
@@ -410,21 +453,9 @@ class _SubtitleStatusCard extends PopupMenuEntry<_SubtitleAction> {
   });
 
   @override
-  double get height => displayDelayMs == null ? 160 : 200;
-
-  @override
-  bool represents(_SubtitleAction? value) => false;
-
-  @override
-  State<_SubtitleStatusCard> createState() => _SubtitleStatusCardState();
-}
-
-class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
-  @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final colors = context.cbColors;
-    final progress = widget.progress;
     final muted = CbTypography.bodySm.copyWith(color: colors.textSecondary);
     final cacheIcon = switch (progress.cacheState) {
       SubtitleCacheState.failed ||
@@ -434,6 +465,8 @@ class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
       _ => PhosphorIconsLight.database,
     };
     final error = progress.error;
+    final pending = progress.pending;
+    final delay = displayDelayMs;
 
     Widget info(IconData icon, String text, {Color? tint, int lines = 1}) =>
         Padding(
@@ -457,7 +490,7 @@ class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
 
     return Semantics(
       container: true,
-      label: widget.semanticsDetail,
+      label: semanticsDetail,
       child: Padding(
         key: const ValueKey('ai-subtitle-status'),
         padding: const EdgeInsets.fromLTRB(
@@ -476,31 +509,29 @@ class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
                 child: Row(
                   children: [
                     Icon(
-                      widget.failed
+                      failed
                           ? PhosphorIconsLight.warningCircle
                           : PhosphorIconsLight.closedCaptioning,
                       size: CbSizes.iconMd,
-                      color: widget.color,
+                      color: color,
                     ),
                     const SizedBox(width: CbSpacing.sm),
                     Expanded(
                       child: Text(
-                        widget.title,
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: CbTypography.label,
                       ),
                     ),
-                    if (widget.percentage != null)
+                    if (percentage != null)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(
                           end: CbSpacing.xs,
                         ),
                         child: Text(
-                          widget.percentage!,
-                          style: CbTypography.label.copyWith(
-                            color: widget.color,
-                          ),
+                          percentage!,
+                          style: CbTypography.label.copyWith(color: color),
                         ),
                       ),
                   ],
@@ -534,11 +565,19 @@ class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: CbSpacing.xs),
-                    if (widget.model != null)
-                      info(PhosphorIconsLight.waveform, widget.model!),
-                    if (widget.languages != null)
-                      info(PhosphorIconsLight.translate, widget.languages!),
-                    info(cacheIcon, widget.cacheLabel),
+                    if (model != null)
+                      info(PhosphorIconsLight.waveform, model!),
+                    if (languages != null)
+                      info(PhosphorIconsLight.translate, languages!),
+                    if (pending != null)
+                      info(
+                        PhosphorIconsLight.clock,
+                        l.aiSubtitleProcessingRange(
+                          VideoPlayerUtils.formatDuration(pending.start),
+                          VideoPlayerUtils.formatDuration(pending.end),
+                        ),
+                      ),
+                    info(cacheIcon, cacheLabel),
                     if (progress.lagging)
                       info(
                         PhosphorIconsLight.hourglassMedium,
@@ -556,7 +595,7 @@ class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
                 ),
               ),
               const SizedBox(height: CbSpacing.sm),
-              if (widget.displayDelayMs case final delay?)
+              if (delay != null)
                 ValueListenableBuilder<int>(
                   valueListenable: delay,
                   builder: (context, ms, _) => Row(
@@ -600,7 +639,7 @@ class _SubtitleStatusCardState extends State<_SubtitleStatusCard> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 spacing: CbSpacing.xs,
                 children: [
-                  for (final (action, icon, label, key) in widget.actions)
+                  for (final (action, icon, label, key) in actions)
                     CbButton.icon(
                       key: ValueKey(key),
                       icon: icon,

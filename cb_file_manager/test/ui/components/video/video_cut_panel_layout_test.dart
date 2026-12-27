@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cb_file_manager/config/languages/app_localizations_delegate.dart';
@@ -34,6 +33,7 @@ void main() {
   });
 
   for (final size in [
+    const Size(1440, 900),
     const Size(960, 600),
     const Size(720, 600),
     const Size(390, 600),
@@ -68,16 +68,7 @@ void main() {
               child: RepaintBoundary(
                 key: boundary,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: size.width - 24,
-                    maxHeight: math.max(
-                      0,
-                      math.min(
-                        math.max(280, size.height * .58),
-                        size.height - 96,
-                      ),
-                    ),
-                  ),
+                  constraints: VideoCutPanel.constraintsFor(size),
                   child: VideoCutPanel(
                     key: panel,
                     source: 'D:/Videos/Chuyến đi Đà Lạt 2026.mkv',
@@ -128,11 +119,17 @@ void main() {
       expect(export, findsOneWidget);
       expect(tester.getRect(export).bottom, lessThan(size.height));
       expect(tester.takeException(), isNull);
+      final bounds = tester.getRect(find.byType(VideoCutPanel));
+      expect(bounds.height, lessThanOrEqualTo(size.height - 80));
+      if (size.width >= 1200) {
+        expect(bounds.width, 1160);
+        expect(bounds.height, greaterThan(300));
+      }
       if (size.width >= 720) {
-        expect(
-          tester.getSize(find.byType(VideoCutPanel)).height,
-          lessThan(300),
-        );
+        final range = tester.getRect(find.text('Khoảng cắt đã chọn'));
+        final segments = tester.getRect(find.text('Các đoạn sẽ xuất (1)'));
+        expect(range.top, closeTo(segments.top, 1));
+        expect(range.right, lessThan(segments.left));
       }
 
       Future<void> capture(String suffix) async {
@@ -168,7 +165,7 @@ void main() {
       }
       expect(find.text('Các đoạn sẽ xuất (3)'), findsOneWidget);
       final last = find.byKey(const ValueKey('cut-segment-2'));
-      expect(last, findsOneWidget);
+      expect(last.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       await capture('batch');
     });

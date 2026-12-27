@@ -2,15 +2,20 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cb_file_manager/config/languages/app_localizations.dart';
+import 'package:cb_file_manager/config/theme_config.dart';
 import 'package:cb_file_manager/helpers/media/video_thumbnail_helper.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
 import 'package:cb_file_manager/models/database/sqlite_database_provider.dart';
 import 'package:cb_file_manager/services/local_ai/local_ai_advisor_service.dart';
 import 'package:cb_file_manager/services/local_ai/local_model_downloads.dart';
+import 'package:cb_file_manager/services/local_ai/model_placement.dart';
+import 'package:cb_file_manager/services/media/local_subtitle_session.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_job_runner.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_models.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_queue.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_store.dart';
+import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_generated_metadata.dart';
 import 'package:cb_file_manager/services/media/subtitle_preferences.dart';
 import 'package:cb_file_manager/services/media/subtitle_services.dart';
 import 'package:cb_file_manager/services/system/system_resources.dart';
@@ -37,7 +42,19 @@ const _settings = SubtitleBatchSettings(
   targetLanguage: 'vi',
 );
 
-class _IdleRunner extends SubtitleBatchJobRunner {}
+class _IdleRunner extends SubtitleBatchJobRunner {
+  @override
+  SubtitleModelStatuses? modelStatusesFor(int jobId) => (
+    speech: (
+      name: 'Whisper Small',
+      placement: const ModelPlacement(ModelDevice.gpu),
+    ),
+    translation: (
+      name: 'Hy-MT2 1.8B',
+      placement: const ModelPlacement(ModelDevice.fallback),
+    ),
+  );
+}
 
 /// Reports a fixed generation speed for the running job.
 class _SpeedQueue extends SubtitleBatchQueue {
@@ -129,6 +146,7 @@ void main() {
     required bool withData,
     String? shot,
     bool vietnamese = false,
+    bool dark = false,
     Future<void> Function()? interact,
     Map<String, Object> initialPrefs = const {},
     void Function(SubtitleBatchStore store)? onStore,
@@ -264,7 +282,7 @@ void main() {
           ruleName: 'Lectures',
         );
         final running = (await store.claimNext())!;
-        await store.reportProgress(running, .42);
+        await store.reportProgress(running, .42178);
         final done = (await store.claimNext())!;
         await store.finish(
           done,
@@ -283,18 +301,21 @@ void main() {
         if (queue case final _SpeedQueue fake) fake.runningId = again?.id;
       }
     });
+    final screen = SubtitleQueueScreen(
+      tabId: 'queue',
+      queue: queue,
+      store: store,
+      services: () async => services,
+    );
     await tester.pumpWidget(
       RepaintBoundary(
         key: const ValueKey('shot'),
         child: host(
           BlocProvider.value(
             value: tabs,
-            child: SubtitleQueueScreen(
-              tabId: 'queue',
-              queue: queue,
-              store: store,
-              services: () async => services,
-            ),
+            child: dark
+                ? Theme(data: ThemeConfig.getDarkTheme(), child: screen)
+                : screen,
           ),
           vietnamese: vietnamese,
         ),
@@ -571,6 +592,139 @@ void main() {
     );
   });
 
+  testWidgets('clear entire queue confirms all rules and preserves them', (
+    tester,
+  ) async {
+    late SubtitleBatchStore store;
+    await render(
+      tester,
+      size: const Size(1280, 800),
+      withData: true,
+      vietnamese: true,
+      onStore: (value) => store = value,
+      interact: () async {
+        await tester.tap(find.text('Lectures'));
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip('Dọn toàn bộ hàng đợi'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('14 tác vụ'), findsOneWidget);
+        expect((await tester.runAsync(() => store.jobs()))!, hasLength(14));
+        await tester.tap(find.text('Xóa tất cả'));
+        await tester.pump();
+        for (var i = 0; i < 4; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 60)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(await tester.runAsync(() => store.jobs()), isEmpty);
+        expect(await tester.runAsync(store.rules), hasLength(2));
+        expect(find.text('Lecture 01.mp4'), findsNothing);
+      },
+    );
+  });
+
+  testWidgets('compact queue offers clear all with cancellable confirmation', (
+    tester,
+  ) async {
+    late SubtitleBatchStore store;
+    await render(
+      tester,
+      size: const Size(400, 800),
+      withData: true,
+      dark: true,
+      shot: 'queue-compact-dark',
+      onStore: (value) => store = value,
+      interact: () async {
+        await tester.tap(find.byKey(const ValueKey('subtitle-queue-more')));
+        await tester.pumpAndSettle();
+        final clear = find.text('Clear entire queue');
+        await tester.ensureVisible(clear);
+        await tester.pumpAndSettle();
+        await tester.tap(clear);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('14 jobs'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(await tester.runAsync(() => store.jobs()), hasLength(14));
+      },
+    );
+  });
+
+  testWidgets(
+    'a skipped SRT shows its original models instead of the new rule',
+    (tester) async {
+      late SubtitleBatchStore store;
+      await render(
+        tester,
+        size: const Size(1280, 800),
+        withData: true,
+        onStore: (value) => store = value,
+        interact: () async {
+          final job = (await tester.runAsync(() async {
+            await store.clearAll();
+            final file = await File(
+              p.join(thumbnailRoot.path, 'saved.vi.srt'),
+            ).writeAsString('saved');
+            await SubtitleGeneratedMetadata(
+              settings: const SubtitleBatchSettings(
+                speechModel: 'original/speech',
+                translationModel: 'original/translation',
+                sourceLanguage: 'ja',
+                targetLanguage: 'vi',
+              ),
+              generatedAt: DateTime.now(),
+              outputPath: file.path,
+              outputSha256: SubtitleGeneratedMetadata.hash(
+                await file.readAsBytes(),
+              ),
+            ).writeSidecar();
+            final video = p.join(r'D:\Courses', 'Lecture 01.mp4');
+            await store.enqueue(
+              [video],
+              settings: _settings,
+              ruleName: 'Lectures',
+              status: SubtitleBatchStatus.skipped,
+              outputs: {video: file.path},
+            );
+            return (await store.jobs()).single;
+          }))!;
+          await tester.pump(const Duration(milliseconds: 1600));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.descendant(
+              of: find.byKey(ValueKey('subtitle-job:${job.id}')),
+              matching: find.byTooltip('More options'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Generation model metadata'));
+          // Let the real database, companion file and hash reads complete
+          // between frames in the test binding's simulated clock.
+          final speech = find.textContaining('original/speech');
+          for (var i = 0; i < 60 && speech.evaluate().isEmpty; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 35)),
+            );
+          }
+          await tester.pumpAndSettle();
+          expect(find.textContaining('No matching model'), findsNothing);
+          expect(speech, findsOneWidget);
+          expect(find.textContaining('original/translation'), findsOneWidget);
+          expect(find.textContaining(_settings.speechModel), findsNothing);
+        },
+      );
+    },
+  );
+
   testWidgets('clean generated subtitles asks for confirmation', (
     tester,
   ) async {
@@ -757,19 +911,36 @@ void main() {
             await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 60)),
             );
-            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 60));
           }
         }
 
         await tester.tap(find.byKey(const ValueKey('subtitle-queue-more')));
         await settle();
-        await tester.tap(find.text('Số video chạy cùng lúc'));
+        await tester.tap(find.text('Số video chạy cùng lúc').last);
         await settle();
         expect(find.text('Tự động (đề xuất)'), findsOneWidget);
         expect(find.text('1 video'), findsOneWidget);
         await tester.tap(find.text('2 video'));
         await settle();
         expect(await tester.runAsync(store.parallelJobs), 2);
+        final shortcut = find.byKey(const ValueKey('subtitle-queue-parallel'));
+        expect(
+          find.descendant(of: shortcut, matching: find.text('2 video')),
+          findsOneWidget,
+        );
+        await tester.tap(shortcut);
+        await settle();
+        for (var i = 5; i <= 8; i++) {
+          expect(find.text('$i video'), findsOneWidget);
+        }
+        await tester.tap(find.text('8 video'));
+        await settle();
+        expect(await tester.runAsync(store.parallelJobs), 8);
+        expect(
+          find.descendant(of: shortcut, matching: find.text('8 video')),
+          findsOneWidget,
+        );
         await tester.tap(find.byKey(const ValueKey('subtitle-queue-more')));
         await settle();
         await tester.tap(find.text('Thứ tự tạo phụ đề'));
@@ -797,6 +968,10 @@ void main() {
       shot: 'queue-speed',
       interact: () async {
         final meter = find.byKey(const ValueKey('subtitle-queue-speed'));
+        expect(find.text('GPU · Whisper Small'), findsOneWidget);
+        expect(find.text('CPU dự phòng · Hy-MT2 1.8B'), findsOneWidget);
+        expect(find.text('Whisper Small'), findsNWidgets(2));
+        expect(find.textContaining('42.17%'), findsNWidgets(2));
         expect(meter, findsOneWidget);
         expect(
           find.descendant(of: meter, matching: find.text('Tốc độ')),
@@ -918,7 +1093,10 @@ void main() {
       vietnamese: true,
       interact: () async {
         await tester.tap(find.byKey(const ValueKey('subtitle-guide-new-rule')));
-        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(find.text('Nhận dạng giọng nói'), findsOneWidget);
+        expect(find.text('Dịch phụ đề'), findsOneWidget);
+        expect(find.byKey(const ValueKey('subtitle-vad')), findsOneWidget);
         expect(
           find.byKey(const ValueKey('subtitle-rule-save')),
           findsOneWidget,
@@ -926,4 +1104,65 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'global model switch previews shared choices and restores local ones',
+    (tester) async {
+      await render(
+        tester,
+        size: const Size(1280, 900),
+        withData: true,
+        vietnamese: true,
+        initialPrefs: const {
+          'ai_subtitles_speech': 'whisper/kotoba-v2.0-q5_0',
+          'ai_subtitles_translation': 'tencent/Hy-MT3-1.8B-GGUF',
+          'ai_subtitles_vad': 'fireRed',
+        },
+        shot: 'rule-global',
+        interact: () async {
+          final tile = find.byKey(const ValueKey('subtitle-rule:1'));
+          final labels = AppLocalizations.of(tester.element(tile))!;
+          await tester.tap(
+            find.descendant(
+              of: tile,
+              matching: find.byTooltip(labels.moreOptions),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(labels.edit).last);
+          await tester.pumpAndSettle();
+          final toggle = find.descendant(
+            of: find.byKey(const ValueKey('subtitle-rule-global-models')),
+            matching: find.byType(Switch),
+          );
+          final local = find.byKey(
+            const ValueKey('subtitle-rule-model:speech:whisper/small'),
+          );
+          final global = find.byKey(
+            const ValueKey(
+              'subtitle-rule-model:speech:whisper/kotoba-v2.0-q5_0',
+            ),
+          );
+          expect(local, findsOneWidget);
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+          expect(global, findsOneWidget);
+          expect(
+            find.byKey(
+              const ValueKey(
+                'subtitle-rule-model:translation:tencent/Hy-MT3-1.8B-GGUF',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(find.textContaining('FireRedVAD'), findsOneWidget);
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+          expect(local, findsOneWidget);
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+        },
+      );
+    },
+  );
 }

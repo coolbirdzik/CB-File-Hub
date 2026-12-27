@@ -3,16 +3,34 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../local_ai/windows_process_reaper.dart';
+import '../local_ai/speech_runtime.dart';
+import '../local_ai/model_placement.dart';
 import '../local_ai/subtitle_model_catalog.dart';
+import 'gguf_speech_server.dart';
 
-/// One bounded request at a time. Killing this process also interrupts a native
+/// Native commands run in order. Killing this process also interrupts a native
 /// decoder/inference call; no stale seek work can keep consuming CPU/GPU.
 class SubtitleWorker {
   final String? executableOverride;
   final List<String> arguments;
   final bool preferGpu;
+  final bool background;
+  final bool batch;
+  Future<void> _speechTail = Future<void>.value();
   final void Function(Process)? onProcessStarted;
   bool gpuRequested = false;
+  bool _fellBack = false;
+  ModelPlacement _nativePlacement = const ModelPlacement(ModelDevice.unloaded);
+  ModelPlacement get placement {
+    if (_stopped) return const ModelPlacement(ModelDevice.unloaded);
+    final current = _speech?.placement ?? _nativePlacement;
+    if (_fellBack && current.device == ModelDevice.cpu) {
+      return const ModelPlacement(ModelDevice.fallback);
+    }
+    return current;
+  }
+
+  GgufSpeechServer? _speech;
   String? _modelPath;
   String? _runtimePath;
   Future<void>? _cpuRecovery;
@@ -21,6 +39,8 @@ class SubtitleWorker {
     this.executableOverride,
     this.arguments = const [],
     this.preferGpu = true,
+    this.background = true,
+    this.batch = false,
     this.onProcessStarted,
   });
   Process? _process;
@@ -65,6 +85,7 @@ class SubtitleWorker {
 
   Future<void> start(String model) async {
     _modelPath = model;
+    _nativePlacement = const ModelPlacement(ModelDevice.loading);
     if (_stopped) throw StateError('Subtitle worker stopped');
     final path = _runtimePath = executableOverride ?? runtimeForModel(model);
     if (!await File(path).exists()) {
@@ -72,17 +93,36 @@ class SubtitleWorker {
         'Subtitle runtime is missing. Rebuild or reinstall the desktop app.',
       );
     }
-    // Nemotron's cache-aware CPU backend is a good fit for parallel subtitle
-    // jobs; leave VRAM available for translation. On this runtime's Windows
-    // Vulkan backend, first inference can take minutes compiling shaders.
-    final useGpu =
-        preferGpu &&
-        !model.toLowerCase().endsWith(SubtitleModelCatalog.nemotronArtifact);
+    final speechId = SubtitleModelCatalog.ggufSpeechId(model);
+    if (speechId != null) {
+      try {
+        await _launch(path);
+        gpuRequested = preferGpu && SpeechRuntime.supportsGpu;
+        final cuda = batch && gpuRequested
+            ? await SpeechRuntime.installedCuda()
+            : null;
+        if (cuda != null) {
+          try {
+            await _startSpeech(speechId, model, cudaBinary: cuda);
+            return;
+          } catch (_) {
+            if (_stopped) rethrow;
+            await _speech?.stop();
+          }
+        }
+        await _startDefaultSpeech(speechId, model);
+      } catch (_) {
+        await stop();
+        rethrow;
+      }
+      return;
+    }
     await _launch(path);
     try {
-      await _initialize(model, useGpu);
+      await _initialize(model, preferGpu);
     } catch (_) {
-      if (_stopped || !useGpu) rethrow;
+      if (_stopped || !preferGpu) rethrow;
+      _fellBack = true;
       // A broken GPU driver/model upload must not leave subtitles unusable.
       // Restart in a fresh process so even a driver crash can fall back to CPU.
       await _closeProcess();
@@ -90,6 +130,39 @@ class SubtitleWorker {
       await _launch(path);
       await _initialize(model, false);
     }
+  }
+
+  Future<void> _startDefaultSpeech(String id, String model) async {
+    try {
+      await _startSpeech(id, model);
+    } catch (_) {
+      if (_stopped || !gpuRequested) rethrow;
+      await _restartSpeechOnCpu();
+    }
+  }
+
+  Future<void> _startSpeech(
+    String id,
+    String model, {
+    String? cudaBinary,
+  }) async {
+    if (_stopped) throw StateError('Subtitle processing cancelled');
+    final server = _speech = GgufSpeechServer(
+      onProcessStarted: onProcessStarted,
+      cudaBinary: cudaBinary,
+      batch: batch,
+      gpu: gpuRequested,
+      background: background,
+    );
+    await server.start(id, model);
+  }
+
+  Future<void> _restartSpeechOnCpu() async {
+    _fellBack = true;
+    gpuRequested = false;
+    await _speech?.stop();
+    final model = _modelPath!;
+    await _startSpeech(SubtitleModelCatalog.ggufSpeechId(model)!, model);
   }
 
   Future<void> _initialize(String model, bool gpu) async {
@@ -109,10 +182,21 @@ class SubtitleWorker {
       throw StateError('Incompatible subtitle runtime');
     }
     gpuRequested = gpu;
+    _nativePlacement = switch (response['accelerated']) {
+      true when response['warming'] == true => const ModelPlacement(
+        ModelDevice.warming,
+      ),
+      true => const ModelPlacement(ModelDevice.gpu),
+      false when gpu => const ModelPlacement(ModelDevice.fallback),
+      _ when !gpu || response['accelerated'] == false => const ModelPlacement(
+        ModelDevice.cpu,
+      ),
+      _ => const ModelPlacement(ModelDevice.unknown),
+    };
     // Runtime initialization may adjust its own process priority. Reassert the
     // background budget once it is ready to accept recognition work.
     final process = _process;
-    if (Platform.isWindows && process != null) {
+    if (Platform.isWindows && background && process != null) {
       WindowsProcessReaper.instance.lowerPriority(process.pid);
     }
   }
@@ -166,7 +250,7 @@ class SubtitleWorker {
     if (Platform.isWindows) {
       WindowsProcessReaper.instance.assignProcess(
         process.pid,
-        background: true,
+        background: background,
       );
     }
     // Keep bounded native diagnostics instead of losing the reason a worker
@@ -210,6 +294,7 @@ class SubtitleWorker {
               'Subtitle runtime exited (code $code)'
               '${stderrTail.trim().isEmpty ? '' : ': ${stderrTail.trim()}'}';
           _process = null;
+          _nativePlacement = const ModelPlacement(ModelDevice.unloaded);
           if (code != 0) _recordCrash(details, process.pid);
           _fail(StateError(details));
         }
@@ -222,6 +307,49 @@ class SubtitleWorker {
     if (_stopped || process == null) {
       throw StateError('Subtitle runtime is unavailable');
     }
+    if (_speech != null && command['command'] == 'transcribe') {
+      // Decode and run VAD while the preceding chunk is being recognized.
+      // Serialize GPU recovery as well as recognition so the next chunk
+      // always sees the replacement server, even after an in-flight crash.
+      final previous = _speechTail;
+      final finished = Completer<void>();
+      _speechTail = finished.future;
+      try {
+        final audio = await request({
+          ...command,
+          'command': 'speech_audio',
+          'vad_model': vadModelPath,
+        });
+        await previous;
+        while (!_stopped) {
+          final server = _speech!;
+          try {
+            return await server
+                .recognize(audio, command)
+                .timeout(timeoutFor(command));
+          } catch (_) {
+            if (_stopped || !gpuRequested) rethrow;
+            // Replay these exact VAD slices on CUDA -> Vulkan -> CPU.
+            if (server.cudaBinary != null) {
+              await server.stop();
+              final model = _modelPath!;
+              await _startDefaultSpeech(
+                SubtitleModelCatalog.ggufSpeechId(model)!,
+                model,
+              );
+            } else {
+              await _restartSpeechOnCpu();
+            }
+          }
+        }
+        throw StateError('Subtitle processing cancelled');
+      } catch (_) {
+        await stop();
+        rethrow;
+      } finally {
+        finished.complete();
+      }
+    }
     final id = ++_nextId;
     final completer = Completer<Map<String, dynamic>>();
     _pending[id] = completer;
@@ -233,7 +361,18 @@ class SubtitleWorker {
         _pending.remove(id);
         throw StateError('Subtitle runtime exited or closed its input: $error');
       }
-      return await completer.future.timeout(timeoutFor(command));
+      final result = await completer.future.timeout(timeoutFor(command));
+      if (command['command'] == 'transcribe') {
+        _nativePlacement = switch (result['backend']) {
+          'gpu' => const ModelPlacement(ModelDevice.gpu),
+          'cpu-startup' => const ModelPlacement(ModelDevice.warming),
+          'cpu' => ModelPlacement(
+            gpuRequested ? ModelDevice.fallback : ModelDevice.cpu,
+          ),
+          _ => _nativePlacement,
+        };
+      }
+      return result;
     } on TimeoutException {
       // A timed-out GPU init/request must permit a fresh CPU fallback, unless
       // the user explicitly cancelled the worker.
@@ -278,6 +417,8 @@ class SubtitleWorker {
   }
 
   Future<void> _recoverOnCpu() async {
+    _fellBack = true;
+    _nativePlacement = const ModelPlacement(ModelDevice.loading);
     await _closeProcess();
     if (_stopped) throw StateError('Subtitle processing cancelled');
     await _launch(_runtimePath ?? executableOverride ?? executablePath);
@@ -295,7 +436,8 @@ class SubtitleWorker {
   Future<void> stop() async {
     _stopped = true;
     final launching = _launching;
-    await _closeProcess();
+    final server = _speech;
+    await Future.wait([_closeProcess(), if (server != null) server.stop()]);
     if (launching != null) {
       try {
         await launching;
@@ -441,6 +583,10 @@ class PooledSubtitleWorker extends SubtitleWorker {
 
   @override
   bool get gpuRequested => _inner?.gpuRequested ?? false;
+
+  @override
+  ModelPlacement get placement =>
+      _inner?.placement ?? const ModelPlacement(ModelDevice.unloaded);
 
   @override
   Future<void> start(String model) async {

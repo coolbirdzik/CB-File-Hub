@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/local_ai/local_ai_advisor_model.dart';
 import '../local_ai/gguf_llama_cpp_runtime.dart';
 import '../local_ai/local_ai_advisor_service.dart';
+import '../local_ai/model_placement.dart';
 import '../local_ai/subtitle_model_catalog.dart';
 import 'media_kit_playback.dart';
 import 'subtitle_activity.dart';
@@ -21,6 +22,14 @@ import 'subtitle_translation_pool.dart';
 
 export 'subtitle_progress.dart';
 export 'subtitle_cache.dart' show LocalSubtitleCue;
+
+part 'playback_subtitle_models.dart';
+
+typedef SubtitleModelStatus = ({String name, ModelPlacement placement});
+typedef SubtitleModelStatuses = ({
+  SubtitleModelStatus speech,
+  SubtitleModelStatus translation,
+});
 
 /// Bounded look-ahead for seekable desktop media. Native code owns all PCM and
 /// model work; this class schedules small cue messages against the media clock.
@@ -88,6 +97,7 @@ class LocalSubtitleSession extends ChangeNotifier {
   final SubtitleWorker Function() createWorker;
   final GgufLlamaCppLocalAiChatRuntime Function() createTranslator;
   final SubtitleTranslationPool? translationPool;
+  final PlaybackSubtitleModels? playbackModels;
   Future<(Object, StackTrace)?>? _translationPreparation;
   final Future<String> Function(InstalledLocalModel, String, String)?
   translateText;
@@ -105,7 +115,8 @@ class LocalSubtitleSession extends ChangeNotifier {
   final _releases = <LocalModelPurpose, void Function()>{};
   SubtitleWorker? _worker;
   String? _workerModelPath, _translatorModelPath;
-  bool _workerLoading = false, _translationBusy = false;
+  bool _translationBusy = false;
+  Future<void>? _workerStart;
   Future<void>? _modelShutdown;
   _RecognitionTask? _recognitionTask;
   final _prefetched = <_RecognitionTask>[];
@@ -124,6 +135,9 @@ class LocalSubtitleSession extends ChangeNotifier {
 
   /// Translation streams in flight; batch chunks translate cues concurrently.
   int _translationStreams = 0;
+  // Translation prompts are independent of surrounding cues. Keep exact
+  // matches only, scoped to this batch video and its current generation.
+  final _recentTranslations = <(String, String, String), Future<String?>>{};
 
   /// Wall time per media time above which short chunks cannot stay ahead of
   /// playback (e.g. Large v3 Turbo on a CPU measures about 1.6).
@@ -145,6 +159,9 @@ class LocalSubtitleSession extends ChangeNotifier {
   /// without unloading models; [_generation] still guards setting changes.
   int _epoch = 0;
   late String _settingsSnapshot = _settingsSignature;
+  late SubtitleVad _sessionVad = preferences.vad.forModel(
+    preferences.speechModel,
+  );
   late String _modelsSnapshot = _modelsSignature;
   late String _audioSelection = player.state.track.audio.id;
   final _clock = Stopwatch()..start();
@@ -158,6 +175,38 @@ class LocalSubtitleSession extends ChangeNotifier {
   int? _busyGeneration;
   int? _closedGeneration;
   bool get _disposed => _closedGeneration != null;
+
+  /// Used by the performance overlay and queue. A file with cached subtitles can
+  /// still have warm models waiting in the current player window.
+  SubtitleModelStatuses? get modelStatuses {
+    if (_disposed || !preferences.enabled) return null;
+    final parked = playbackModels?._waiting;
+    final matching =
+        parked?.settings == _settingsSnapshot &&
+            parked?.signature == _modelsSnapshot
+        ? parked
+        : null;
+    final worker = _worker ?? matching?.worker;
+    final translator = _translator ?? matching?.translator;
+    const unloaded = ModelPlacement(ModelDevice.unloaded);
+    const loading = ModelPlacement(ModelDevice.loading);
+    String name(String id) => models.catalogEntryFor(id)?.displayName ?? id;
+    return (
+      speech: (
+        name: name(preferences.speechModel),
+        placement: _workerStart != null
+            ? loading
+            : worker?.placement ?? unloaded,
+      ),
+      translation: (
+        name: name(preferences.translationModel),
+        placement: _translationBusy
+            ? loading
+            : translator?.placement ?? unloaded,
+      ),
+    );
+  }
+
   SubtitlePhase phase = SubtitlePhase.off;
   String? error;
   String _text = '', _original = '';
@@ -227,6 +276,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     SubtitleWorker Function()? createWorker,
     GgufLlamaCppLocalAiChatRuntime Function()? createTranslator,
     this.translationPool,
+    this.playbackModels,
     this.translateText,
     this.cache,
     this.sourceFingerprint,
@@ -235,10 +285,19 @@ class LocalSubtitleSession extends ChangeNotifier {
     this.wholeMedia = false,
     SubtitleSrtWriter? srtWriter,
   }) : srtWriter = srtWriter ?? SubtitleSrtWriter(preferences.prefs),
-       createWorker = createWorker ?? SubtitleWorker.new,
+       createWorker =
+           createWorker ??
+           (() => SubtitleWorker(
+             onProcessStarted: playbackModels?._trackProcess,
+             // A watched video must keep up even when other apps are busy.
+             background: !interactive || !continuous,
+           )),
        createTranslator =
            createTranslator ??
            (() => GgufLlamaCppLocalAiChatRuntime(
+             reportPlacement: interactive,
+             onProcessStarted: playbackModels?._trackProcess,
+             backgroundInference: !interactive || !continuous,
              maxResponseTokens: 512,
              allowCpuFallback: true,
              parallelSlots: 1,
@@ -323,6 +382,7 @@ class LocalSubtitleSession extends ChangeNotifier {
 
   String get _settingsSignature =>
       '${preferences.enabled}|${preferences.speechModel}|'
+      '${preferences.vad.forModel(preferences.speechModel).name}|'
       '${preferences.translationModel}|${preferences.resolvedSourceLanguage}|${preferences.resolvedTarget}';
   String get _modelsSignature => [
     _model(preferences.speechModel, LocalModelPurpose.speech)?.toJson(),
@@ -472,7 +532,7 @@ class LocalSubtitleSession extends ChangeNotifier {
   bool get _needsWork =>
       !_disposed &&
       preferences.enabled &&
-      _seekDebounce?.isActive != true &&
+      _seekDebounce == null &&
       phase != SubtitlePhase.failed &&
       phase != SubtitlePhase.missingModels &&
       ((_schedulable(_nextWorkStart()) && !_savedSubtitlesSuffice) ||
@@ -509,7 +569,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     final old = _worker;
     _worker = null;
     _workerModelPath = null;
-    _workerLoading = false;
+    _workerStart = null;
     _releases.remove(LocalModelPurpose.speech)?.call();
     if (old != null) _trackModelShutdown(old.stop());
   }
@@ -556,6 +616,10 @@ class LocalSubtitleSession extends ChangeNotifier {
 
   void _restart({bool debounce = false}) {
     if (_disposed) return;
+    if (!preferences.enabled) unawaited(playbackModels?._clear());
+    final vad = preferences.vad.forModel(preferences.speechModel);
+    final detectorChanged = vad != _sessionVad;
+    _sessionVad = vad;
     _settingsSnapshot = _settingsSignature;
     _modelsSnapshot = _modelsSignature;
     _seekDebounce?.cancel();
@@ -569,8 +633,9 @@ class LocalSubtitleSession extends ChangeNotifier {
       LocalModelPurpose.translation,
     )?.localPath;
     if (!preferences.enabled ||
+        detectorChanged ||
         _workerModelPath != speechPath ||
-        _workerLoading ||
+        _workerStart != null ||
         _recognitionTask?.done == false) {
       _dropWorker();
     }
@@ -582,6 +647,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     }
     _recognitionTask = null;
     _prefetched.clear();
+    _recentTranslations.clear();
     _recentTimings.clear();
     _longChunksLatched = false;
     _generation++;
@@ -746,7 +812,6 @@ class LocalSubtitleSession extends ChangeNotifier {
         next < pending.end.inMilliseconds) {
       // Seeking within finished media (arrow keys, small drags) still needs
       // the chunk being generated next; keep it and only show cached cues.
-      _cacheReadPosition = -100000;
       unawaited(_readCacheWindow(_generation, position));
       notifyListeners();
       return;
@@ -756,19 +821,19 @@ class LocalSubtitleSession extends ChangeNotifier {
     _partialCue = null;
     _pending = null;
     _prefetched.clear();
-    // Native recognition cannot be interrupted. Wait for the stale request
-    // when that is quicker than reloading the weights; without measurements
-    // (a cold first chunk) reload, as before continuous generation.
+    // During scrubbing, allow an in-flight request to finish while the
+    // cursor settles. Even the first chunk can finish faster than a reload.
     final task = _recognitionTask;
     final rate = _recognitionRate, load = _workerLoadMs;
     final expected = rate == null || task == null
         ? null
         : rate * (task.end - task.start);
-    if (task != null &&
-        !task.done &&
+    final pendingTask = task != null && !task.done ? task : null;
+    if (playbackModels == null &&
+        pendingTask != null &&
         (expected == null ||
             load == null ||
-            expected - task.runningMs > load)) {
+            expected - pendingTask.runningMs > load)) {
       _dropWorker();
     }
     if (_stage != SubtitleWorkStage.loadingSpeech &&
@@ -776,10 +841,18 @@ class LocalSubtitleSession extends ChangeNotifier {
       _stage = SubtitleWorkStage.idle;
     }
     if (phase == SubtitlePhase.processing) phase = SubtitlePhase.ready;
-    _cacheReadPosition = -100000;
     unawaited(_readCacheWindow(_generation, position));
     _seekDebounce?.cancel();
-    _seekDebounce = Timer(const Duration(milliseconds: 200), () {
+    final epoch = _epoch, generation = _generation;
+    _seekDebounce = Timer(const Duration(milliseconds: 200), () async {
+      if (playbackModels != null && pendingTask != null) {
+        final remaining = (load ?? 0).clamp(800, 3000);
+        final result = await pendingTask.future
+            .then<bool>((outcome) => outcome.error == null)
+            .timeout(Duration(milliseconds: remaining), onTimeout: () => false);
+        if (_disposed || epoch != _epoch || generation != _generation) return;
+        if (!result && _recognitionTask == pendingTask) _dropWorker();
+      }
       _seekDebounce = null;
       _drive();
     });
@@ -791,6 +864,11 @@ class LocalSubtitleSession extends ChangeNotifier {
     final key = _cacheKey;
     final revision = _cacheRevision;
     if (cache == null || key == null || revision == null) return;
+    if (position >= _cacheReadPosition &&
+        position - _cacheReadPosition < 10000) {
+      return;
+    }
+    _cacheReadPosition = -100000;
     try {
       final cues = await cache!.readWindow(
         key,
@@ -799,6 +877,11 @@ class LocalSubtitleSession extends ChangeNotifier {
         position + 30000,
       );
       if (_disposed || generation != _generation || key != _cacheKey) return;
+      // A later seek can complete first. Only reuse this window when it
+      // still covers the current playhead, including silent intervals.
+      final offset = player.state.position.inMilliseconds - position;
+      if (offset < 0 || offset >= 10000) return;
+      _cacheReadPosition = position;
       if (cues.isEmpty) return;
       _mergeCues(cues);
       notifyListeners();
@@ -869,6 +952,9 @@ class LocalSubtitleSession extends ChangeNotifier {
     sourceLanguage == 'auto'
         ? 'subtitle-pipeline-auto-v2'
         : 'subtitle-pipeline-v1',
+    // Earlier Whisper cues could span silence between distant speech bursts.
+    if (SubtitleModelCatalog.usesVad(speech))
+      '${preferences.vad.name}-alignment-v1',
     fingerprint,
     player.state.duration.inMilliseconds,
     track,
@@ -958,6 +1044,10 @@ class LocalSubtitleSession extends ChangeNotifier {
           if (generation != _generation) return;
           for (final candidate in candidates) {
             final settings = candidate.settings;
+            if (settings.vad.forModel(settings.speechModel) !=
+                preferences.vad.forModel(preferences.speechModel)) {
+              continue;
+            }
             if (settings.targetLanguage != preferences.resolvedTarget ||
                 settings.sourceLanguage != preferences.resolvedSourceLanguage) {
               continue;
@@ -1034,6 +1124,7 @@ class LocalSubtitleSession extends ChangeNotifier {
     final worker = _worker;
     final translator = _translator;
     _worker = null;
+    _workerStart = null;
     _translator = null;
     _workerModelPath = null;
     _translatorModelPath = null;
@@ -1081,7 +1172,11 @@ class LocalSubtitleSession extends ChangeNotifier {
     final whisper = !speech.localPath.toLowerCase().endsWith(
       SubtitleModelCatalog.nemotronArtifact,
     );
-    if (!continuous || !whisper) return shortChunkMs;
+    if (!continuous ||
+        !whisper ||
+        SubtitleModelCatalog.projectors.containsKey(speech.catalogId)) {
+      return shortChunkMs;
+    }
     if (_batch || _longChunksLatched) return longChunkMs;
     final runway = start - player.state.position.inMilliseconds;
     return runway >= longChunkRunwayMs ? longChunkMs : shortChunkMs;
@@ -1114,6 +1209,9 @@ class LocalSubtitleSession extends ChangeNotifier {
       selected,
       _worker!.request({
         'command': 'transcribe',
+        if (_batch) 'batch': true,
+        if (SubtitleModelCatalog.usesVad(preferences.speechModel))
+          'vad_engine': preferences.vad.name,
         'source': source,
         'start_ms': start,
         'duration_ms': math.max(1000, end - start),
@@ -1136,8 +1234,9 @@ class LocalSubtitleSession extends ChangeNotifier {
     return task;
   }
 
-  /// Start at most one native request at a time, but continue filling a
-  /// bounded queue of recognized chunks while the previous chunk translates.
+  /// GGUF batch workers can prepare the next chunk in the native decoder
+  /// while [recognizing] runs in the separate speech server. Other workers
+  /// still have at most one pending request.
   /// Consumption and cache commits still occur in media order so overlaps,
   /// language memory, cancellation and completed ranges retain their meaning.
   void _fillPrefetch(
@@ -1146,13 +1245,14 @@ class LocalSubtitleSession extends ChangeNotifier {
     String source,
     int selected,
     InstalledLocalModel speech,
-    int end,
-  ) {
+    int end, {
+    _RecognitionTask? recognizing,
+  }) {
     if (_disposed ||
         generation != _generation ||
         epoch != _epoch ||
         _worker == null ||
-        _recognitionTask?.done == false ||
+        (_recognitionTask?.done == false && _recognitionTask != recognizing) ||
         _prefetched.length >= (_batch ? batchPrefetchChunks : 1)) {
       return;
     }
@@ -1219,6 +1319,54 @@ class LocalSubtitleSession extends ChangeNotifier {
   /// Translates one cue; null once the chunk became stale. A watched video
   /// shows the tokens as they arrive.
   Future<String?> _translateCue(
+    InstalledLocalModel translation,
+    SubtitleSegmentPart piece,
+    String target,
+    bool Function() stale, {
+    required bool showPartial,
+  }) async {
+    if (!_batch) {
+      return _requestTranslation(
+        translation,
+        piece,
+        target,
+        stale,
+        showPartial: showPartial,
+      );
+    }
+    if (stale()) return null;
+    final key = (translation.localPath, target, piece.text);
+    final cached = _recentTranslations.remove(key);
+    if (cached != null) {
+      _recentTranslations[key] = cached;
+      return cached;
+    }
+    // Share the in-flight request too. Each occurrence still publishes
+    // its own cue using the original timestamp and overlap handling.
+    final request = _requestTranslation(
+      translation,
+      piece,
+      target,
+      stale,
+      showPartial: false,
+    );
+    if (_recentTranslations.length >= 256) {
+      _recentTranslations.remove(_recentTranslations.keys.first);
+    }
+    _recentTranslations[key] = request;
+    String? text;
+    try {
+      text = await request;
+      return text;
+    } finally {
+      if ((text == null || text.isEmpty || stale()) &&
+          identical(_recentTranslations[key], request)) {
+        _recentTranslations.remove(key);
+      }
+    }
+  }
+
+  Future<String?> _requestTranslation(
     InstalledLocalModel translation,
     SubtitleSegmentPart piece,
     String target,
@@ -1295,12 +1443,13 @@ class LocalSubtitleSession extends ChangeNotifier {
     InstalledLocalModel translation,
     List<SubtitleSegmentPart> pieces,
     String target,
-    bool Function() stale,
-  ) async {
+    bool Function() stale, {
+    int? available,
+  }) async {
     final results = List<String?>.filled(pieces.length, null);
     final lanes = math.max(
       1,
-      math.min(translationPool?.slots ?? 1, pieces.length),
+      math.min(available ?? translationPool?.slots ?? 1, pieces.length),
     );
     var next = 0;
     var abandoned = false;
@@ -1325,6 +1474,83 @@ class LocalSubtitleSession extends ChangeNotifier {
     await Future.wait([for (var i = 0; i < lanes; i++) lane()]);
     if (abandoned || stale()) return null;
     return results.cast<String>();
+  }
+
+  static List<SubtitleSegmentPart> _layoutPieces(
+    List<dynamic> segments,
+    int start,
+    int end,
+    String? previousOriginal,
+    int? previousEnd,
+  ) {
+    final pieces = <SubtitleSegmentPart>[];
+    for (final raw in segments) {
+      final segment = raw as Map<String, dynamic>;
+      var original = (segment['text'] as String).trim();
+      var from = (segment['start_ms'] as num).toInt().clamp(start, end);
+      final to = (segment['end_ms'] as num).toInt().clamp(from, end);
+      if (original.isEmpty || to <= from) continue;
+      if (previousEnd != null && from < previousEnd) {
+        if (to <= previousEnd) continue;
+        original = trimSubtitleOverlap(previousOriginal!, original);
+        from = previousEnd;
+        if (original.isEmpty) continue;
+      }
+      previousOriginal = original;
+      previousEnd = to;
+      pieces.addAll(splitSubtitleSegment(original, from, to));
+    }
+    return pieces;
+  }
+
+  /// Overlap one adjacent translation with the current chunk. Only the
+  /// normal consumer publishes cues, advances progress and writes the cache.
+  Future<void> _translateAhead(
+    _RecognitionTask next,
+    InstalledLocalModel model,
+    String target,
+    SubtitleSegmentPart previous,
+    int available,
+    bool Function() stale,
+  ) async {
+    final outcome = await next.future;
+    if (outcome.error != null ||
+        stale() ||
+        _disposed ||
+        _prefetched.firstOrNull != next ||
+        translationPool?.canLookAhead(model) != true) {
+      return;
+    }
+    final result = outcome.value;
+    if ((result['language'] ?? preferences.resolvedSourceLanguage) == target) {
+      return;
+    }
+    final pieces = _layoutPieces(
+      result['segments'] as List<dynamic>? ?? const [],
+      math.max(0, next.start - chunkOverlapMs),
+      next.end,
+      previous.text,
+      previous.endMs,
+    );
+    if (pieces.isEmpty) return;
+    final watch = Stopwatch()..start();
+    final future = _translateConcurrently(
+      model,
+      pieces,
+      target,
+      stale,
+      available: available,
+    ).whenComplete(watch.stop);
+    // A discarded task may never be awaited. The original future still
+    // propagates any failure when the matching chunk reaches the consumer.
+    future.ignore();
+    next.translation = (
+      model: model.localPath,
+      target: target,
+      pieces: pieces,
+      watch: watch,
+      result: future,
+    );
   }
 
   Future<void> _process(int generation) async {
@@ -1381,6 +1607,11 @@ class LocalSubtitleSession extends ChangeNotifier {
         return;
       }
       if (stale()) return;
+      final handoff = playbackModels;
+      if (_worker == null && handoff?._waiting != null) {
+        await handoff!._resume(this, stale);
+        if (stale()) return;
+      }
       // Warm the translator beside the speech model. In full players Auto
       // detection usually finds a foreign language, so it is prepared then
       // too; this costs memory when the audio is in the subtitle language.
@@ -1407,17 +1638,16 @@ class LocalSubtitleSession extends ChangeNotifier {
         final worker = createWorker();
         _worker = worker;
         _workerModelPath = speech.localPath;
-        _workerLoading = true;
         _releases[LocalModelPurpose.speech] = models.registerModelUse(
           speech.catalogId,
           _releaseForManagement,
         );
         final loading = Stopwatch()..start();
         try {
-          await worker.start(speech.localPath);
+          await (_workerStart = worker.start(speech.localPath));
           _workerLoadMs = loading.elapsedMilliseconds;
         } finally {
-          if (identical(_worker, worker)) _workerLoading = false;
+          if (identical(_worker, worker)) _workerStart = null;
         }
       }
       if (stale()) return;
@@ -1489,6 +1719,18 @@ class LocalSubtitleSession extends ChangeNotifier {
       final task = reusable
           ? queued
           : _recognize(generation, source, selected, chunkStart, end);
+      if (_batch &&
+          SubtitleModelCatalog.projectors.containsKey(speech.catalogId)) {
+        _fillPrefetch(
+          generation,
+          epoch,
+          source,
+          selected,
+          speech,
+          end,
+          recognizing: task,
+        );
+      }
       final result = (await task.future).value;
       final measured = task.elapsedMs;
       if (measured != null) {
@@ -1533,30 +1775,23 @@ class LocalSubtitleSession extends ChangeNotifier {
           previous = cue;
         }
       }
-      // Overlap trimming only depends on recognized text, so every cue of
-      // the chunk is laid out before any translation starts.
-      final pieces = <SubtitleSegmentPart>[];
-      var previousOriginal = previous?.original;
-      var previousEnd = previous?.endMs;
-      for (final raw in segments) {
-        final segment = raw as Map<String, dynamic>;
-        var original = (segment['text'] as String).trim();
-        var from = (segment['start_ms'] as num).toInt().clamp(start, end);
-        final to = (segment['end_ms'] as num).toInt().clamp(from, end);
-        if (original.isEmpty || to <= from) continue;
-        if (previousEnd != null && from < previousEnd) {
-          if (to <= previousEnd) continue;
-          original = trimSubtitleOverlap(previousOriginal!, original);
-          from = previousEnd;
-          if (original.isEmpty) continue;
-        }
-        previousOriginal = original;
-        previousEnd = to;
-        pieces.addAll(splitSubtitleSegment(original, from, to));
-      }
+      final pieces = _layoutPieces(
+        segments,
+        start,
+        end,
+        previous?.original,
+        previous?.endMs,
+      );
       final translate = needsTranslation && translation != null;
+      final prepared = task.translation;
+      final reuseTranslation =
+          translate &&
+          prepared != null &&
+          prepared.model == translation.localPath &&
+          prepared.target == target &&
+          listEquals(prepared.pieces, pieces);
       final translationWatch = translate && pieces.isNotEmpty
-          ? (Stopwatch()..start())
+          ? (reuseTranslation ? prepared.watch : (Stopwatch()..start()))
           : null;
       void publish(SubtitleSegmentPart piece, String text) {
         final cue = LocalSubtitleCue(
@@ -1572,15 +1807,35 @@ class LocalSubtitleSession extends ChangeNotifier {
         _cues.add(cue);
       }
 
-      if (translate && !interactive && pieces.length > 1) {
+      final pool = translationPool;
+      final next = _prefetched.firstOrNull;
+      if (_batch &&
+          translate &&
+          pieces.isNotEmpty &&
+          next != null &&
+          next.start == end &&
+          pool != null &&
+          pieces.length < pool.slots &&
+          pool.canLookAhead(translation)) {
+        // Preparation is optional. Invalid recognition data will be
+        // validated by the regular consumer on the next iteration.
+        _translateAhead(
+          next,
+          translation,
+          target,
+          pieces.last,
+          pool.slots - pieces.length,
+          stale,
+        ).ignore();
+      }
+      if (translate &&
+          !interactive &&
+          (reuseTranslation || pieces.length > 1)) {
         // Nobody watches a batch job: use the shared server's parallel
         // slots instead of translating one line at a time.
-        final texts = await _translateConcurrently(
-          translation,
-          pieces,
-          target,
-          stale,
-        );
+        final texts = reuseTranslation
+            ? await prepared.result
+            : await _translateConcurrently(translation, pieces, target, stale);
         if (texts == null || stale()) return;
         for (var i = 0; i < pieces.length; i++) {
           publish(pieces[i], texts[i]);
@@ -1719,7 +1974,7 @@ class LocalSubtitleSession extends ChangeNotifier {
   }
 
   @override
-  void dispose() {
+  void dispose({bool keepModels = true}) {
     _closedGeneration = _generation;
     _prefetched.clear();
     _reportActivity();
@@ -1737,13 +1992,27 @@ class LocalSubtitleSession extends ChangeNotifier {
     }
     final worker = _worker;
     final translator = _translator;
-    if (worker != null) unawaited(worker.stop());
-    if (translator != null) unawaited(translator.dispose());
+    if (!keepModels) unawaited(playbackModels?._clear());
+    if (keepModels && playbackModels?._save(this) == true) {
+      _worker = null;
+      _translator = null;
+    } else {
+      if (worker != null) unawaited(worker.stop());
+      if (translator != null) unawaited(translator.dispose());
+    }
     super.dispose();
   }
 }
 
 class _RecognitionTask {
+  ({
+    String model,
+    String target,
+    List<SubtitleSegmentPart> pieces,
+    Stopwatch watch,
+    Future<List<String>?> result,
+  })?
+  translation;
   final int generation, start, end, track;
   bool done = false;
 

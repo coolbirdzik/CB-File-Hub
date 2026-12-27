@@ -30,6 +30,7 @@ import '../../../services/torrent/torrent_service.dart';
 import '../../../services/torrent/torrent_background_receiver.dart';
 import '../../../services/torrent/torrent_source_discovery.dart';
 import '../../../services/windowing/torrent_options_window_service.dart';
+import '../../../services/windowing/desktop_windowing_service.dart';
 import '../../../helpers/files/windows_app_icon.dart';
 import '../../../helpers/files/file_icon_helper.dart';
 import '../../components/common/app_toast.dart';
@@ -2308,6 +2309,7 @@ class _TorrentSettingsDialogState extends State<_TorrentSettingsDialog> {
   TorrentService get service => widget.service;
   AppLocalizations get l => AppLocalizations.of(context)!;
   late bool _receiveInBackground = service.receiveInBackground;
+  late bool _watchClipboard = service.watchClipboard;
   late bool _showDownloadDialog = service.showDownloadDialog;
   late bool _fetchMagnetMetadata = service.fetchMagnetMetadata;
   late bool _startImmediately = service.startDownloadsImmediately;
@@ -2394,6 +2396,12 @@ class _TorrentSettingsDialogState extends State<_TorrentSettingsDialog> {
       if (_autoImport != service.autoImport) {
         await service.setAutoImport(_autoImport);
       }
+      if (_watchClipboard != service.watchClipboard) {
+        await service.setWatchClipboard(_watchClipboard);
+        if (locator.isRegistered<DesktopWindowingService>()) {
+          await locator<DesktopWindowingService>().refreshTorrentClipboard();
+        }
+      }
       if (mounted) Navigator.of(context).pop();
     } on TorrentSettingsWriteFailed {
       if (mounted) setState(() => _error = l.operationFailed);
@@ -2446,6 +2454,13 @@ class _TorrentSettingsDialogState extends State<_TorrentSettingsDialog> {
         children: [
           if (_desktop)
             _section(l.torrentOpeningOptions, [
+              _check(
+                key: 'torrent-watch-clipboard',
+                title: l.torrentWatchClipboard,
+                subtitle: l.torrentWatchClipboardHint,
+                value: _watchClipboard,
+                onChanged: (value) => _watchClipboard = value,
+              ),
               if (Platform.isWindows)
                 _check(
                   key: 'torrent-receive-in-background',

@@ -8,6 +8,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import '../core/tab_manager.dart';
 import '../core/tab_data.dart';
+import '../core/tab_icon.dart';
 import '../core/tab_paths.dart';
 import '../core/tab_thumbnail_service.dart';
 import '../../screens/home/home_screen.dart';
@@ -517,10 +518,8 @@ class MobileTabView extends StatelessWidget {
               // Header: Icon + Name + Close button
               Row(
                 children: [
-                  Icon(
-                    tab.isPinned
-                        ? PhosphorIconsLight.pushPin
-                        : PhosphorIconsLight.folder,
+                  TabDestinationIcon(
+                    tab,
                     size: 20,
                     color: isActive
                         ? theme.colorScheme.primary
@@ -585,7 +584,7 @@ class MobileTabView extends StatelessWidget {
                           errorBuilder: (context, error, stackTrace) {
                             return Center(
                               child: Icon(
-                                _getPreviewIcon(tab.path),
+                                tab.icon ?? tabIconForPath(tab.path),
                                 size: 48,
                                 color: theme.colorScheme.onSurfaceVariant
                                     .withValues(alpha: 0.5),
@@ -595,7 +594,7 @@ class MobileTabView extends StatelessWidget {
                         )
                       : Center(
                           child: Icon(
-                            _getPreviewIcon(tab.path),
+                            tab.icon ?? tabIconForPath(tab.path),
                             size: 48,
                             color: theme.colorScheme.onSurfaceVariant
                                 .withValues(alpha: 0.5),
@@ -608,57 +607,6 @@ class MobileTabView extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  IconData _getPreviewIcon(String path) {
-    if (isDrivesPath(path)) return PhosphorIconsLight.hardDrives;
-
-    // System paths
-    if (path.startsWith('#')) {
-      final deviceMedia = DeviceMediaPath.tryParse(path);
-      if (deviceMedia != null) {
-        return deviceMedia.isVideo
-            ? PhosphorIconsLight.videoCamera
-            : PhosphorIconsLight.image;
-      }
-      if (path == '#home') return PhosphorIconsLight.house;
-      if (path == '#gallery' || path.startsWith('#album')) {
-        return PhosphorIconsLight.image;
-      }
-      if (path == '#video') return PhosphorIconsLight.videoCamera;
-      if (path == '#torrents' || path.startsWith('#torrents?')) {
-        return PhosphorIconsLight.downloadSimple;
-      }
-      if (path == '#tags') return PhosphorIconsLight.tag;
-      if (path == '#network' || path.startsWith('#network/')) {
-        return PhosphorIconsLight.hardDrives;
-      }
-      if (path == '#smb') return PhosphorIconsLight.folder;
-      return PhosphorIconsLight.squaresFour;
-    }
-
-    // Regular folder paths
-    if (path.isEmpty) return PhosphorIconsLight.hardDrives;
-
-    // Check for common folders
-    final lowerPath = path.toLowerCase();
-    if (lowerPath.contains('download')) {
-      return PhosphorIconsLight.downloadSimple;
-    }
-    if (lowerPath.contains('picture') ||
-        lowerPath.contains('photo') ||
-        lowerPath.contains('dcim')) {
-      return PhosphorIconsLight.image;
-    }
-    if (lowerPath.contains('video') || lowerPath.contains('movie')) {
-      return PhosphorIconsLight.videoCamera;
-    }
-    if (lowerPath.contains('music') || lowerPath.contains('audio')) {
-      return PhosphorIconsLight.musicNote;
-    }
-    if (lowerPath.contains('document')) return PhosphorIconsLight.fileText;
-
-    return PhosphorIconsLight.folder;
   }
 
   Widget _buildEmptyTabsView(BuildContext context) {

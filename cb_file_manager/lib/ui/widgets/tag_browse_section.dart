@@ -117,6 +117,19 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
 
   final Set<String> _expanded = <String>{};
 
+  // Selection only changes the checks on visible items. Reuse the flattened
+  // tree/grid across selection changes, resizes and color updates.
+  List<_BrowseRow>? _rows;
+  List<String>? _entries;
+  String? _rowsQuery;
+  (String, String?)? _gridKey;
+  late final _searchKeys = <String, String>{};
+
+  bool _matches(String name, List<String> words) {
+    final key = _searchKeys[name] ??= TextUtils.searchKey(_nameOf(name));
+    return words.every(key.contains);
+  }
+
   /// Grid drill-down path (normalized tags). Empty means "at the roots".
   final List<String> _gridPath = <String>[];
 
@@ -281,6 +294,9 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
 
       if (!mounted) return;
       setState(() {
+        _rows = null;
+        _entries = null;
+        _searchKeys.clear();
         _display = display;
         _roots = roots;
         _isLoading = false;
@@ -316,9 +332,10 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
     final needle = _query.trim();
     if (needle.isEmpty) return null;
 
+    final words = TextUtils.searchWords(needle);
     final keep = <String>{};
     for (final normalized in _display.keys) {
-      if (TextUtils.matchesSearch(_nameOf(normalized), needle)) {
+      if (_matches(normalized, words)) {
         keep.add(normalized);
         _collectAncestors(normalized, keep, <String>{});
       }
@@ -339,6 +356,8 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
   }
 
   List<_BrowseRow> _buildRows() {
+    if (_rowsQuery == _query && _rows != null) return _rows!;
+    _rowsQuery = _query;
     final filter = _filterSet();
     final rows = <_BrowseRow>[];
 
@@ -377,11 +396,12 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
     for (final root in _roots) {
       walk(root, 0, <String>{});
     }
-    return rows;
+    return _rows = rows;
   }
 
   void _toggle(String normalized) {
     setState(() {
+      _rows = null;
       if (!_expanded.remove(normalized)) {
         _expanded.add(normalized);
       }
@@ -395,23 +415,23 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
   /// With an active query the grid goes flat and lists every match, so a tag
   /// buried deep in the tree is still one tap away.
   List<String> _gridEntries() {
-    final filter = _filterSet();
-    if (filter != null) {
-      final needle = _query.trim();
-      final matches = _display.keys
-          .where((n) => TextUtils.matchesSearch(_nameOf(n), needle))
-          .toList();
+    final key = (_query, _gridPath.lastOrNull);
+    if (_gridKey == key && _entries != null) return _entries!;
+    _gridKey = key;
+    if (_query.trim().isNotEmpty) {
+      final words = TextUtils.searchWords(_query);
+      final matches = _display.keys.where((n) => _matches(n, words)).toList();
       matches.sort((a, b) => _compareDisplay(_display, a, b));
-      return matches;
+      return _entries = matches;
     }
 
     if (_gridPath.isEmpty) {
-      return _roots;
+      return _entries = _roots;
     }
 
     final children = _hierarchyManager.getChildren(_gridPath.last).toList()
       ..sort((a, b) => _compareDisplay(_display, a, b));
-    return children;
+    return _entries = children;
   }
 
   void _enterGridFolder(String normalized) {

@@ -15,6 +15,8 @@ import '../../../../services/media/subtitle_preferences.dart';
 import '../../../../services/media/subtitle_cache.dart';
 import 'subtitle_cache_controls.dart';
 import 'subtitle_model_performance.dart';
+import 'subtitle_speech_ranking.dart';
+import 'subtitle_vad_choice.dart';
 
 String modelPurposeLabel(AppLocalizations l, LocalModelPurpose purpose) =>
     switch (purpose) {
@@ -213,12 +215,7 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
             l.aiSubtitleModelsSection,
             top: widget.showEnabledSwitch ? CbSpacing.lg : 0,
           ),
-          _modelChoice(
-            l,
-            LocalModelPurpose.speech,
-            prefs.speechModel,
-            prefs.setSpeechModel,
-          ),
+          _speechControls(l, prefs),
           const SizedBox(height: CbSpacing.md),
           _modelChoice(
             l,
@@ -286,6 +283,26 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
     );
   }
 
+  Widget _speechControls(AppLocalizations l, SubtitlePreferences prefs) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _modelChoice(
+            l,
+            LocalModelPurpose.speech,
+            prefs.speechModel,
+            prefs.setSpeechModel,
+          ),
+          SubtitleVadChoice(
+            speechModel: prefs.speechModel,
+            value: prefs.vad,
+            onChanged: prefs.setVad,
+          ),
+          const SizedBox(height: CbSpacing.sm),
+          const SpeechRankingButton(),
+        ],
+      );
+
   /// The Settings page: models in view, languages and files folded away.
   Widget _grouped(
     AppLocalizations l,
@@ -295,12 +312,7 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
     CbSelect<String> target,
   ) {
     final models = _sideBySide(
-      _modelChoice(
-        l,
-        LocalModelPurpose.speech,
-        prefs.speechModel,
-        prefs.setSpeechModel,
-      ),
+      _speechControls(l, prefs),
       _modelChoice(
         l,
         LocalModelPurpose.translation,
@@ -518,10 +530,10 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
         for (final e in entries)
           CbSelectItem(
             value: e.id,
-            label: e.sizeBytes == null
-                ? e.displayName
-                : '${e.displayName} · ${_size(e)}',
-            triggerLabel: e.displayName,
+            label:
+                '#${SubtitleModelCatalog.rank(e.id)}  ${e.displayName} · ${_size(e)}',
+            triggerLabel:
+                '#${SubtitleModelCatalog.rank(e.id)}  ${e.displayName}',
             icon: installedIds.contains(e.id)
                 ? PhosphorIconsLight.checkCircle
                 : null,
@@ -552,6 +564,12 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
           )
         else
           select,
+        if (widget.compact && selectedEntry != null)
+          if (speechErrorLabel(l, selected) case final error?)
+            Padding(
+              padding: const EdgeInsets.only(top: CbSpacing.xs),
+              child: Text(error, style: muted),
+            ),
         if (selectedEntry != null && !widget.compact) ...[
           const SizedBox(height: CbSpacing.sm),
           Wrap(
@@ -578,13 +596,25 @@ class _SubtitleSettingsPanelState extends State<SubtitleSettingsPanel> {
             Text(selectedEntry.description!, style: muted),
           ],
         ],
+        if (SubtitleModelCatalog.projectors.containsKey(selected) &&
+            !installed) ...[
+          const SizedBox(height: CbSpacing.xs),
+          Text(l.aiSpeechRuntime, style: muted),
+        ],
         if (selectedEntry != null && !installed) ...[
           const SizedBox(height: 8),
           if (download != null && !download.failed)
             Row(
               children: [
                 Expanded(
-                  child: LinearProgressIndicator(value: download.progress),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LinearProgressIndicator(value: download.progress),
+                      const SizedBox(height: CbSpacing.xs),
+                      Text(download.progressLabel, style: muted),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: CbSpacing.sm),
                 CbButton(

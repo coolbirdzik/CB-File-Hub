@@ -289,6 +289,18 @@ class SubtitleBatchQueue extends ChangeNotifier {
     return count;
   }
 
+  Future<void> clearAll() async {
+    await store.clearAll();
+    for (final slot in _slots.values) {
+      slot.abort.abort(SubtitleBatchAbortReason.removed);
+    }
+    blockedModel = null;
+    _attempts.clear();
+    _set(SubtitleBatchQueueState.paused);
+    _changed();
+    schedule();
+  }
+
   Future<int> clearFinished({int? ruleId}) async {
     final count = await store.clearFinished(ruleId: ruleId);
     _changed();
@@ -314,9 +326,11 @@ class SubtitleBatchQueue extends ChangeNotifier {
     await store.updateRuleJobs(
       id,
       ruleName: rule.name,
-      settings: rule.resolve(appLanguage),
+      settings: await rule.resolveForQueue(appLanguage),
     );
+    blockedModel = null;
     _changed();
+    schedule();
   }
 
   /// Called after jobs were queued.
@@ -375,6 +389,9 @@ class SubtitleBatchQueue extends ChangeNotifier {
     final run = await store.runRequested();
     final configured = await store.parallelJobs();
     if (_disposed) return;
+    if (!autoParallel && configured == SubtitleBatchStore.autoParallelJobs) {
+      autoScaler.restart(now(), _processedMs);
+    }
     autoParallel = configured == SubtitleBatchStore.autoParallelJobs;
     _watchResources(run && autoParallel);
     if (!run) {
@@ -448,6 +465,13 @@ class SubtitleBatchQueue extends ChangeNotifier {
     try {
       await store.publishProcessIds(owner, SubtitleBatchProcesses.instance.ids);
     } catch (_) {}
+    // Refresh before the blocked check so choosing an installed global model
+    // can resume a queue without requiring a rescan or a restart.
+    if (await store.refreshGlobalModels()) {
+      blockedModel = null;
+      _changed();
+    }
+    if (_disposed) return;
     if (blockedModel != null) {
       _set(SubtitleBatchQueueState.blocked);
       return;

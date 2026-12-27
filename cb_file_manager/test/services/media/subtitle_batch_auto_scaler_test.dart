@@ -1,5 +1,6 @@
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_auto_scaler.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_models.dart';
+import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_store.dart';
 import 'package:cb_file_manager/services/system/system_resources.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +22,7 @@ void main() {
 
     setUp(() {
       scaler = SubtitleBatchAutoScaler(
+        maxLimit: SubtitleBatchStore.maxParallelJobs,
         window: const Duration(seconds: 60),
         warmup: const Duration(seconds: 30),
         holdAfterRevert: const Duration(minutes: 10),
@@ -66,6 +68,39 @@ void main() {
       run(const Duration(seconds: 95), speed: 4000);
       expect(scaler.limit, 3);
       expect(scaler.baseline, closeTo(4, .2));
+    });
+
+    test('can keep eight videos when throughput scales with each one', () {
+      for (var count = 1; count <= 8; count++) {
+        run(const Duration(seconds: 95), speed: count * 2000.0);
+        expect(scaler.limit, count == 8 ? 8 : count + 1);
+      }
+      expect(scaler.reason, SubtitleBatchAutoReason.faster);
+    });
+
+    test('a brief job handoff does not restart the observation window', () {
+      run(const Duration(seconds: 55), speed: 2000);
+      run(const Duration(seconds: 5), speed: 2000, running: 0);
+      run(const Duration(seconds: 40), speed: 2000);
+      expect(scaler.limit, 2);
+    });
+
+    test('does not probe above four without GPU memory data', () {
+      for (var count = 1; count <= 5; count++) {
+        run(
+          const Duration(seconds: 95),
+          speed: count * 2000.0,
+          resources: const SystemResourceSample(ramAvailable: 40 * _gb),
+        );
+      }
+      expect(scaler.limit, 4);
+    });
+
+    test('does not measure a draining manual queue or probe on a stall', () {
+      run(const Duration(minutes: 3), speed: 8000, running: 8);
+      expect(scaler.baseline, isNull);
+      run(const Duration(minutes: 3), speed: 0);
+      expect(scaler.limit, 1);
     });
 
     test('goes back when another video is not faster, and waits', () {

@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../config/language_controller.dart';
 import '../../../config/languages/app_localizations.dart';
 import '../../../design_system/cb_design_system.dart';
+import '../../../services/local_ai/model_placement.dart';
+import '../../../services/local_ai/subtitle_model_catalog.dart';
 import '../../../services/media/subtitle_batch/subtitle_batch_models.dart';
 import '../../../services/media/subtitle_batch/subtitle_batch_queue.dart';
 import '../../../services/media/subtitle_batch/subtitle_batch_scanner.dart';
@@ -112,6 +114,8 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
   bool _loaded = false;
   bool _scanning = false;
   bool _cleaning = false;
+  bool _clearing = false;
+  bool get _canClearAll => _total > 0 && !_scanning && !_cleaning && !_clearing;
   Future<void>? _reloadInFlight;
   bool _reloadPending = false;
   bool _reloadRulesPending = false;
@@ -171,6 +175,15 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
   double _progressOf(SubtitleBatchJob job) =>
       _queue.liveProgress(job.id) ??
       (job.status == SubtitleBatchStatus.done ? 1 : job.progress);
+
+  // An eight-second chunk can be just 0.05% of a long recording. Truncate
+  // so the last partial chunk never looks complete.
+  static String _progressLabel(double fraction) {
+    if (fraction >= 1) return '100%';
+    if (fraction <= 0) return '0%';
+    final percent = (fraction * 10000).floor() / 100;
+    return '${percent.toStringAsFixed(2)}%';
+  }
 
   /// `12×` for a job this window is generating, once measured.
   String? _speedOf(SubtitleBatchJob job) {
@@ -406,15 +419,42 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
   /// Start runs the focused scope: the selected rule, or every rule.
   /// While another scope runs, it switches to the focused one.
   Future<void> _toggleRun() async {
-    if (_cleaning) return;
+    if (_cleaning || _clearing) return;
     _runningFocus
         ? await _queue.pause()
         : await _queue.start(ruleId: _ruleFilter);
     await _reload();
   }
 
+  Future<void> _clearAll() async {
+    if (!_canClearAll) return;
+    final l = AppLocalizations.of(context)!;
+    final ok = await showCbConfirmDialog(
+      context: context,
+      title: l.subtitleQueueClearAll,
+      message: l.subtitleQueueClearAllConfirm(_total),
+      confirmLabel: l.clearAll,
+      destructive: true,
+    );
+    if (ok != true || !mounted || !_canClearAll) return;
+    setState(() => _clearing = true);
+    try {
+      await _queue.clearAll();
+      if (!mounted) return;
+      setState(() {
+        _ruleFilter = null;
+        _filter = null;
+      });
+      await _reload();
+    } catch (error) {
+      if (mounted) AppToast.error(context, error.toString());
+    } finally {
+      if (mounted) setState(() => _clearing = false);
+    }
+  }
+
   Future<void> _cleanGenerated() async {
-    if (_cleaning) return;
+    if (_cleaning || _clearing) return;
     final l = AppLocalizations.of(context)!;
     if (_runRequested || _count(SubtitleBatchStatus.running) > 0) {
       AppToast.info(context, l.subtitleQueueCleanPause);
@@ -457,10 +497,14 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
   }
 
   Future<void> _showGeneratedModels(SubtitleBatchJob job) async {
-    final metadata = await _store.generatedMetadata(job);
+    final skipped = job.status == SubtitleBatchStatus.skipped;
+    final output = job.outputPath;
+    final metadata = skipped && output != null
+        ? await _store.metadataForOutput(output)
+        : await _store.generatedMetadata(job);
     if (!mounted) return;
     final l = AppLocalizations.of(context)!;
-    final settings = metadata?.settings ?? job.settings;
+    final settings = metadata?.settings ?? (skipped ? null : job.settings);
     await showDialog<void>(
       context: context,
       barrierColor: context.cbColors.scrim,
@@ -473,13 +517,17 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
           children: [
             Text(job.fileName),
             const SizedBox(height: CbSpacing.md),
-            Text('${l.aiModelSpeech}: ${settings.speechModel}'),
-            Text('${l.aiModelTranslation}: ${settings.translationModel}'),
-            Text(
-              '${l.language}: ${settings.sourceLanguage} → ${settings.targetLanguage}',
-            ),
-            if (metadata != null) Text(_time(metadata.generatedAt.toLocal())),
-            if (metadata == null) Text(l.subtitleQueueLegacyModels),
+            if (settings == null)
+              Text(l.subtitleQueueNoMatchingModels)
+            else ...[
+              Text('${l.aiModelSpeech}: ${settings.speechModel}'),
+              Text('${l.aiModelTranslation}: ${settings.translationModel}'),
+              Text(
+                '${l.language}: ${settings.sourceLanguage} → ${settings.targetLanguage}',
+              ),
+              if (metadata != null) Text(_time(metadata.generatedAt.toLocal())),
+              if (metadata == null) Text(l.subtitleQueueLegacyModels),
+            ],
           ],
         ),
         actions: [
@@ -543,9 +591,12 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
   Future<void> _editRule([SubtitleBatchRule? rule]) async {
     final services = _services;
     if (services == null) return;
+    await services.preferences.refresh();
+    if (!mounted) return;
     final l = AppLocalizations.of(context)!;
     final edited = await showSubtitleRuleDialog(
       context,
+      preferences: services.preferences,
       rule:
           rule ??
           SubtitleBatchRule.fromPreferences(
@@ -606,7 +657,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
     }
     final report = await _scanner.enqueuePaths(
       paths,
-      settings: rule.resolve(await _appLanguage()),
+      settings: await rule.resolveForQueue(await _appLanguage()),
       ruleId: rule.id,
       ruleName: rule.name,
     );
@@ -788,9 +839,44 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
     TabNavigator.updateTabPath(context, widget.tabId, kSettingsPath);
   }
 
+  List<ContextMenuSection> _parallelSections(AppLocalizations l) {
+    ContextMenuAction option(int count) {
+      final auto = count == SubtitleBatchStore.autoParallelJobs;
+      return ContextMenuAction(
+        id: auto ? 'subtitle-parallel-auto' : 'subtitle-parallel-$count',
+        label: auto
+            ? l.subtitleQueueParallelAuto
+            : l.subtitleQueueParallelOption(count),
+        icon: auto ? PhosphorIconsLight.magicWand : PhosphorIconsLight.stack,
+        isChecked: _parallelJobs == count,
+        onSelected: (_) async {
+          await _queue.setParallelJobs(count);
+          if (mounted) await _reload();
+        },
+      );
+    }
+
+    return [
+      ContextMenuSection(
+        actions: [option(SubtitleBatchStore.autoParallelJobs)],
+      ),
+      ContextMenuSection(
+        title: l.subtitleQueueParallelHint,
+        actions: [
+          for (
+            var count = 1;
+            count <= SubtitleBatchStore.maxParallelJobs;
+            count++
+          )
+            option(count),
+        ],
+      ),
+    ];
+  }
+
   Future<void> _showMoreMenu(Offset position) {
     final l = AppLocalizations.of(context)!;
-    // Bulk actions follow the list: the selected rule, or every rule.
+    // Retry and clear finished follow the list. Clear all is always global.
     final failed =
         _listCount(SubtitleBatchStatus.failed) +
         _listCount(SubtitleBatchStatus.cancelled);
@@ -905,6 +991,14 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
             ),
             if (compact)
               ContextMenuAction(
+                id: 'subtitle-clear-all',
+                label: l.subtitleQueueClearAll,
+                icon: PhosphorIconsLight.broom,
+                isEnabled: _canClearAll,
+                onSelected: (_) => _clearAll(),
+              ),
+            if (compact)
+              ContextMenuAction(
                 id: 'subtitle-clean-generated',
                 label: l.subtitleQueueCleanGenerated,
                 icon: PhosphorIconsLight.trash,
@@ -961,45 +1055,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
               id: 'subtitle-parallel-jobs',
               label: l.subtitleQueueParallelJobs,
               icon: PhosphorIconsLight.stack,
-              childSections: [
-                ContextMenuSection(
-                  actions: [
-                    ContextMenuAction(
-                      id: 'subtitle-parallel-auto',
-                      label: l.subtitleQueueParallelAuto,
-                      icon: PhosphorIconsLight.magicWand,
-                      isChecked:
-                          _parallelJobs == SubtitleBatchStore.autoParallelJobs,
-                      onSelected: (_) async {
-                        await _queue.setParallelJobs(
-                          SubtitleBatchStore.autoParallelJobs,
-                        );
-                        await _reload();
-                      },
-                    ),
-                  ],
-                ),
-                ContextMenuSection(
-                  title: l.subtitleQueueParallelHint,
-                  actions: [
-                    for (
-                      var count = 1;
-                      count <= SubtitleBatchStore.maxParallelJobs;
-                      count++
-                    )
-                      ContextMenuAction(
-                        id: 'subtitle-parallel-$count',
-                        label: l.subtitleQueueParallelOption(count),
-                        icon: PhosphorIconsLight.stack,
-                        isChecked: _parallelJobs == count,
-                        onSelected: (_) async {
-                          await _queue.setParallelJobs(count);
-                          await _reload();
-                        },
-                      ),
-                  ],
-                ),
-              ],
+              childSections: _parallelSections(l),
             ),
             ContextMenuAction(
               id: 'subtitle-settings',
@@ -1044,7 +1100,9 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                 icon: PhosphorIconsLight.subtitles,
                 onSelected: (_) => _openFolder(job, subtitle: true),
               ),
-            if (job.status == SubtitleBatchStatus.done)
+            if (job.status == SubtitleBatchStatus.done ||
+                (job.status == SubtitleBatchStatus.skipped &&
+                    job.outputPath != null))
               ContextMenuAction(
                 id: 'subtitle-job-generated-models',
                 label: l.subtitleQueueGeneratedModels,
@@ -1329,6 +1387,13 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
       onPressed: () => unawaited(_editRule()),
     ),
     CbButton.icon(
+      key: const ValueKey('subtitle-queue-clear-all'),
+      icon: PhosphorIconsLight.broom,
+      tooltip: l.subtitleQueueClearAll,
+      loading: _clearing,
+      onPressed: _canClearAll ? () => unawaited(_clearAll()) : null,
+    ),
+    CbButton.icon(
       key: const ValueKey('subtitle-queue-clean-generated'),
       icon: PhosphorIconsLight.trash,
       tooltip: l.subtitleQueueCleanGenerated,
@@ -1545,6 +1610,105 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
     );
   }
 
+  String _modelName(String id) =>
+      SubtitleModelCatalog.entries
+          .where((entry) => entry.id == id)
+          .firstOrNull
+          ?.displayName ??
+      id;
+
+  Widget _modelLine(
+    AppLocalizations l, {
+    required bool speech,
+    required String text,
+  }) {
+    final role = speech ? l.aiModelSpeech : l.aiModelTranslation;
+    return Tooltip(
+      message: '$role · $text',
+      child: Row(
+        children: [
+          Icon(
+            speech
+                ? PhosphorIconsLight.microphone
+                : PhosphorIconsLight.subtitles,
+            size: 14,
+            color: context.cbColors.iconSubtle,
+            semanticLabel: role,
+          ),
+          const SizedBox(width: CbSpacing.xs),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: CbTypography.bodySm.copyWith(
+                color: context.cbColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _activeModels(AppLocalizations l, List<SubtitleBatchJob> jobs) {
+    String describe(String name, ModelDevice? device) {
+      final label = switch (device) {
+        null => null, // Other windows know the settings, not the runtime.
+        ModelDevice.unloaded => l.vpNotLoaded,
+        ModelDevice.loading => l.vpLoadingModel,
+        ModelDevice.warming => l.vpWarmingGpu,
+        ModelDevice.cpu => 'CPU',
+        ModelDevice.fallback => l.vpCpuFallback,
+        ModelDevice.gpu => 'GPU',
+        ModelDevice.mixed => 'GPU + CPU',
+        ModelDevice.unknown => l.vpDeviceUnknown,
+      };
+      return label == null ? name : '$label · $name';
+    }
+
+    final speech = <String>{}, translation = <String>{};
+    for (final job in jobs) {
+      final models = _queue.runner.modelStatusesFor(job.id);
+      speech.add(
+        describe(
+          models?.speech.name ?? _modelName(job.settings.speechModel),
+          models?.speech.placement.device,
+        ),
+      );
+      translation.add(
+        describe(
+          models?.translation.name ?? _modelName(job.settings.translationModel),
+          models?.translation.placement.device,
+        ),
+      );
+    }
+    final first = _modelLine(l, speech: true, text: speech.join('  /  '));
+    final second = _modelLine(
+      l,
+      speech: false,
+      text: translation.join('  /  '),
+    );
+    return LayoutBuilder(
+      key: const ValueKey('subtitle-queue-active-models'),
+      builder: (_, constraints) => constraints.maxWidth >= 800
+          ? Row(
+              children: [
+                Expanded(child: first),
+                const SizedBox(width: CbSpacing.lg),
+                Expanded(child: second),
+              ],
+            )
+          : Column(
+              children: [
+                first,
+                const SizedBox(height: CbSpacing.xs),
+                second,
+              ],
+            ),
+    );
+  }
+
   Widget _statusCard(AppLocalizations l) {
     final c = context.cbColors;
     final (label, color, icon) = _stateLook(l);
@@ -1571,10 +1735,9 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
         : _ruleCounts[scope]?[SubtitleBatchStatus.pending] ?? 0;
     final detail = [
       active.length > 1
-          ? '${l.subtitleQueueRunningCount(active.length)} · '
-                '${(progress * 100).floor()}%'
+          ? '${l.subtitleQueueRunningCount(active.length)} · ${_progressLabel(progress)}'
           : current != null
-          ? '${current.fileName} · ${(progress * 100).floor()}%'
+          ? '${_progressLabel(progress)} · ${current.fileName}'
           : waiting > 0
           ? l.subtitleQueueWaitingCount(waiting)
           : l.subtitleQueueAllDone,
@@ -1707,6 +1870,8 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
               ],
               if (running) ...[
                 const SizedBox(height: CbSpacing.md),
+                _activeModels(l, active),
+                const SizedBox(height: CbSpacing.sm),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(CbRadii.full),
                   child: LinearProgressIndicator(
@@ -1717,10 +1882,8 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                   ),
                 ),
               ],
-              if (resources != null) ...[
-                const SizedBox(height: CbSpacing.md),
-                resources,
-              ],
+              const SizedBox(height: CbSpacing.md),
+              resources,
             ],
           );
         },
@@ -1732,7 +1895,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
 
   /// Load attributable only to queue inference children. Global machine load
   /// stays separate for the automatic concurrency controller.
-  Widget? _resourceStrip(AppLocalizations l) {
+  Widget _resourceStrip(AppLocalizations l) {
     final monitor = _queue.queueResources;
     final auto = _parallelJobs == SubtitleBatchStore.autoParallelJobs;
     final speed = _queue.liveTotalSpeed;
@@ -1740,36 +1903,6 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
     final c = context.cbColors;
     final sample = monitor.latest;
     final meters = <Widget>[
-      if (auto && _runRequested)
-        Tooltip(
-          message: l.subtitleQueueAutoReason(_queue.autoScaler.reason.name),
-          child: Container(
-            key: const ValueKey('subtitle-queue-auto'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: c.accent.tint,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  PhosphorIconsLight.magicWand,
-                  size: 14,
-                  color: c.accent.text,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  [
-                    l.subtitleQueueAutoLimit(_queue.parallelLimit),
-                    l.subtitleQueueAutoReason(_queue.autoScaler.reason.name),
-                  ].where((t) => t.isNotEmpty).join(' · '),
-                  style: CbTypography.labelSm.copyWith(color: c.accent.text),
-                ),
-              ],
-            ),
-          ),
-        ),
       if (speed != null)
         Tooltip(
           key: const ValueKey('subtitle-queue-speed'),
@@ -1828,22 +1961,85 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
           ),
       ],
     ];
-    if (meters.isEmpty) return null;
+    final measuring = auto && _runRequested && _queue.runsJobs;
     return Column(
       key: const ValueKey('subtitle-queue-resources'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          l.subtitleQueueResources,
-          style: CbTypography.labelSm.copyWith(color: c.textSecondary),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l.subtitleQueueResources,
+                style: CbTypography.labelSm.copyWith(color: c.textSecondary),
+              ),
+            ),
+            const SizedBox(width: CbSpacing.sm),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) => Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (box.maxWidth >= 380) ...[
+                      Flexible(
+                        child: Text(
+                          l.subtitleQueueParallelJobs,
+                          style: CbTypography.labelSm.copyWith(
+                            color: c.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: CbSpacing.sm),
+                    ],
+                    Flexible(
+                      child: Builder(
+                        builder: (buttonContext) => CbButton(
+                          key: const ValueKey('subtitle-queue-parallel'),
+                          size: CbButtonSize.sm,
+                          icon: auto
+                              ? PhosphorIconsLight.magicWand
+                              : PhosphorIconsLight.stack,
+                          trailingIcon: PhosphorIconsLight.caretDown,
+                          label: measuring
+                              ? l.subtitleQueueAutoLimit(_queue.parallelLimit)
+                              : auto
+                              ? l.vpAuto
+                              : l.subtitleQueueParallelOption(_parallelJobs),
+                          tooltip: [
+                            l.subtitleQueueParallelJobs,
+                            l.subtitleQueueParallelHint,
+                            if (measuring)
+                              l.subtitleQueueAutoReason(
+                                _queue.autoScaler.reason.name,
+                              ),
+                          ].where((s) => s.isNotEmpty).join(' · '),
+                          onPressed: () => unawaited(
+                            showContextMenuPopup(
+                              context: context,
+                              globalPosition: _below(buttonContext),
+                              sections: _parallelSections(l),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: CbSpacing.sm),
-        Wrap(
-          spacing: CbSpacing.sm,
-          runSpacing: CbSpacing.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: meters,
-        ),
+        if (meters.isNotEmpty) ...[
+          const SizedBox(height: CbSpacing.sm),
+          Wrap(
+            spacing: CbSpacing.sm,
+            runSpacing: CbSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: meters,
+          ),
+        ],
       ],
     );
   }
@@ -2058,6 +2254,9 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
 
   Widget _ruleTile(AppLocalizations l, SubtitleBatchRule rule) {
     final c = context.cbColors;
+    final effective = _services == null
+        ? rule
+        : rule.effectiveModels(_services!.preferences);
     final sources = [
       ...rule.folders.map(pathlib.basename),
       if (rule.libraryIds.isNotEmpty)
@@ -2144,7 +2343,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                       ),
                     ),
                     Text(
-                      '${_language(l, rule.sourceLanguage)} → '
+                      '${_language(l, effective.sourceLanguage)} → '
                       '${_language(l, rule.targetLanguage, target: true)}'
                       ' · ${subtitleOutputModeLabel(l, rule.outputMode)}',
                       maxLines: 1,
@@ -2152,6 +2351,24 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                       style: CbTypography.caption.copyWith(
                         color: c.textTertiary,
                       ),
+                    ),
+                    const SizedBox(height: 4),
+                    if (rule.useGlobalModels)
+                      Text(
+                        l.subtitleRuleGlobalModels,
+                        style: CbTypography.caption.copyWith(
+                          color: c.accent.text,
+                        ),
+                      ),
+                    _modelLine(
+                      l,
+                      speech: true,
+                      text: _modelName(effective.speechModel),
+                    ),
+                    _modelLine(
+                      l,
+                      speech: false,
+                      text: _modelName(effective.translationModel),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -2546,12 +2763,15 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                           ),
                         const SizedBox(width: CbSpacing.sm),
                         SizedBox(
-                          width: 34,
-                          child: Text(
-                            '${(progress * 100).floor()}%',
-                            textAlign: TextAlign.right,
-                            style: CbTypography.caption.copyWith(
-                              color: c.textSecondary,
+                          width: 48,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              _progressLabel(progress),
+                              style: CbTypography.caption.copyWith(
+                                color: c.textSecondary,
+                              ),
                             ),
                           ),
                         ),
@@ -2651,7 +2871,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                   ),
                 ),
                 Text(
-                  ['${(progress * 100).floor()}%', ?_speedOf(job)].join(' · '),
+                  [_progressLabel(progress), ?_speedOf(job)].join(' · '),
                   style: CbTypography.caption.copyWith(color: c.textSecondary),
                 ),
               ],
@@ -2720,7 +2940,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
                     Text(
                       [
                         _statusLabel(l, job.status),
-                        '${(progress * 100).floor()}%',
+                        _progressLabel(progress),
                         ?_speedOf(job),
                       ].join(' · '),
                       maxLines: 1,
@@ -2815,7 +3035,7 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
       _statusLabel(l, job.status),
       if (running ||
           (job.status == SubtitleBatchStatus.pending && progress > 0))
-        '${(progress * 100).floor()}%',
+        _progressLabel(progress),
       ?_speedOf(job),
       '${_language(l, settings.sourceLanguage)} → '
           '${_language(l, settings.targetLanguage, target: true)}',

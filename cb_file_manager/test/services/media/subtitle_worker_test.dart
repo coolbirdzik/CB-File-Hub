@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ffi';
 
+import 'package:cb_file_manager/services/local_ai/model_placement.dart';
 import 'package:cb_file_manager/services/media/subtitle_worker.dart';
 import 'package:cb_file_manager/services/media/subtitle_batch/subtitle_batch_processes.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,7 +44,7 @@ Future<void> main(List<String> args) async {
       }
       if (gpu && args[0] == 'crash') exit(23);
       if (gpu && args[0] == 'wait') { await Completer<void>().future; }
-      stdout.writeln(jsonEncode({'id':event['id'],'protocol':1,'ready':true}));
+      stdout.writeln(jsonEncode({'id':event['id'],'protocol':1,'ready':true,'accelerated':gpu}));
     } else {
       if ((gpu && args[0] == 'compute-crash') || args[0] == 'compute-crash-all') exit(23);
       stdout.writeln(jsonEncode({'id':event['id'],'language':'ja','segments':[]}));
@@ -85,30 +86,42 @@ Future<void> main(List<String> args) async {
     },
   );
 
-  test(
-    'recognition process runs below the player CPU priority on Windows',
-    () async {
-      final w = worker('ready');
-      await w.start('model.bin');
-      final pid = w.processId!;
-      final handle = win.OpenProcess(
-        win.PROCESS_QUERY_LIMITED_INFORMATION,
-        false,
-        pid,
-      ).value;
-      expect(handle.isValid, isTrue);
-      try {
-        final priority = DynamicLibrary.open('kernel32.dll')
-            .lookupFunction<Uint32 Function(Pointer), int Function(Pointer)>(
-              'GetPriorityClass',
-            );
-        expect(priority(handle), win.BELOW_NORMAL_PRIORITY_CLASS);
-      } finally {
-        win.CloseHandle(handle);
-      }
-    },
-    skip: !Platform.isWindows,
-  );
+  for (final background in [true, false]) {
+    test(
+      'Windows recognition priority follows background=$background',
+      () async {
+        final w = SubtitleWorker(
+          executableOverride: dartExecutable(),
+          arguments: [fixture.path, 'ready', trace.path],
+          background: background,
+        );
+        workers.add(w);
+        await w.start('model.bin');
+        final pid = w.processId!;
+        final handle = win.OpenProcess(
+          win.PROCESS_QUERY_LIMITED_INFORMATION,
+          false,
+          pid,
+        ).value;
+        expect(handle.isValid, isTrue);
+        try {
+          final priority = DynamicLibrary.open('kernel32.dll')
+              .lookupFunction<Uint32 Function(Pointer), int Function(Pointer)>(
+                'GetPriorityClass',
+              );
+          expect(
+            priority(handle),
+            background
+                ? win.BELOW_NORMAL_PRIORITY_CLASS
+                : win.NORMAL_PRIORITY_CLASS,
+          );
+        } finally {
+          win.CloseHandle(handle);
+        }
+      },
+      skip: !Platform.isWindows,
+    );
+  }
 
   for (final mode in ['reject', 'crash']) {
     test(
@@ -150,15 +163,40 @@ Future<void> main(List<String> args) async {
     expect(w.processId, isNull);
     await starting;
   });
-  test('Nemotron selects its own runtime and starts on CPU', () async {
-    const model = 'nemotron-3.5-asr-streaming-0.6b.q8_0.gguf';
-    expect(
-      SubtitleWorker.runtimeForModel(model),
-      endsWith('subtitles/nemo/cb-subtitle-nemo-worker.exe'),
+  const nemo = 'nemotron-3.5-asr-streaming-0.6b.q8_0.gguf';
+  test(
+    'Nemotron requests GPU in its own runtime and reports it to the queue',
+    () async {
+      expect(
+        SubtitleWorker.runtimeForModel(nemo),
+        endsWith('subtitles/nemo/cb-subtitle-nemo-worker.exe'),
+      );
+      final pool = SubtitleWorkerPool(create: () => worker('ready'));
+      addTearDown(pool.drain);
+      final lease = pool.lease();
+      await lease.start(nemo);
+      expect(lease.gpuRequested, isTrue);
+      expect(lease.placement.device, ModelDevice.gpu);
+      expect(await trace.readAsLines(), ['true']);
+      await lease.stop();
+      expect(lease.placement.device, ModelDevice.unloaded);
+    },
+  );
+  test('Nemotron reports CPU fallback after GPU rejection', () async {
+    final w = worker('reject');
+    await w.start(nemo);
+    expect(w.placement.device, ModelDevice.fallback);
+    expect(await trace.readAsLines(), ['true', 'false']);
+  });
+  test('Nemotron still respects explicit CPU selection', () async {
+    final w = SubtitleWorker(
+      preferGpu: false,
+      executableOverride: dartExecutable(),
+      arguments: [fixture.path, 'ready', trace.path],
     );
-    final w = worker('ready');
-    await w.start(model);
-    expect(w.gpuRequested, isFalse);
+    workers.add(w);
+    await w.start(nemo);
+    expect(w.placement.device, ModelDevice.cpu);
     expect(await trace.readAsLines(), ['false']);
   });
   test(

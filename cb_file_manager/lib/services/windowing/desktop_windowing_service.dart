@@ -16,6 +16,7 @@ import 'desktop_window_process_launcher.dart';
 import 'window_startup_payload.dart';
 import 'windows_native_tab_drag_drop_service.dart';
 import '../torrent/torrent_launch_request.dart';
+import '../torrent/torrent_clipboard_watcher.dart';
 import '../desktop_integration/folder_launch_request.dart';
 import '../desktop_integration/windows_folder_elevation.dart';
 import '../torrent/torrent_service.dart';
@@ -86,6 +87,7 @@ class DesktopWindowingService {
   DesktopWindowingService()
     : _registryPort = _defaultRegistryPort,
       _allowE2EPeers = false,
+      _clipboardText = null,
       torrentService = null,
       torrentNotice = null;
 
@@ -95,12 +97,16 @@ class DesktopWindowingService {
     required this._registryPort,
     this.torrentService,
     this.torrentNotice,
+    this._clipboardText,
     String? windowRole,
   }) : _allowE2EPeers = true {
     if (windowRole != null) _windowRole = windowRole;
   }
   final TorrentService? torrentService;
   final TorrentBackgroundNotice? torrentNotice;
+  final Future<String?> Function()? _clipboardText;
+  TorrentClipboardWatcher? _clipboardWatcher;
+  int _clipboardRevision = 0;
   Future<void> _torrentLaunches = Future<void>.value();
   bool _restoringWorkspace = true;
   OpenTorrentLibrary? _pendingTorrentLibrary;
@@ -208,6 +214,9 @@ class DesktopWindowingService {
   }
 
   Future<void> dispose() async {
+    _clipboardRevision++;
+    _clipboardWatcher?.stop();
+    _clipboardWatcher = null;
     WindowsNativeTabDragDropService.onTabWindowMerged = null;
     WindowsNativeTabDragDropService.onTabWindowRevealed = null;
     if (_torrentLaunchPriority != null) {
@@ -462,6 +471,54 @@ class DesktopWindowingService {
             stackTrace: stack,
           );
         });
+  }
+
+  /// A detached window can edit the preference. Only the registry owner
+  /// reads the clipboard, including after it takes over from a closed window.
+  Future<void> refreshTorrentClipboard() async {
+    if (_registryServer == null) {
+      if (_peerServer != null) {
+        await _sendRegistryMessage({'type': 'refresh_torrent_clipboard'});
+      }
+      return;
+    }
+    final service =
+        torrentService ??
+        (locator.isRegistered<TorrentService>()
+            ? locator<TorrentService>()
+            : null);
+    if (service == null ||
+        const bool.fromEnvironment('CB_E2E') ||
+        (_allowE2EPeers && _clipboardText == null)) {
+      return;
+    }
+    final revision = ++_clipboardRevision;
+    _clipboardWatcher?.stop();
+    _clipboardWatcher = null;
+    try {
+      if (!await service.shouldWatchClipboard() ||
+          revision != _clipboardRevision) {
+        return;
+      }
+      _clipboardWatcher = TorrentClipboardWatcher(
+        readText: _clipboardText,
+        onMagnet: (link) async {
+          await service.initialize();
+          // Copying a library entry must not start a stopped or indexed task.
+          if (await service.repository.get(link.hash) != null ||
+              revision != _clipboardRevision ||
+              !service.watchClipboard) {
+            return;
+          }
+          await receiveBackgroundTorrents([link.uri]);
+        },
+      )..start();
+    } catch (error) {
+      AppLogger.warning(
+        'Could not start torrent clipboard monitoring',
+        error: error,
+      );
+    }
   }
 
   /// Handles both cold launches and sources forwarded by a running window.
@@ -1243,6 +1300,7 @@ class DesktopWindowingService {
         shared: true,
       );
       _registrySub = _registryServer!.listen(_handleRegistryConnection);
+      unawaited(refreshTorrentClipboard());
       _registryCleanupTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         _cleanupRegistry();
       });
@@ -1292,6 +1350,15 @@ class DesktopWindowingService {
 
   void _handleRegistryMessage(Socket socket, Map<String, dynamic> message) {
     final type = message['type'];
+    if (type == 'refresh_torrent_clipboard') {
+      // The message never supplies the preference or any clipboard contents.
+      unawaited(
+        refreshTorrentClipboard().then(
+          (_) => _writeJsonLine(socket, {'type': 'ok'}),
+        ),
+      );
+      return;
+    }
     if (type == 'register') {
       final windowId = (message['windowId'] as String?) ?? '';
       final port = (message['port'] as int?) ?? 0;

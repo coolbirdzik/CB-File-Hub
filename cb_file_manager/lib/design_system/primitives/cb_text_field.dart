@@ -14,8 +14,8 @@ import 'cb_decorations.dart';
 /// along the floating label, the animated underline and a 48px minimum height
 /// that cannot be fully overridden — all of which are unmistakably Material
 /// and all of which are wrong for a dense desktop app. Here the label sits
-/// above the field, the field is 32px, and the chrome is flat: a tonal fill
-/// with a bottom accent indicator on focus (see [CbDecorations.field]).
+/// above the field. The 32px control gets its fill and focus indicator from
+/// [CbDecorations.field].
 class CbTextField extends StatefulWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as pathlib;
 
 import '../subtitle_preferences.dart';
+import '../subtitle_services.dart';
 
 /// Lifecycle of one queued video.
 enum SubtitleBatchStatus {
@@ -32,6 +33,7 @@ List<SubtitleFileMode> get subtitleBatchOutputModes => [
 /// change half-finished work.
 class SubtitleBatchSettings {
   final String speechModel;
+  final SubtitleVad vad;
   final String sourceLanguage;
   final String translationModel;
   final String targetLanguage;
@@ -43,6 +45,7 @@ class SubtitleBatchSettings {
 
   const SubtitleBatchSettings({
     required this.speechModel,
+    this.vad = SubtitleVad.silero,
     required this.sourceLanguage,
     required this.translationModel,
     required this.targetLanguage,
@@ -60,10 +63,12 @@ class SubtitleBatchSettings {
     targetLanguage,
     bilingual,
     outputMode.name,
+    if (vad.forModel(speechModel) != SubtitleVad.silero) vad.name,
   ].join('|');
 
   Map<String, Object?> toJson() => {
     'speech': speechModel,
+    if (vad != SubtitleVad.silero) 'vad': vad.name,
     'source': sourceLanguage,
     'translation': translationModel,
     'target': targetLanguage,
@@ -75,6 +80,7 @@ class SubtitleBatchSettings {
   factory SubtitleBatchSettings.fromJson(Map<String, Object?> json) =>
       SubtitleBatchSettings(
         speechModel: json['speech'] as String? ?? 'whisper/small',
+        vad: SubtitleVad.parse(json['vad']),
         sourceLanguage: json['source'] as String? ?? 'auto',
         translationModel:
             json['translation'] as String? ?? 'tencent/Hy-MT2-1.8B-GGUF',
@@ -108,7 +114,11 @@ class SubtitleBatchRule {
   /// it matches names that contain the text. Empty matches everything.
   final String namePattern;
 
+  /// Keep the rule's own choices so unlinking restores them.
+  final bool useGlobalModels;
+
   final String speechModel;
+  final SubtitleVad vad;
   final String sourceLanguage;
   final String translationModel;
 
@@ -127,7 +137,9 @@ class SubtitleBatchRule {
     this.recursive = true,
     this.extensions = const [],
     this.namePattern = '',
+    this.useGlobalModels = false,
     required this.speechModel,
+    this.vad = SubtitleVad.silero,
     required this.sourceLanguage,
     required this.translationModel,
     required this.targetLanguage,
@@ -143,6 +155,7 @@ class SubtitleBatchRule {
   }) => SubtitleBatchRule(
     name: name,
     speechModel: prefs.speechModel,
+    vad: prefs.vad,
     sourceLanguage: prefs.resolvedSourceLanguage,
     translationModel: prefs.translationModel,
     targetLanguage: prefs.targetLanguage,
@@ -151,8 +164,35 @@ class SubtitleBatchRule {
 
   bool get hasSources => folders.isNotEmpty || libraryIds.isNotEmpty;
 
+  /// Resolve only model-related choices. The language pair, output and
+  /// filters belong to the rule, even when the player's models change.
+  SubtitleBatchRule effectiveModels(SubtitlePreferences preferences) {
+    if (!useGlobalModels) return this;
+    final speech = preferences.speechModel;
+    final languages = subtitleSourceLanguagesFor(speech);
+    final source = languages.containsKey(sourceLanguage)
+        ? sourceLanguage
+        : subtitleModelDetectsLanguage(speech)
+        ? 'auto'
+        : languages.keys.first;
+    return copyWith(
+      speechModel: speech,
+      translationModel: preferences.translationModel,
+      vad: preferences.vad.forModel(speech),
+      sourceLanguage: source,
+    );
+  }
+
+  Future<SubtitleBatchSettings> resolveForQueue(String appLanguage) async {
+    if (!useGlobalModels) return resolve(appLanguage);
+    final preferences = (await SubtitleServices.load()).preferences;
+    await preferences.refresh();
+    return effectiveModels(preferences).resolve(appLanguage);
+  }
+
   SubtitleBatchSettings resolve(String appLanguage) => SubtitleBatchSettings(
     speechModel: speechModel,
+    vad: vad.forModel(speechModel),
     sourceLanguage: sourceLanguage,
     translationModel: translationModel,
     targetLanguage: targetLanguage == SubtitlePreferences.followApp
@@ -192,7 +232,9 @@ class SubtitleBatchRule {
     bool? recursive,
     List<String>? extensions,
     String? namePattern,
+    bool? useGlobalModels,
     String? speechModel,
+    SubtitleVad? vad,
     String? sourceLanguage,
     String? translationModel,
     String? targetLanguage,
@@ -208,7 +250,9 @@ class SubtitleBatchRule {
     recursive: recursive ?? this.recursive,
     extensions: extensions ?? this.extensions,
     namePattern: namePattern ?? this.namePattern,
+    useGlobalModels: useGlobalModels ?? this.useGlobalModels,
     speechModel: speechModel ?? this.speechModel,
+    vad: vad ?? this.vad,
     sourceLanguage: sourceLanguage ?? this.sourceLanguage,
     translationModel: translationModel ?? this.translationModel,
     targetLanguage: targetLanguage ?? this.targetLanguage,
@@ -225,7 +269,9 @@ class SubtitleBatchRule {
     'recursive': recursive,
     'extensions': extensions,
     'pattern': namePattern,
+    if (useGlobalModels) 'useGlobalModels': true,
     'speech': speechModel,
+    if (vad != SubtitleVad.silero) 'vad': vad.name,
     'source': sourceLanguage,
     'translation': translationModel,
     'target': targetLanguage,
@@ -244,6 +290,8 @@ class SubtitleBatchRule {
         recursive: json['recursive'] as bool? ?? true,
         extensions: [...?(json['extensions'] as List?)?.whereType<String>()],
         namePattern: json['pattern'] as String? ?? '',
+        useGlobalModels: json['useGlobalModels'] == true,
+        vad: SubtitleVad.parse(json['vad']),
         speechModel: json['speech'] as String? ?? 'whisper/small',
         sourceLanguage: json['source'] as String? ?? 'auto',
         translationModel:

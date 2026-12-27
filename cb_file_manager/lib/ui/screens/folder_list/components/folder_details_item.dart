@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:cb_file_manager/bloc/selection/selection.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../components/common/file_browser_options_scope.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -162,7 +164,21 @@ class _FolderDetailsItemState extends State<FolderDetailsItem> {
       return;
     }
 
-    // Use the shared folder context menu
+    final selection = context.read<SelectionBloc?>();
+    final paths = selection?.state.allSelectedPaths;
+    if (selection != null &&
+        paths != null &&
+        paths.length > 1 &&
+        paths.contains(widget.folder.path)) {
+      showMultipleFilesContextMenu(
+        context: context,
+        selectedPaths: paths,
+        globalPosition: globalPosition,
+        onClearSelection: () => selection.add(ClearSelection()),
+      );
+      return;
+    }
+
     showFolderContextMenu(
       context: context,
       folder: widget.folder,

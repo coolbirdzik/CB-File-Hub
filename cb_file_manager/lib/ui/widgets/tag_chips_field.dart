@@ -80,7 +80,7 @@ class TagChipsField extends StatelessWidget {
                 hierarchyManager: TagHierarchyManager.instance,
               ),
           decoration: InputDecoration(
-            filled: false,
+            filled: CbDecorations.desktop,
             hintText: scope != null
                 ? l10n.childTagHint(scope)
                 : hintText ?? l10n.enterTagName,
@@ -101,16 +101,20 @@ class TagChipsField extends StatelessWidget {
             suffixIconConstraints: const BoxConstraints(
               minWidth: CbSizes.controlXs,
             ),
-            border: const UnderlineInputBorder(),
-            enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: colors.strokeSubtle),
-            ),
-            focusedBorder: UnderlineInputBorder(
-              borderSide: BorderSide(
-                color: colors.accent.base,
-                width: CbStrokes.emphasis,
-              ),
-            ),
+            border: CbDecorations.desktop ? null : const UnderlineInputBorder(),
+            enabledBorder: CbDecorations.desktop
+                ? null
+                : UnderlineInputBorder(
+                    borderSide: BorderSide(color: colors.strokeSubtle),
+                  ),
+            focusedBorder: CbDecorations.desktop
+                ? null
+                : UnderlineInputBorder(
+                    borderSide: BorderSide(
+                      color: colors.accent.base,
+                      width: CbStrokes.emphasis,
+                    ),
+                  ),
           ),
           style: CbTypography.bodyLg,
           onChanged: (updated) {

@@ -170,6 +170,47 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleSource => 'Audio language';
   @override
+  String aiSubtitleVadScore(String falseAlarm, String miss) =>
+      'False alarms $falseAlarm% · Missed speech $miss%\nFireRedTeam · FLEURS-VAD-102. Higher F1 means better speech detection. Subtitle timing may vary.';
+  @override
+  String get aiSubtitleVad => 'Speech detection (VAD)';
+  @override
+  String get aiSubtitleVadBuiltIn => 'Built into the recognizer';
+  @override
+  String get aiSubtitleVadBuiltInHint =>
+      'Nemotron provides its own timing. Select Whisper, Cohere or Qwen3-ASR to change VAD. The previous VAD selection is retained.';
+  @override
+  String get aiSpeechRuntime =>
+      'The shared runtime downloads automatically (up to 32 MB). Windows x64 tries GPU acceleration first. VAD supplies cue times.';
+  @override
+  String get aiSpeechRanking => 'Model rankings';
+  @override
+  String get aiSpeechAverage => '14-language average';
+  @override
+  String get aiSpeechJapanese => 'Japanese · CER';
+  @override
+  String get aiSpeechVietnamese => 'Vietnamese · WER';
+  @override
+  String get aiOriginalSpeechError => 'Original model error';
+  @override
+  String get aiSpeechComparisonHint =>
+      'WER counts word errors and CER counts character errors. Lower is better. Compare only the same dataset, language and metric. Quantized results can differ.';
+  @override
+  String get aiShortEnglish => 'English · short clips';
+  @override
+  String get aiSpeechErrorHint =>
+      'Cohere · FLEURS · 6 original models. Lower error is better. CER counts character errors and WER counts word errors.';
+  @override
+  String get aiSpeechCandidate => 'Q8 available';
+  @override
+  String get aiSpeechReference => 'Reference';
+  @override
+  String get aiSpeechAvailability =>
+      'Cohere measured these six original models. The Q8 downloads include the audio encoder. VAD sets the cue times. Scores can change after quantization.';
+  @override
+  String get aiSubtitleTenHint =>
+      'TEN VAD separates speech at long pauses. It may miss quiet words.';
+  @override
   String get aiSubtitleTarget => 'Subtitle language';
   @override
   String get aiSubtitleFollowApp => 'Follow app language';
@@ -288,7 +329,7 @@ class EnglishLocalizations implements AppLocalizations {
   String get aiModelQuality => 'Quality';
   @override
   String get aiModelPerformanceHint =>
-      'Speed and quality compare models of the same step. Real speed depends on your CPU and GPU; RAM is an estimate.';
+      'Ranked by estimated quality out of 5. Ties favor lower mean FLEURS error, then models without that result, then speed and smaller downloads.';
   @override
   String get aiModelRemoveFailed =>
       'Could not remove this model. Close apps using it and retry.';
@@ -412,6 +453,12 @@ class EnglishLocalizations implements AppLocalizations {
       'Allow photo and video access to show your device albums.';
   @override
   String get deviceMediaManageAccess => 'Choose more photos and videos';
+  @override
+  String get torrentWatchClipboard =>
+      'Automatically add magnet links from the clipboard';
+  @override
+  String get torrentWatchClipboardHint =>
+      'While the app is running, add newly copied links without asking. Uses the default folder and start setting.';
   @override
   String get torrentReceiveInBackground =>
       'Add opened torrents in the background';
@@ -3689,6 +3736,8 @@ class EnglishLocalizations implements AppLocalizations {
   String failedToMoveImageToTrashWithError(String error) =>
       'Failed to move image to trash: $error';
   @override
+  String get copyPath => 'Copy path';
+  @override
   String get copiedPathToClipboard => 'Copied path to clipboard';
   @override
   String get unableToOpenWithExternalApp => 'Unable to open with external app';
@@ -6365,6 +6414,31 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get vpVideoSettings => 'Video Settings';
   @override
+  String get vpPerformanceOverlay => 'Performance overlay';
+  @override
+  String get vpAsrModel => 'Speech';
+  @override
+  String get vpMtModel => 'Translation';
+  @override
+  String get vpOnGpu => 'Loaded on GPU';
+  @override
+  String get vpLayerCount => 'layers';
+  @override
+  String get vpEncoder => 'Encoder';
+  @override
+  String get vpCpuFallback => 'CPU fallback';
+  @override
+  String get vpWarmingGpu => 'CPU · GPU warming up';
+  @override
+  String get vpNotLoaded => 'Not loaded';
+  @override
+  String get vpLoadingModel => 'Loading…';
+  @override
+  String get vpDeviceUnknown => 'Loaded · device unknown';
+  @override
+  String get vpPerformanceHint =>
+      'Show FPS, CPU, RAM and which subtitle models are loaded on the GPU.';
+  @override
   String get vpReset => 'Reset';
   @override
   String get vpResetToDefault => 'Reset to Default';
@@ -7921,6 +7995,14 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get subtitleQueueClearFinished => 'Clear finished';
   @override
+  String get subtitleQueueClearAll => 'Clear entire queue';
+  @override
+  String subtitleQueueClearAllConfirm(int count) =>
+      'Stop running jobs and remove all $count jobs across all rules, including hidden jobs? Videos, SRT files, model metadata, cache and rules will be kept.';
+  @override
+  String get subtitleQueueNoMatchingModels =>
+      'No matching model metadata was found for this SRT.';
+  @override
   String get subtitleQueueCleanGenerated => 'Clean generated subtitles';
   @override
   String get subtitleQueueCleanPause =>
@@ -8014,6 +8096,8 @@ class EnglishLocalizations implements AppLocalizations {
   String get subtitleRuleAutoDetect => 'Auto detect';
   @override
   String get subtitleRuleFollowApp => 'Follow app language';
+  @override
+  String get subtitleRuleGlobalModels => 'Use global model settings';
   @override
   String subtitleQueueWaitingCount(int count) => '$count videos waiting';
   @override

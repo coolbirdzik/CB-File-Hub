@@ -169,6 +169,47 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleSource => 'Ngôn ngữ audio';
   @override
+  String aiSubtitleVadScore(String falseAlarm, String miss) =>
+      'Báo nhầm $falseAlarm% · Bỏ sót lời nói $miss%\nFireRedTeam · FLEURS-VAD-102. F1 càng cao, khả năng phát hiện lời nói càng tốt. Độ khớp thời gian phụ đề có thể khác.';
+  @override
+  String get aiSubtitleVad => 'Phát hiện giọng nói (VAD)';
+  @override
+  String get aiSubtitleVadBuiltIn => 'Tích hợp trong model';
+  @override
+  String get aiSubtitleVadBuiltInHint =>
+      'Nemotron tự xác định thời gian lời thoại. Chọn Whisper, Cohere hoặc Qwen3-ASR để đổi VAD. Ứng dụng vẫn giữ lựa chọn VAD trước đó.';
+  @override
+  String get aiSpeechRuntime =>
+      'Ứng dụng tự tải bộ xử lý dùng chung (tối đa 32 MB). Windows x64 ưu tiên GPU. VAD xác định thời gian phụ đề.';
+  @override
+  String get aiSpeechRanking => 'Xếp hạng model';
+  @override
+  String get aiSpeechAverage => 'Trung bình 14 ngôn ngữ';
+  @override
+  String get aiSpeechJapanese => 'Tiếng Nhật · CER';
+  @override
+  String get aiSpeechVietnamese => 'Tiếng Việt · WER';
+  @override
+  String get aiOriginalSpeechError => 'Tỷ lệ lỗi bản gốc';
+  @override
+  String get aiSpeechComparisonHint =>
+      'WER tính theo từ, CER tính theo ký tự. Tỷ lệ càng thấp càng tốt. Chỉ so cùng bộ dữ liệu, ngôn ngữ và cách đo. Bản nén có thể cho kết quả khác.';
+  @override
+  String get aiShortEnglish => 'Tiếng Anh · đoạn ngắn';
+  @override
+  String get aiSpeechErrorHint =>
+      'Cohere · FLEURS · 6 model gốc. Tỷ lệ lỗi càng thấp càng tốt. CER tính lỗi theo ký tự, WER tính lỗi theo từ.';
+  @override
+  String get aiSpeechCandidate => 'Có bản Q8';
+  @override
+  String get aiSpeechReference => 'Tham khảo';
+  @override
+  String get aiSpeechAvailability =>
+      'Cohere đo 6 model gốc. Bản Q8 gồm cả bộ mã hóa âm thanh và dùng VAD để căn thời gian. Tỷ lệ lỗi có thể thay đổi sau khi nén model.';
+  @override
+  String get aiSubtitleTenHint =>
+      'TEN VAD tách lời thoại ở những khoảng nghỉ dài. Có thể bỏ sót lời nói nhỏ.';
+  @override
   String get aiSubtitleTarget => 'Ngôn ngữ phụ đề';
   @override
   String get aiSubtitleFollowApp => 'Theo ngôn ngữ ứng dụng';
@@ -286,7 +327,7 @@ class VietnameseLocalizations implements AppLocalizations {
   String get aiModelQuality => 'Chất lượng';
   @override
   String get aiModelPerformanceHint =>
-      'Tốc độ và chất lượng là so sánh giữa các model cùng bước. Tốc độ thực tế tùy CPU/GPU của máy; RAM là ước tính.';
+      'Xếp theo chất lượng ước tính trên thang 5. Khi bằng điểm, ưu tiên model có số liệu FLEURS và ít lỗi hơn, sau đó ưu tiên bản nhanh và nhẹ hơn.';
   @override
   String get aiModelRemoveFailed =>
       'Không xóa được model. Đóng ứng dụng đang dùng model rồi thử lại.';
@@ -361,6 +402,11 @@ class VietnameseLocalizations implements AppLocalizations {
       'Cho phép truy cập ảnh và video để hiển thị album trên máy.';
   @override
   String get deviceMediaManageAccess => 'Chọn thêm ảnh và video';
+  @override
+  String get torrentWatchClipboard => 'Tự thêm liên kết magnet từ bộ nhớ tạm';
+  @override
+  String get torrentWatchClipboardHint =>
+      'Khi ứng dụng đang chạy, tự thêm liên kết vừa sao chép mà không hỏi lại. Dùng thư mục mặc định và tùy chọn tải ngay đã lưu.';
   @override
   String get torrentReceiveInBackground => 'Thêm torrent ngầm khi mở';
   @override
@@ -3670,6 +3716,8 @@ class VietnameseLocalizations implements AppLocalizations {
   String failedToMoveImageToTrashWithError(String error) =>
       'Không thể chuyển ảnh vào thùng rác: $error';
   @override
+  String get copyPath => 'Sao chép đường dẫn';
+  @override
   String get copiedPathToClipboard => 'Đã sao chép đường dẫn';
   @override
   String get unableToOpenWithExternalApp =>
@@ -6348,6 +6396,31 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get vpVideoSettings => 'Cài đặt video';
   @override
+  String get vpPerformanceOverlay => 'Hiện thông số hiệu năng';
+  @override
+  String get vpAsrModel => 'Nhận dạng';
+  @override
+  String get vpMtModel => 'Dịch';
+  @override
+  String get vpOnGpu => 'Đã nạp lên GPU';
+  @override
+  String get vpLayerCount => 'lớp';
+  @override
+  String get vpEncoder => 'Mã hóa âm thanh';
+  @override
+  String get vpCpuFallback => 'CPU dự phòng';
+  @override
+  String get vpWarmingGpu => 'CPU · GPU đang khởi động';
+  @override
+  String get vpNotLoaded => 'Chưa nạp';
+  @override
+  String get vpLoadingModel => 'Đang nạp…';
+  @override
+  String get vpDeviceUnknown => 'Đã nạp · chưa rõ thiết bị';
+  @override
+  String get vpPerformanceHint =>
+      'Xem FPS, CPU, RAM và model phụ đề nào đã nạp lên GPU.';
+  @override
   String get vpReset => 'Đặt lại';
   @override
   String get vpResetToDefault => 'Đặt lại mặc định';
@@ -7902,6 +7975,14 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get subtitleQueueClearFinished => 'Xoá mục đã xong';
   @override
+  String get subtitleQueueClearAll => 'Dọn toàn bộ hàng đợi';
+  @override
+  String subtitleQueueClearAllConfirm(int count) =>
+      'Dừng các tác vụ đang chạy và gỡ cả $count tác vụ của mọi quy tắc, kể cả các mục đang ẩn? Video, tệp SRT, thông tin mô hình, bộ nhớ đệm và quy tắc vẫn được giữ lại.';
+  @override
+  String get subtitleQueueNoMatchingModels =>
+      'Không tìm thấy thông tin mô hình khớp với tệp SRT này.';
+  @override
   String get subtitleQueueCleanGenerated => 'Dọn phụ đề đã tạo';
   @override
   String get subtitleQueueCleanPause =>
@@ -7995,6 +8076,8 @@ class VietnameseLocalizations implements AppLocalizations {
   String get subtitleRuleAutoDetect => 'Tự nhận diện';
   @override
   String get subtitleRuleFollowApp => 'Theo ngôn ngữ ứng dụng';
+  @override
+  String get subtitleRuleGlobalModels => 'Dùng cấu hình model chung';
   @override
   String subtitleQueueWaitingCount(int count) => '$count video đang chờ';
   @override

@@ -227,6 +227,71 @@ void main() {
     await settle(tester);
   });
 
+  for (final batch in [false, true]) {
+    testWidgets(
+      'typing keeps the picker stable and Save commits the draft (batch=$batch)',
+      (tester) async {
+        final paths = batch ? [first, second] : [first];
+        await tester.runAsync(() async {
+          await TagManager.setTags(first, [], notify: false);
+          await TagManager.setTags(second, [], notify: false);
+          await TagManager.setTags('seed', [
+            'suggest-alpha',
+            'suggest-alpine',
+          ], notify: false);
+        });
+        await tester.pumpWidget(
+          app(
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () {
+                  if (batch) {
+                    showBatchAddTagDialog(context, paths);
+                  } else {
+                    showAddTagToFileDialog(context, first);
+                  }
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await settle(tester);
+        final picker = find.byType(TagEditorPicker);
+        final initial = tester.widget<TagEditorPicker>(picker);
+        final input = find.descendant(
+          of: find.byType(ChipsInput<String>),
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(input, 'suggest-al');
+        await settle(tester);
+        final popup = find.text('Suggested tags');
+        final heading = tester.element(popup);
+        await tester.enterText(input, 'suggest-alp');
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.element(popup), same(heading));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.widget<TagEditorPicker>(picker), same(initial));
+        await tester.enterText(input, 'unsent-draft');
+        await tester.tap(find.text('Save'));
+        await settle(tester);
+        expect(picker, findsNothing);
+        await tester.runAsync(() async {
+          final db = DatabaseManager.getInstance();
+          for (final path in paths) {
+            expect(await db.getTagsForFile(path), ['unsent-draft']);
+            await TagManager.setTags(path, [], notify: false);
+          }
+          await TagManager.setTags('seed', [], notify: false);
+        });
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester);
+      },
+    );
+  }
+
   for (final mode in ['bottom', 'modal', 'batch modal']) {
     testWidgets('tag tabs preserve the browser in $mode mode', (tester) async {
       await tester.binding.setSurfaceSize(const Size(380, 520));

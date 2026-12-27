@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:cb_file_manager/helpers/ui/frame_timing_optimizer.dart';
 import 'tab_manager.dart';
 import 'tab_data.dart';
+import 'tab_icon.dart';
 import 'tab_paths.dart';
 import 'tab_content_overlay.dart';
 import 'tab_focus_gate.dart';
@@ -1275,12 +1276,8 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
                                                                             6,
                                                                       ),
                                                                     ],
-                                                                    Icon(
-                                                                      tab.isPinned
-                                                                          ? PhosphorIconsLight.pushPin
-                                                                          : tab.icon ??
-                                                                                PhosphorIconsLight.folder,
-                                                                      size: 16,
+                                                                    TabDestinationIcon(
+                                                                      tab,
                                                                     ),
                                                                     const SizedBox(
                                                                       width: 8,

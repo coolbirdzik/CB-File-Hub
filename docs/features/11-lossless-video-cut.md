@@ -19,17 +19,21 @@ Files opened through a filesystem path (including an OS-mounted share) work.
    unwanted segments with X; at least one segment remains.
 4. Choose separate files or joined segments, and source format, MKV or MP4.
    Open **Export options** in the footer to change these settings, embedded
-   subtitles, or file dates. The footer summarizes the selected settings.
-   The date selector defaults to **Export time**. Choose **Keep source file dates**
+   subtitles, or file dates. Wide windows summarize the settings beside
+   the options button. Its tooltip also shows the summary in narrow players.
+   The editor defaults to **Keep source file dates**
    to give every output the original file's modification date, plus its creation
    date on Windows. This helps the source and numbered clips stay together when
-   sorting by date, especially with **Export here**. The choice also applies to
+   sorting by date, especially when exporting beside the source. Select
+   **Export time** for fresh dates. The choice also applies to
    joined outputs and exports to another folder.
-5. Choose **Export losslessly** (one segment) or **Export N segments**, then
-   choose **Export here** to save directly beside the source video, or
-   **Choose another folder** to open the folder picker. The dialog shows the
-   source folder before exporting. Other-folder exports keep the existing
-   `CB-cuts-*` subfolder layout; in-place exports leave no result subfolder.
+5. The editor footer shows the output folder, initially the video's own folder.
+   Use **Choose another folder** (the open-folder icon in small windows) to
+   change it. Cancelling keeps the previous choice. The reset arrow restores
+   the source folder. Selecting the source folder also restores in-place mode.
+   A different folder gets a unique `CB-cuts-*` subfolder for each export.
+6. Choose **Export losslessly** or **Export N segments** to start immediately.
+   In-place exports leave no result subfolder.
    For example, two segments from `holiday.mp4` produce `holiday_1.mp4` and
    `holiday_2.mp4`. The separate-files button shows the number of segments to
    export. Segment rows preview each filename. Completed results list every
@@ -46,8 +50,11 @@ the completed result list also opens a new tab focused on that particular file.
 The filename travels with the folder through local tab creation, peer IPC and
 new-window startup, using the browser's existing highlighted-file behavior.
 
-The editor uses a compact panel up to 960 px wide. Range editing and the segment
-list sit side by side when space permits, and stack in narrow players. I/O
+The editor expands to 1160 px wide and grows with its contents up to 72% of
+the player height on larger screens. Short players reserve 80 px for the
+toolbar and margins. Range editing and the segment list sit side by side when
+space permits, and stack in narrow players. The selected segment has a tinted
+background and outline. The destination has its own row above the actions. I/O
 buttons sit inside their timecode fields, moving beside the range title in
 narrow layouts so the complete timecodes remain readable. The segment list scrolls independently
 and newly added segments scroll into view; export options expand only on request.
@@ -89,9 +96,9 @@ only generated relative filenames, so user path quoting cannot alter it.
 Separate exports use generated ASCII staging names internally and are renamed
 to `<source basename>_1.<ext>`, `_2`, etc. after processing. This keeps Unicode,
 apostrophes and other source-name characters out of the concat manifest.
-In-place export also uses a fresh staging directory on the destination volume.
+In-place export uses a fresh staging directory on the destination volume.
 After all segments finish, it exclusively reserves free final filenames and
-renames completed files over those owned reservations. Existing files, folders
+moves staged files directly over those owned reservations. Existing files, folders
 and links are skipped. Normal failure/cancellation removes only this export's
 staging directory and reserved/published files; cleanup errors are reported.
 
@@ -152,7 +159,7 @@ its error reaches the caller and its partial outputs are cleaned up.
 From `cb_file_manager/`:
 
 ```powershell
-flutter test test/services/media/lossless_cut_service_test.dart test/ui/components/video/video_cut_panel_test.dart
+flutter test test/services/media/lossless_cut_service_test.dart test/ui/components/video/video_cut_panel_test.dart test/ui/components/video/video_cut_export_location_test.dart test/ui/components/video/video_cut_panel_layout_test.dart
 ```
 
 The service tests use the checkout's Windows FFmpeg/ffprobe binaries when
@@ -164,9 +171,9 @@ unique result folders, and cleanup after container/startup failures. These are
 unit/service tests; they do not launch the application or run the desktop E2E
 runner.
 In-place fixtures cover source-folder output, existing filename/folder
-collisions, merged naming, cancellation, and concurrent exports; dialog widget
-tests cover choosing either destination and cancelling.
-Date-mode fixtures check fresh dates by default, original modification/Windows
+collisions, merged naming, cancellation, and concurrent exports. Widget tests
+cover the initial folder, choosing a different folder, cancellation and reset.
+Date-mode fixtures check the service's default of fresh dates, original modification/Windows
 creation dates for separate and joined exports in both destination layouts,
 and unchanged source dates. A widget check covers switching date modes.
 

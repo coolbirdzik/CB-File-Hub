@@ -13,14 +13,37 @@ recommendation, speed tier, size, license, install state and an install button),
 least 560 px wide, stacked in the 520 px player dialog; bilingual switch) and
 the subtitle cache. Each model dropdown lists sizes and marks installed models.
 
+Find **Speech detection (VAD)** below the speech model in Settings or the
+player. Detectors are ranked by descending F1 among those available on this
+platform. On Windows, macOS and Linux, try **FireRedVAD** when captions appear
+before speech across long pauses. **Silero VAD** remains the default. Windows
+x64 also offers **TEN VAD**. A detector can miss short or quiet replies.
+Switching detectors restarts recognition and
+uses a separate cache. To replace a previous SRT, regenerate the subtitles.
+New queue rules inherit this setting. Change it per rule under **Advanced
+settings**. Rules saved without a detector use Silero. Nemotron uses its own
+word timing. Its disabled VAD field explains how to change detectors.
+Selecting Whisper again restores the previous detector.
+
+The menu shows [FireRedTeam's FLEURS-VAD-102 results](https://github.com/FireRedTeam/FireRedVAD)
+across 102 languages. Higher F1 and lower false alarm and miss rates are better.
+These scores measure speech detection. Subtitle timing also depends on the
+recognizer, the recording and the app's grouping thresholds.
+
+| Detector | F1 | False alarm | Miss |
+| --- | ---: | ---: | ---: |
+| FireRedVAD | 97.57% | 2.69% | 3.62% |
+| Silero | 95.95% | 9.41% | 3.95% |
+| TEN | 95.19% | 15.47% | 2.95% |
+
 Language names use English and sort A–Z in both selectors. Audio offers the full
 Whisper language list: 99 for Tiny/Base/Small and 100 for the Large v3 family,
-which adds Cantonese. Kotoba Whisper is Japanese-only: Auto detect is hidden and
-the audio language resolves to Japanese, whatever was stored. Translation
-targets use their own model's list. Auto detect and Follow app language remain
+which adds Cantonese. Single-language models hide Auto detect and select
+Japanese for Kotoba, Vietnamese for PhoWhisper and English for Distil-Whisper.
+Translation targets use a separate list. Auto detect and Follow app language remain
 at the top.
 
-Japanese (`ja`) is available as an audio language with every speech model and as
+Japanese (`ja`) is available with Kotoba, multilingual Whisper, Cohere, Qwen3-ASR and Nemotron and as
 a subtitle target. Use the search icon beside either language selector and type
 `Japanese` or `ja`. For Japanese audio with Vietnamese subtitles, choose
 **Audio language → Japanese** and **Subtitle language → Vietnamese**; both speech
@@ -39,8 +62,7 @@ while emitting only the requested chunk. This improves Japanese
 detection when short windows contain too little speech; music and silent intros
 can still be ambiguous. Choose **Japanese** explicitly when the audio language
 is known. Silence detection only measures the requested chunk, so later speech
-does not create subtitles in an earlier silent interval. Earlier Auto cache keys
-are invalidated by this pipeline change; explicit-language cache remains reusable.
+does not create subtitles in an earlier silent interval.
 
 The subtitle target defaults to **Follow app language**. An explicit target
 persists independently; bilingual display optionally retains the recognized text.
@@ -65,42 +87,116 @@ for commercial use, pinned by SHA-256 and size):
 | Speech | Whisper Large v3 Turbo | 1.62 GB | MIT | Most accurate |
 | Speech | Whisper Large v3 Q5_0 | 1.08 GB | MIT | Most accurate |
 | Speech | Kotoba Whisper v2.0 Q5_0 (Japanese only) | 538 MB | Apache 2.0 | Balanced |
+| Speech | PhoWhisper Small Q5_1 (Vietnamese only) | 190 MB | BSD-3-Clause | Balanced |
+| Speech | PhoWhisper Medium Q5_0 (Vietnamese only) | 539 MB | BSD-3-Clause | Balanced |
+| Speech | Distil-Whisper Large v3.5 Q5_0 (English only) | 538 MB | MIT | Balanced |
 | Speech | NVIDIA Nemotron 3.5 ASR 0.6B Q8_0 (Windows) | 742 MB | OpenMDW-1.1 | Balanced |
-| Translation | Hy-MT2 1.8B Q4_K_M (default, recommended) | 1.13 GB | Apache 2.0 | Fast |
+| Speech | Cohere Transcribe 2 Nano Q8_0 | 473 MB | Apache 2.0 | Most accurate |
+| Speech | Cohere Transcribe 2 2B Q8_0 | 2.27 GB | Apache 2.0 | Most accurate |
+| Speech | Qwen3-ASR 0.6B Q8_0 | 1.02 GB | Apache 2.0 | Balanced |
+| Speech | Qwen3-ASR 1.7B Q8_0 | 2.52 GB | Apache 2.0 | Balanced |
+| Translation | Hy-MT2 1.8B Q4_K_M | 1.13 GB | Apache 2.0 | Fast |
 | Translation | Hy-MT2 1.8B Q8_0 | 1.91 GB | Apache 2.0 | Balanced |
 | Translation | Hy-MT2 7B Q4_K_M | 4.62 GB | Apache 2.0 | Most accurate |
+| Translation | Hy-MT3 1.8B Q4_K_M (default, recommended) | 1.35 GB | Apache 2.0 | Fast |
+| Translation | Hy-MT3 7B Q4_K_M | 5.15 GB | Apache 2.0 | Most accurate |
+| Translation | Index-Translate 2B IQ4_XS | 1.23 GB | Apache 2.0 | Fast |
+| Translation | Index-Translate 2B Q4_K_M | 1.31 GB | Apache 2.0 | Fast |
+| Translation | Index-Translate 9B Q4_K_M | 5.78 GB | Apache 2.0 | Most accurate |
 
 Whisper Small was the speech default before Turbo Q5_0. Installing a model
 never saves a choice, so a user who installed Small without picking a model is
 pinned to Small on first load (`SubtitlePreferences.keepLegacySpeechDefault`)
 rather than switched to an uninstalled default.
 
-These are artifact sizes, not RAM requirements. Whisper artifacts come from
-`ggerganov/whisper.cpp`; Kotoba from `kotoba-tech/kotoba-whisper-v2.0-ggml`; Hy-MT2
-from Tencent's official GGUF repositories. Translation IDs keep a last segment
-starting with `hy-mt`, so `LlamaCppChatClient` uses temperature 0 for them.
-Never rename a catalog ID: installed registry entries and preferences use it.
+Sizes refer to downloads. RAM and the 1–5 speed and quality ratings are
+estimates for comparing models within a task. Benchmarks refer to the original
+models. Quantization, language pairs and noisy recordings can affect results.
+Compare scores only on the same dataset and metric.
 
-Considered and not listed: Hy-MT2 2-bit/1.25-bit (AngelSlim quantization may
-need a non-stock llama.cpp), Hy-MT2 30B-A3B (18 GB), general chat LLMs such as
-Qwen3.5 and Gemma 4 (no target-language gain over Hy-MT2's 33 languages, and a
-duplicate download next to the CB Agent copy), TranslateGemma (Gemma terms and a
-structured prompt template), distil-large-v3.5 (English only, 1.5 GB) and
-community PhoWhisper ggml conversions (unofficial, unverified).
+- [Kotoba](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0) reports
+  11.6% Japanese character error on ReazonSpeech. For Japanese → Vietnamese
+  start with Kotoba Q5 and either Index-Translate 2B or Hy-MT3 1.8B.
+- [VinAI](https://github.com/VinAIResearch/PhoWhisper) reports Vietnamese
+  word error rates of 6.33% (Small) and 4.97% (Medium) on VIVOS.
+  [Distil-Whisper](https://huggingface.co/distil-whisper/distil-large-v3.5)
+  reports 7.08% for short English clips and 11.39% for long recordings.
+  The GGML conversions come from [ben7697](https://huggingface.co/ben7697/phowhisper-ggml)
+  and [Pomni](https://huggingface.co/Pomni/distil-large-v3.5-ggml-allquants).
+- [Index-Translate](https://huggingface.co/IndexTeam/Index-Translate-2B)
+  reports subtitle COMET-22 on MuST-Cinema. [Hy-MT3](https://arxiv.org/pdf/2611.27673)
+  reports TransRubric for general translation. Higher is better for both.
+  Keep stable catalog IDs ending in a segment starting with `hy-mt` or
+  `index-translate` to select deterministic decoding.
+
+### Model rankings and speech runtime
+
+Open **Model rankings** next to the speech settings, under
+**Advanced settings** in a queue rule, or from the subtitle model installer.
+Speech and translation have separate lists of models available on this device.
+The picker, installer and lists show one position per model within each task.
+Estimated quality comes first. Within a quality tier the speech list shows
+models with a published 14-language FLEURS mean first, in ascending error
+order. Speed and then smaller downloads break remaining ties.
+The error percentages describe original models and can differ after
+quantization. Only compare errors using the same dataset, language and metric.
+Japanese JSUT Basic 5000 results come from [Kotoba](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0),
+Vietnamese VIVOS results from [VinAI](https://github.com/VinAIResearch/PhoWhisper)
+and short English OOD results from [Distil-Whisper](https://huggingface.co/distil-whisper/distil-large-v3.5).
+The FLEURS tab compares six original models from [Cohere's evaluation](https://huggingface.co/CohereLabs/cohere-transcribe-2.0).
+Choose the 14-language mean, Japanese character error rate (CER) or Vietnamese
+word error rate (WER). Ranks start at the lowest error in the selected column.
+Whisper Large v3 and Nemotron 3.5 Transcribe 30B are reference rows only.
+The published scores can differ from the quantized builds.
+
+Installing [Cohere Nano](https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF),
+[Cohere 2B](https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF),
+[Qwen3-ASR 0.6B](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF) or
+[Qwen3-ASR 1.7B](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF)
+fetches the matching Q8 decoder and audio encoder. The table includes both files.
+The first install also downloads a shared [llama.cpp b13718 runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b13718)
+(up to 32 MB) for Windows or Linux x64/arm64, or macOS arm64. Windows x64
+uses a separate Vulkan build for GGUF speech. Existing CPU installations
+remain available during the upgrade. If GPU startup or recognition fails,
+the worker retries on CPU with the same audio and cue boundaries. Watched
+videos use normal process priority on Windows. Previews and batch jobs
+retain their lower priority. The app checks
+the archive's size and SHA-256 before extracting to the versioned
+`speech-runtime` directory in app support. The chat runtime stays separate.
+The native worker decodes media and sends only VAD-selected audio to a local
+server running offline. Each subtitle uses the start and end of its speech
+group. These models do not return word timestamps through this API.
+For batch GGUF speech on Windows x64, an optional CUDA 13.5 runtime is
+available for compatible NVIDIA systems. Run
+`pwsh -File scripts/install_subtitle_cuda.ps1` from the repository root
+to install it for the current user. The script verifies two pinned archives
+(about 656 MB total) and checks for CUDA0 before publishing the runtime.
+New queue workers try CUDA first when installed, then Vulkan, then CPU.
+To switch back, close the app and rename the
+`b13718-windows_x64-cuda13` folder under
+`%APPDATA%\com.cb\CB File Hub\speech-runtime`. Playback and translation
+keep their existing runtimes. Compare throughput at the same queue parallelism
+before choosing a backend.
+
+Speech output streams to the app. For the 8 s chunks plus overlap, the
+server stops at 192 generated tokens. If a short pattern repeats excessively,
+the app stops reading early and translates only the preceding text. Existing
+oversized looping captions are hidden on read without resetting saved coverage.
 
 The Windows native integration also supports Nemotron 3.5 through the pinned
-NeMo-Speech.cpp SDK. It defaults to CPU, with its own subprocess and DLL
-directory; no Python or PyTorch installation is needed at runtime. Its language
+NeMo-Speech.cpp SDK. It requests GPU acceleration by default in its own
+subprocess and DLL directory. A cold Vulkan start can take time to compile
+shaders. A failed GPU startup or inference can retry on CPU. Its language
 picker exposes only transcription-ready and broad-coverage languages. Auto
 may lack a language tag; Kana/Hangul provide a fallback, otherwise Auto remains
 unknown rather than inventing a language. NVIDIA's [model card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
 reports FLEURS JA CER 11.48%, VI WER 11.18%, EN WER 7.91% (explicit language,
 1.12 s context; lower is better), and 240–2,400 real-time concurrent streams on
 one H100 depending on chunk size. These are publisher results, not Q8 accuracy
-or desktop throughput measurements. Qwen3-ASR, Cohere and other candidates in the
-[research](../technical/15-local-live-subtitles-research.md) remain future
-backends rather than advertised working choices.
+or desktop throughput measurements.
 
+Each active download shows the recent transfer rate over a rolling two-second
+window. The rate drops to zero during a stall and resets on retry.
 Downloaded subtitle artifacts are checked against publisher LFS SHA-256 values
 and expected lengths before installation. Model downloads use a per-artifact OS
 lock; registry updates merge changed IDs under a common OS lock. Another desktop
@@ -126,12 +222,27 @@ parameters. A job fails with "Cannot read the audio" only when, after about
 20–30 s of audio has been read from the file, at least half of all packets read
 so far are damaged. A short chunk where the damage happens to cluster does not
 fail on its own.
-When the bundled Silero VAD weights load, a CPU worker recognizes only detected
-speech: a chunk of music or noise skips the encoder, and timestamps are mapped
-back to the chunk. whisper.cpp runs Silero on the CPU (about 0.4 s per 30 s
-chunk), which is longer than a GPU needs to recognize the chunk, so
-accelerated workers skip VAD unless a request sets `vad`. A missing or
-unreadable VAD file only disables VAD.
+By default Whisper workers use the bundled Silero detector on CPU and GPU.
+Chunks without detected speech skip recognition. Whisper joins speech for
+decoding, so a single cue can map back across a long silence. Within each
+cue the worker groups speech separated by pauses of up to 1.5 s and keeps
+the group with the most detected speech. The cue stays within its original
+bounds and disappears if there is no overlap. Older Whisper cache entries
+are skipped for both Auto and explicit languages. Existing SRT files retain
+their timestamps until regenerated. Missing or unreadable weights or a
+worker request with `vad: false` disable Silero detection and alignment.
+
+With `vad_engine: fireRed`, the worker uses embedded FireRedVAD weights
+independently of Silero. It smooths five 10 ms frames, uses a 0.4 threshold
+and discards speech under 200 ms. It groups speech across gaps up to 1.5 s,
+adds up to 320 ms of decoding context and clips timestamps to each group.
+
+With `vad_engine: ten`, TEN VAD analyzes 16 ms frames at a 0.75 threshold.
+It ignores bursts with less than 96 ms of detected speech and requires
+320 ms of voiced audio per group. Gaps above 1.8 s separate groups. Whisper
+decodes each group independently, with up to 320 ms of context on each side.
+The worker clips the timestamps to the detected group boundaries. Long
+pauses can therefore cost extra encoder passes, particularly on CPU.
 
 `LocalSubtitleSession` schedules chunks with an 800 ms context overlap. Whisper
 always encodes a 30 s window, so short chunks waste most of it: batch jobs use
@@ -268,6 +379,13 @@ before moving/removing their weights. Windows child processes use the existing
 kill-on-close Job Object. A file held by another process can still require that
 window to close before deletion succeeds.
 
+Choose **Auto** or **1–8 videos** beside the resource meters or in the
+queue menu. The limit persists across restarts. Increasing it starts more
+waiting videos, while decreasing it lets active videos finish. Each video
+needs its own speech model in memory. Auto compares combined media throughput
+after warm-up and only probes above four with both RAM and VRAM readings.
+If the extra video does not help enough, the queue drops back one level.
+
 Subtitle Queue sessions that use the same translation model share one
 llama-server in the queue runner. It supports four concurrent inference slots
 with 2048 context tokens per slot; a separate HTTP connection per video keeps
@@ -285,6 +403,23 @@ healthy, idle worker in its original GPU/CPU mode is reused; a failed or busy
 worker, or one that fell back to CPU, is stopped as before. Pausing, a lease
 loss, yielding to playback or waiting for playback to finish drains idle
 workers immediately.
+
+By default each rule keeps its own speech model, translation model and voice
+detector. Enable **Use global model settings** in the rule editor to follow
+the AI subtitle settings for these three choices. Turning it off restores
+the rule's own models. Languages, bilingual output and file settings stay
+local to the rule. Unsupported source languages fall back to automatic
+detection or the model's only supported language.
+
+Scans and manual additions use the current choices. Before starting more
+work, the queue updates waiting jobs for linked rules. Running and completed
+jobs retain their original model IDs and metadata.
+The queue lists configured models on each rule and shows active models and
+reported devices in the running window, including CPU fallback.
+
+The Subtitle Queue reports each completed chunk and displays fractional
+progress to two decimal places so long videos show small advances. The
+database monitor batches these updates for other windows.
 
 The Subtitle Queue shows its generation speed: video time produced per second
 of real time over the last minute (`12×` finishes a 12-minute video in about a
@@ -329,11 +464,21 @@ The View mode menu offers List, Details, Tiles and Grid. Grid uses the file
 browser's video thumbnail cache and shows each video's status, progress and
 queue actions. The selected view mode is remembered.
 
+**Clear entire queue** (broom on the toolbar or under More in narrow windows)
+asks for confirmation, stops scheduling and removes all jobs across all rules,
+including running and filtered-out jobs. Rules, videos, SRTs, cache and model
+metadata remain available. **Clear finished** still follows the selected rule.
+
 Completed batch generations record the speech and configured translation model
 IDs, language options, generation time, exact cache key and exported SRT SHA-256
 in a separate SQLite table (independent of clearing queue history). SRT exports
 also receive a `<file>.srt.cbmeta.json` companion where writable. The completed
-job's context menu exposes the model metadata. **Clean generated subtitles**
+job's context menu exposes the model metadata. After a rescan, skipped jobs
+with an existing SRT offer the same action. It checks the file's SHA-256
+against the database or companion file before displaying the original model
+IDs, even if the new rule uses different models.
+
+**Clean generated subtitles**
 on the toolbar (or More on narrow windows) acts on completed jobs of the chosen
 rule/all rules while the queue is paused. It removes verified generated SRTs,
 their companion metadata and identifiable cache entries, then requeues the
@@ -367,7 +512,11 @@ A rebuild is required; hot reload cannot install the helper executable.
   Translation uses the existing bundled llama.cpp runtime with one interactive
   slot or shared batch slots and a bounded CPU thread budget, and can retry on
   CPU. Subtitle child processes run
-  below normal priority. The baseline x64 build uses AVX2.
+  below normal priority. The baseline x64 build uses AVX2. Windows x64
+  builds install a pinned TEN VAD DLL, LICENSE-ten-vad.txt and
+  NOTICES-ten-vad.txt beside the worker. Review the
+  [upstream license](https://github.com/TEN-framework/ten-vad/blob/d3bf5b1719f89e81c91d42c9bdc6b23fa5cf6a76/LICENSE)
+  for additional deployment terms.
 - **macOS:** `scripts/bundle_macos_subtitle_runtime.sh` builds each Xcode target
   architecture and combines helpers with `lipo`. It builds pinned static FFmpeg
   sources to avoid Homebrew dylib and architecture dependencies, enables the
@@ -395,6 +544,8 @@ playback thumb, keyboard seeking and drag behavior retain their normal role.
 No separate AI status panel covers the picture; hiding controls leaves only
 caption text visible and keeps recognition running. Local files and network
 video share one subtitle session for captions, the CC button and the seek rail.
+The open CC menu follows progress and shows the current processing interval.
+Videos of at least 30 minutes show tenths of a percent during generation.
 Only completed recognition and translation advance the processed time, including
 silence. A seek restores saved intervals without painting an unprocessed prefix
 as complete. Model warm-up uses an indeterminate indicator in the CC button;

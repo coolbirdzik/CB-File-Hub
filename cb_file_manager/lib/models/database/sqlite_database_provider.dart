@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'database_provider.dart';
+import 'tag_edits.dart';
 import 'desktop_database_factory.dart';
 
 /// Shared SQLite provider for the application data store.
@@ -681,6 +682,74 @@ class SqliteDatabaseProvider implements IDatabaseProvider {
       // Same contract as getTagsForFile: a failed read reports no tags.
     }
     return result;
+  }
+
+  /// Read and edit the current rows in one transaction. Only touch the delta:
+  /// unrelated tags (including ones added since the dialog opened) keep their
+  /// spelling, insertion order and timestamps.
+  Future<void> applyTagEdits(List<String> paths, TagEdits edits) async {
+    final database = await getDatabase();
+    return database.runAppTransaction((txn) async {
+      final now = _now();
+      for (var offset = 0; offset < paths.length; offset += 500) {
+        final chunk = paths.skip(offset).take(500).toList();
+        final rows = await txn.query(
+          'file_tags',
+          columns: ['file_path', 'tag'],
+          where: 'file_path IN (${List.filled(chunk.length, '?').join(',')})',
+          whereArgs: chunk,
+          orderBy: 'created_at, id',
+        );
+        final existing = <String, List<String>>{};
+        for (final row in rows) {
+          (existing[row['file_path'] as String] ??= []).add(
+            row['tag'] as String,
+          );
+        }
+        var batch = txn.batch();
+        for (final path in chunk) {
+          final (:deleted, :inserted) = edits.apply(
+            path,
+            existing[path] ?? const [],
+          );
+          for (final key in deleted) {
+            batch.delete(
+              'file_tags',
+              where: 'file_path = ? AND normalized_tag = ?',
+              whereArgs: [path, key],
+            );
+          }
+          for (final tag in inserted.entries) {
+            batch.insert('file_tags', {
+              'file_path': path,
+              'tag': tag.value,
+              'normalized_tag': tag.key,
+              'created_at': now,
+            });
+          }
+          if (batch.length >= 500) {
+            await batch.commit(noResult: true);
+            batch = txn.batch();
+          }
+        }
+        if (batch.length > 0) await batch.commit(noResult: true);
+      }
+    });
+  }
+
+  Future<Map<String, int>> popularTags(int limit) async {
+    final db = await getDatabase();
+    final rows = await db.rawQuery(
+      '''
+      SELECT tag, COUNT(*) AS uses
+      FROM file_tags
+      GROUP BY normalized_tag
+      ORDER BY uses DESC, tag COLLATE NOCASE
+      LIMIT ?
+    ''',
+      [limit],
+    );
+    return {for (final row in rows) row['tag'] as String: row['uses'] as int};
   }
 
   @override

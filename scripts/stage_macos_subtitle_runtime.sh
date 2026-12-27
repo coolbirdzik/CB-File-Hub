@@ -25,6 +25,9 @@ if otool -L "$dest/cb-subtitle-worker" | grep -Eq '/(opt/homebrew|usr/local)/'; 
 fi
 cp "$whisper_license" "$resources/LICENSE-whisper"
 cp "$ffmpeg_license" "$resources/LICENSE-FFmpeg"
+if [ -n "${CB_FIRERED_LICENSE:-}" ]; then
+    cp "$CB_FIRERED_LICENSE" "$resources/LICENSE-FireRedVAD"
+fi
 cp "$SCRIPT_DIR/../native/subtitles/THIRD_PARTY_NOTICES.md" "$resources/"
 # Optional Silero VAD weights (data, so Resources). Without them the helper
 # recognizes every chunk, as before.

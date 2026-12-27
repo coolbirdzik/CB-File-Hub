@@ -146,7 +146,7 @@ class _FileGridItemState extends State<FileGridItem> {
     // Only subscribe/load when tags can actually be displayed. Album grids pass
     // no FolderListState, so paying per-item DB work/subscriptions is wasted.
     if (shouldUseTags) {
-      _tagChangeSubscription = TagManager.onTagChanged.listen(_onTagChanged);
+      _tagChangeSubscription = TagManager.changes.listen(_onTagChanged);
       _loadTagsFromTagManager();
     }
   }
@@ -179,7 +179,15 @@ class _FileGridItemState extends State<FileGridItem> {
     iconSize: 48.0,
   );
 
-  void _onTagChanged(String changedFilePath) {
+  void _onTagChanged(TagChange change) {
+    if (change.assignments case final assignments?) {
+      final tags = assignments[widget.file.path];
+      if (tags != null && mounted && !_areTagListsEqual(tags, _fileTags)) {
+        setState(() => _fileTags = List.of(tags));
+      }
+      return;
+    }
+    final changedFilePath = change.event;
     // Handle global notifications
     if (changedFilePath == 'global:tag_updated' ||
         changedFilePath == 'global:tag_deleted') {

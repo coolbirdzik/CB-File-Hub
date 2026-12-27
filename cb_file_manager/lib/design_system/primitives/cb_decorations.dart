@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../cb_tokens.dart';
@@ -10,7 +11,7 @@ import '../tokens/cb_geometry_tokens.dart';
 /// the translucent fill ramp and by spacing. Selection is a *neutral* wash —
 /// the accent is kept for the primary action and for state (focus, toggles),
 /// so a screen full of selected rows does not turn blue. Layers that float
-/// above the page (menus, popovers, dialogs, the command palette) get a
+/// above the page (menus, popovers, the command palette) get a
 /// hairline edge plus a soft, wide shadow, which lets them sit on the acrylic
 /// backdrop without a heavy drop shadow.
 ///
@@ -23,6 +24,15 @@ import '../tokens/cb_geometry_tokens.dart';
 /// rather than decoration, and keyboard users depend on it.
 class CbDecorations {
   const CbDecorations._();
+
+  /// Use the same platform decision for theme construction and custom fields.
+  /// A narrow desktop window still gets desktop chrome.
+  static bool get desktop => switch (defaultTargetPlatform) {
+    TargetPlatform.windows ||
+    TargetPlatform.macOS ||
+    TargetPlatform.linux => true,
+    _ => false,
+  };
 
   // ─── Colours ────────────────────────────────────────────────────────────
 
@@ -176,8 +186,7 @@ class CbDecorations {
     return BoxDecoration(color: c.fill, borderRadius: CbRadii.all(CbRadii.xs));
   }
 
-  /// Text-entry chrome: a control fill with a hairline edge that brightens on
-  /// hover and focus, and turns danger on error.
+  /// Desktop fields use tone at rest and a single edge for focus or error.
   static BoxDecoration field(
     BuildContext context, {
     bool focused = false,
@@ -191,7 +200,11 @@ class CbDecorations {
     return BoxDecoration(
       color:
           color ??
-          controlFill(c, hovered: hovered && !focused, enabled: enabled),
+          controlFill(
+            c,
+            hovered: desktop ? hovered || focused : hovered && !focused,
+            enabled: enabled,
+          ),
       borderRadius: CbRadii.all(radius),
       border: fieldIndicator(
         c,
@@ -233,6 +246,7 @@ class CbDecorations {
   }) {
     if (!enabled) return Colors.transparent;
     if (error) return c.status.danger;
+    if (desktop) return focused ? c.focusRing : Colors.transparent;
     if (focused) return c.textTertiary;
     if (hovered) return c.strokeStrong;
     return c.stroke;
@@ -329,7 +343,10 @@ class CbDecorations {
 extension CbFlatInputDecoration on InputDecoration {
   InputDecoration flat(BuildContext context, {double radius = CbRadii.sm}) {
     final c = context.cbColors;
-    final rest = CbDecorations.inputBorder(c.stroke, radius: radius);
+    final rest = CbDecorations.inputBorder(
+      CbDecorations.fieldEdge(c),
+      radius: radius,
+    );
     final danger = CbDecorations.inputBorder(c.status.danger, radius: radius);
     return copyWith(
       filled: true,
@@ -339,7 +356,10 @@ extension CbFlatInputDecoration on InputDecoration {
         Colors.transparent,
         radius: radius,
       ),
-      focusedBorder: CbDecorations.inputBorder(c.textTertiary, radius: radius),
+      focusedBorder: CbDecorations.inputBorder(
+        CbDecorations.fieldEdge(c, focused: true),
+        radius: radius,
+      ),
       errorBorder: danger,
       focusedErrorBorder: danger,
     );

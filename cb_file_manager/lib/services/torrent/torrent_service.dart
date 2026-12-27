@@ -146,6 +146,7 @@ class TorrentService extends ChangeNotifier {
       _prefs.getBool('torrent.showDownloadDialog') ?? true;
   bool get receiveInBackground =>
       _prefs.getBool('torrent.receiveInBackground') ?? false;
+  bool get watchClipboard => _prefs.getBool('torrent.watchClipboard') ?? false;
   bool get startDownloadsImmediately =>
       _prefs.getBool('torrent.startImmediately') ?? true;
   String? get defaultDownloadDirectory =>
@@ -653,6 +654,17 @@ class TorrentService extends ChangeNotifier {
   Future<void> setReceiveInBackground(bool enabled) async {
     await _persist(_prefs.setBool('torrent.receiveInBackground', enabled));
     notifyListeners();
+  }
+
+  Future<void> setWatchClipboard(bool enabled) async {
+    await _persist(_prefs.setBool('torrent.watchClipboard', enabled));
+    notifyListeners();
+  }
+
+  Future<bool> shouldWatchClipboard() async {
+    final prefs = _initialized ? _prefs : await SharedPreferences.getInstance();
+    await reloadTorrentPreferences(prefs);
+    return prefs.getBool('torrent.watchClipboard') ?? false;
   }
 
   /// Re-reads torrent settings another app window may have saved since this

@@ -13,6 +13,7 @@ import '../../services/disk_cleaner/cleaner_models.dart';
 import '../../utils/app_logger.dart';
 import 'gguf_llama_cpp_runtime.dart';
 import 'subtitle_model_catalog.dart';
+import 'speech_runtime.dart';
 import '../../helpers/core/file_hash.dart';
 import 'litert_lm_runtime.dart';
 
@@ -537,7 +538,9 @@ class LocalAiAdvisorService {
     final pending = await modelsOutsideStorage();
     final sizes = <String, int>{
       for (final model in pending)
-        model.catalogId: await File(model.localPath).length(),
+        model.catalogId:
+            await File(model.localPath).length() +
+            (SubtitleModelCatalog.projectors[model.catalogId]?.size ?? 0),
     };
     final totalBytes = sizes.values.fold<int>(0, (sum, size) => sum + size);
     var movedBytes = 0;
@@ -579,11 +582,42 @@ class LocalAiAdvisorService {
       report(i, model.displayName, baseBytes);
 
       AppLogger.info('[LocalAI] Moving ${model.catalogId} to $destination');
-      await _moveModelFile(
-        model.localPath,
-        destination,
-        onBytes: (bytes) => report(i, model.displayName, baseBytes + bytes),
-      );
+      final encoder = SubtitleModelCatalog.projectors[model.catalogId];
+      final oldEncoder = encoder == null
+          ? null
+          : File.fromUri(File(model.localPath).uri.resolve(encoder.name));
+      final newEncoder = encoder == null
+          ? null
+          : File.fromUri(File(destination).uri.resolve(encoder.name));
+      if (oldEncoder != null && newEncoder != null) {
+        await _moveModelFile(
+          oldEncoder.path,
+          newEncoder.path,
+          onBytes: (bytes) => report(i, model.displayName, baseBytes + bytes),
+        );
+      }
+      try {
+        await _moveModelFile(
+          model.localPath,
+          destination,
+          onBytes: (bytes) => report(
+            i,
+            model.displayName,
+            baseBytes + (encoder?.size ?? 0) + bytes,
+          ),
+        );
+      } catch (_) {
+        if (oldEncoder != null &&
+            newEncoder != null &&
+            !await oldEncoder.exists()) {
+          await _moveModelFile(
+            newEncoder.path,
+            oldEncoder.path,
+            onBytes: (_) {},
+          );
+        }
+        rethrow;
+      }
       movedBytes += sizes[model.catalogId]!;
 
       final models = getManagedModels();
@@ -757,106 +791,90 @@ class LocalAiAdvisorService {
     final modelPath = _normalizeLocalPath(
       '${modelDir.path}${Platform.pathSeparator}${entry.artifactFileName}',
     );
-    final tempPath = '$modelPath.part';
-
-    final token = await getHuggingFaceToken();
-    final uri = _artifactUri(entry);
-    final request =
-        http.AbortableRequest('GET', uri, abortTrigger: cancelSignal)
-          ..followRedirects = true
-          ..headers['Accept'] = 'application/octet-stream';
-    if (token != null && token.isNotEmpty) {
-      request.headers['Authorization'] = 'Bearer $token';
-    }
-
-    final http.StreamedResponse response;
-    try {
-      response = await _httpClient.send(request);
-    } on http.RequestAbortedException {
-      throw const LocalModelDownloadCancelled();
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.stream.drain<void>();
-      throw HttpException(
-        'Hugging Face download failed (${response.statusCode}) for $uri',
-        uri: uri,
+    final encoder = SubtitleModelCatalog.projectors[entry.id];
+    var runtimeSize = 0;
+    var totalBytes = entry.sizeBytes ?? 0;
+    var installedSize = 0;
+    void progress(int bytes, int total) {
+      onProgress(
+        ModelDownloadProgress(
+          catalogId: entry.id,
+          downloadedBytes: bytes,
+          totalBytes: total,
+          state: LocalModelDownloadState.downloading,
+        ),
       );
     }
 
-    final totalBytes = response.contentLength ?? entry.sizeBytes ?? 0;
-    var downloadedBytes = 0;
-    final tempFile = File(tempPath);
-    final sink = tempFile.openWrite();
-
-    onProgress(
-      ModelDownloadProgress(
-        catalogId: entry.id,
-        downloadedBytes: 0,
-        totalBytes: totalBytes,
-        state: LocalModelDownloadState.downloading,
-      ),
-    );
-
+    final verified = <File, File>{};
     try {
-      await for (final chunk in response.stream) {
+      if (encoder != null) {
+        progress(0, totalBytes);
+        await SpeechRuntime.ensure(
+          client: _httpClient,
+          cancelSignal: cancelSignal,
+          progress: (n) {
+            runtimeSize = SpeechRuntime.downloadBytes;
+            totalBytes = entry.sizeBytes! + runtimeSize;
+            progress(n, totalBytes);
+          },
+        );
+      }
+      final token = await getHuggingFaceToken();
+      final artifacts = [
+        (
+          name: entry.artifactFileName,
+          size: entry.sizeBytes == null
+              ? null
+              : entry.sizeBytes! - (encoder?.size ?? 0),
+          sha256: entry.sha256,
+        ),
+        ?encoder,
+      ];
+      for (final part in artifacts) {
         if (isCancelled?.call() ?? false) {
           throw const LocalModelDownloadCancelled();
         }
-        downloadedBytes += chunk.length;
-        sink.add(chunk);
-        onProgress(
-          ModelDownloadProgress(
-            catalogId: entry.id,
-            downloadedBytes: downloadedBytes,
-            totalBytes: totalBytes,
-            state: LocalModelDownloadState.downloading,
+        final file = part.name == entry.artifactFileName
+            ? File(modelPath)
+            : File.fromUri(File(modelPath).uri.resolve(part.name));
+        final temp = File('${file.path}.part');
+        verified[temp] = file;
+        installedSize += await _downloadPart(
+          _artifactUri(entry, part.name),
+          temp,
+          part.size,
+          part.sha256,
+          token,
+          cancelSignal,
+          isCancelled,
+          (count, length) => progress(
+            runtimeSize + installedSize + count,
+            totalBytes > 0 ? totalBytes : length,
           ),
         );
       }
-    } catch (_) {
-      await sink.close();
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
       if (isCancelled?.call() ?? false) {
         throw const LocalModelDownloadCancelled();
       }
-      rethrow;
+      // Publish the decoder last. No partial pair is registered as installed.
+      File? publishedEncoder;
+      try {
+        for (final pair in verified.entries.toList().reversed) {
+          final published = await pair.key.rename(pair.value.path);
+          if (published.path != modelPath) publishedEncoder = published;
+        }
+      } on FileSystemException {
+        await publishedEncoder?.delete();
+        rethrow;
+      }
+    } on http.RequestAbortedException {
+      throw const LocalModelDownloadCancelled();
+    } finally {
+      for (final temp in verified.keys) {
+        if (await temp.exists()) await temp.delete();
+      }
     }
-
-    await sink.close();
-
-    try {
-      if (isCancelled?.call() ?? false) {
-        throw const LocalModelDownloadCancelled();
-      }
-      if (totalBytes > 0 && downloadedBytes != totalBytes ||
-          entry.sizeBytes != null && downloadedBytes != entry.sizeBytes) {
-        throw const FormatException(
-          "Incomplete model download. Retry the download.",
-        );
-      }
-      if (entry.sha256 != null &&
-          (await sha256OfFile(tempPath)).toString() != entry.sha256) {
-        throw const FormatException(
-          "Model checksum mismatch. Retry the download.",
-        );
-      }
-      if (isCancelled?.call() ?? false) {
-        throw const LocalModelDownloadCancelled();
-      }
-    } catch (_) {
-      if (await tempFile.exists()) await tempFile.delete();
-      rethrow;
-    }
-
-    final modelFile = File(modelPath);
-    if (await modelFile.exists()) {
-      await modelFile.delete();
-    }
-    await tempFile.rename(modelPath);
-
-    final installedSize = await File(modelPath).length();
 
     final installed = InstalledLocalModel(
       catalogId: entry.id,
@@ -880,7 +898,7 @@ class LocalAiAdvisorService {
     onProgress(
       ModelDownloadProgress(
         catalogId: entry.id,
-        downloadedBytes: installedSize,
+        downloadedBytes: installedSize + runtimeSize,
         totalBytes: totalBytes > 0 ? totalBytes : installedSize,
         state: LocalModelDownloadState.completed,
       ),
@@ -890,10 +908,79 @@ class LocalAiAdvisorService {
     return installed;
   }
 
-  Uri _artifactUri(HuggingFaceModelEntry entry) {
+  Future<int> _downloadPart(
+    Uri uri,
+    File temp,
+    int? expectedSize,
+    String? expectedHash,
+    String? token,
+    Future<void>? cancelSignal,
+    bool Function()? isCancelled,
+    void Function(int, int) progress,
+  ) async {
+    final request = http.AbortableRequest(
+      'GET',
+      uri,
+      abortTrigger: cancelSignal,
+    )..headers['Accept'] = 'application/octet-stream';
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final response = await _httpClient.send(request);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      await response.stream.drain<void>();
+      throw HttpException(
+        'Hugging Face download failed (${response.statusCode}) for $uri',
+        uri: uri,
+      );
+    }
+    final length = response.contentLength ?? expectedSize ?? 0;
+    var received = 0;
+    progress(0, length);
+    // Bound buffered writes for multi-GB encoders. On cancellation, leave
+    // the response stream before closing and deleting the partial file.
+    final sink = temp.openWrite();
+    var buffered = 0;
+    try {
+      await for (final chunk in response.stream) {
+        if (isCancelled?.call() ?? false) {
+          throw const LocalModelDownloadCancelled();
+        }
+        received += chunk.length;
+        if (expectedSize != null && received > expectedSize) {
+          throw const FormatException('Model download exceeds expected size.');
+        }
+        sink.add(chunk);
+        buffered += chunk.length;
+        if (buffered >= 1024 * 1024) {
+          await sink.flush();
+          buffered = 0;
+        }
+        progress(received, length);
+      }
+    } finally {
+      await sink.close();
+    }
+    if (isCancelled?.call() ?? false) throw const LocalModelDownloadCancelled();
+    if (length > 0 && received != length ||
+        expectedSize != null && received != expectedSize) {
+      throw const FormatException(
+        'Incomplete model download. Retry the download.',
+      );
+    }
+    if (expectedHash != null &&
+        (await sha256OfFile(temp.path)).toString() != expectedHash) {
+      throw const FormatException(
+        'Model checksum mismatch. Retry the download.',
+      );
+    }
+    return received;
+  }
+
+  Uri _artifactUri(HuggingFaceModelEntry entry, String name) {
     return Uri.https(
       'huggingface.co',
-      '/${entry.repositoryId ?? entry.id}/resolve/${entry.revision}/${entry.artifactFileName}',
+      '/${entry.repositoryId ?? entry.id}/resolve/${entry.revision}/$name',
       const {'download': 'true'},
     );
   }
@@ -921,6 +1008,11 @@ class LocalAiAdvisorService {
     }
     // Keep the metadata if deletion fails so the user can retry.
     final file = File(target.localPath);
+    final encoder = SubtitleModelCatalog.projectors[catalogId];
+    if (encoder != null) {
+      final sidecar = File.fromUri(file.uri.resolve(encoder.name));
+      if (await sidecar.exists()) await sidecar.delete();
+    }
     if (await file.exists()) await file.delete();
     final wasSelected = _prefs.getString(_selectedModelIdKey) == catalogId;
     models.removeWhere((m) => m.catalogId == catalogId);

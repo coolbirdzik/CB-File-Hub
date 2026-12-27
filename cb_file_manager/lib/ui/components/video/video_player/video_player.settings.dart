@@ -68,6 +68,16 @@ abstract class _VideoPlayerSettingsHost extends _VideoPlayerVolumeHost {
 // ── Settings mixin ───────────────────────────────────────────────────────────
 
 mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
+  bool _showPerformance = false;
+
+  Future<void> _setPerformance(bool enabled) async {
+    setState(() => _showPerformance = enabled);
+    await UserPreferences.instance.setVideoPlayerBool(
+      'performance_overlay',
+      enabled,
+    );
+  }
+
   // ── Quick-access dialogs ──────────────────────────────────────────────────
 
   void _showSubtitleDialog() {
@@ -375,6 +385,14 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    VideoPerformanceSwitch(
+                      value: _showPerformance,
+                      onChanged: (value) {
+                        unawaited(_setPerformance(value));
+                        setDialogState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 12),
                     // Codec Selection
                     Text(
                       context.tr.vpCodec,
@@ -832,6 +850,7 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
           videoSeekAcceleration,
           videoKeyboardSeekSeconds,
           videoWheelAction,
+          showPerformance,
         ),
       ) = await (
         (
@@ -858,6 +877,7 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
           prefs.getVideoSeekAcceleration(),
           prefs.getVideoKeyboardSeekSeconds(),
           prefs.getVideoWheelAction(),
+          prefs.getVideoPlayerBool('performance_overlay', defaultValue: false),
         ).wait,
       ).wait;
       _selectedCodec = codec ?? 'auto';
@@ -872,6 +892,7 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
       _videoSeekAcceleration = videoSeekAcceleration;
       _videoKeyboardSeekSeconds = videoKeyboardSeekSeconds;
       _videoWheelAction = videoWheelAction;
+      _showPerformance = showPerformance ?? false;
 
       debugPrint('Video player settings loaded successfully');
     } catch (e) {
@@ -880,6 +901,7 @@ mixin _VideoPlayerSettingsMixin on _VideoPlayerSettingsHost {
   }
 
   void _resetSettings() {
+    if (_showPerformance) unawaited(_setPerformance(false));
     setState(() {
       _selectedCodec = 'auto';
       _videoDecoder = 'auto';

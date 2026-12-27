@@ -18,6 +18,7 @@ import 'package:cb_file_manager/config/translation_helper.dart';
 import 'settings_navigation.dart';
 import '../../../services/media/subtitle_services.dart';
 import '../../components/video/subtitle_model_performance.dart';
+import '../../components/video/subtitle_speech_ranking.dart';
 import '../../components/video/subtitle_settings_panel.dart';
 import '../../../services/media/subtitle_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1188,7 +1189,7 @@ class _ModelBrowserDialogState extends State<_ModelBrowserDialog> {
                   l.localModelBackgroundHint,
                   style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
                 ),
-                if (!_forAgent)
+                if (!_forAgent) ...[
                   Text(
                     l.aiModelPerformanceHint,
                     style: TextStyle(
@@ -1196,6 +1197,8 @@ class _ModelBrowserDialogState extends State<_ModelBrowserDialog> {
                       color: colors.textSecondary,
                     ),
                   ),
+                  const SpeechRankingButton(),
+                ],
               ],
             ),
           ),
@@ -1252,7 +1255,8 @@ class _ModelBrowserDialogState extends State<_ModelBrowserDialog> {
     bool twoColumns,
   ) {
     List<HuggingFaceModelEntry> of(LocalModelPurpose purpose) =>
-        catalog.where((e) => e.purpose == purpose).toList();
+        catalog.where((e) => e.purpose == purpose).toList()
+          ..sort(SubtitleModelCatalog.compare);
     if (!twoColumns || purposes.length < 2) {
       final rows = <Object>[
         for (final purpose in purposes) ...[purpose, ...of(purpose)],
@@ -1405,9 +1409,14 @@ class _ModelCatalogTile extends StatelessWidget {
       action = _badge(context, l.localModelInstalledBadge);
     } else if (downloading) {
       final progress = download.progress;
-      action = progress == null
-          ? CbLoadingText(text: context.tr.laDownloading)
-          : Row(
+      action = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (progress == null)
+            CbLoadingText(text: context.tr.laDownloading)
+          else
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
@@ -1427,7 +1436,10 @@ class _ModelCatalogTile extends StatelessWidget {
                   ),
                 ),
               ],
-            );
+            ),
+          Text(download.speedLabel, style: theme.textTheme.bodySmall),
+        ],
+      );
     } else if (!entry.compatible) {
       action = OutlinedButton.icon(
         onPressed: null,
@@ -1519,6 +1531,8 @@ class _ModelCatalogTile extends StatelessWidget {
           if (entry.purpose != LocalModelPurpose.chat) ...[
             const SizedBox(height: 12),
             SubtitleModelPerformance(modelId: entry.id),
+            if (SubtitleModelCatalog.projectors.containsKey(entry.id))
+              Text(l.aiSpeechRuntime),
           ],
           if (entry.description != null) ...[
             const SizedBox(height: 12),
@@ -1718,7 +1732,7 @@ class _DownloadTile extends StatelessWidget {
             ),
             Text(
               [
-                if (progress != null) '${(progress * 100).toInt()}%',
+                download.progressLabel,
                 download.totalBytes > 0
                     ? '${_formatBytes(download.downloadedBytes)} / ${_formatBytes(download.totalBytes)}'
                     : _formatBytes(download.downloadedBytes),

@@ -110,6 +110,23 @@ void main() {
     expect(service.getInstalledModels().single.catalogId, _entry.id);
   });
 
+  test(
+    'the rolling download rate drops to zero on a stalled connection',
+    () async {
+      downloads.start(_entry);
+      final current = downloads[_entry.id]!;
+      server.body.add([1, 2]);
+      await until(() => current.speedLabel != '0 B/s');
+      expect(current.progressLabel, startsWith('50% · '));
+      await until(() => current.speedLabel == '0 B/s');
+      final completed = downloads.onCompleted.first;
+      server.body.add([3, 4]);
+      await server.body.close();
+      await completed;
+      expect(downloads.downloads, isEmpty);
+    },
+  );
+
   test('cancelling deletes the partial file and installs nothing', () async {
     downloads.start(_entry);
     server.body.add([1, 2]);
@@ -290,7 +307,9 @@ void main() {
     final pinned = find.byKey(
       ValueKey('local-ai-install-${service.pinnedModel.id}'),
     );
-    const whisper = ValueKey('local-ai-install-whisper/tiny');
+    final whisper = ValueKey(
+      'local-ai-install-${SubtitleModelCatalog.forPurpose(LocalModelPurpose.speech).first.id}',
+    );
     await waitFor(pinned);
     expect(
       find.descendant(
@@ -436,6 +455,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Downloading ${pinned.displayName}'), findsOneWidget);
+      expect(find.textContaining('B/s'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
       // Cancelling is covered above; here it only stops the pending request.

@@ -1,6 +1,7 @@
 import 'dart:isolate';
 import 'package:cb_file_manager/helpers/core/batch_file_probe.dart';
 import 'package:cb_file_manager/models/database/database_provider.dart';
+import 'tag_edits.dart';
 import 'package:cb_file_manager/models/database/sqlite_database_provider.dart';
 import 'dart:async'; // Thêm import này để sử dụng Completer
 import 'dart:convert'; // Added for JSON encoding/decoding
@@ -152,6 +153,16 @@ class DatabaseManager implements IDatabaseProvider {
     if (filePaths.isEmpty) return {};
     await _ensureInitialized();
     return _provider.getTagsForFiles(filePaths);
+  }
+
+  Future<void> applyTagEdits(List<String> paths, TagEdits edits) async {
+    await _ensureInitialized();
+    await (_provider as SqliteDatabaseProvider).applyTagEdits(paths, edits);
+  }
+
+  Future<Map<String, int>> popularTags(int limit) async {
+    await _ensureInitialized();
+    return (_provider as SqliteDatabaseProvider).popularTags(limit);
   }
 
   /// Set all tags for a file (replaces existing tags)

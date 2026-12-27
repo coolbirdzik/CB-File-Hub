@@ -21,6 +21,7 @@ import '../../utils/entity_open_actions.dart';
 import '../../utils/video_playback_launcher.dart';
 import '../../utils/file_type_utils.dart';
 import 'tab_data.dart';
+import 'tab_icon.dart';
 import 'tab_manager.dart';
 import 'tab_paths.dart';
 
@@ -74,7 +75,7 @@ Future<void> showTabCommandPalette(
         id: 'tab:${tab.id}',
         title: tab.name,
         subtitle: tab.path.startsWith('#') ? null : tab.path,
-        icon: tab.icon ?? _iconForPath(tab.path),
+        icon: tab.icon ?? tabIconForPath(tab.path),
         section: CommandPaletteSection.tabs,
         accessory: tab.id == state.activeTabId
             ? '•'
@@ -85,7 +86,7 @@ Future<void> showTabCommandPalette(
       CommandPaletteItem(
         id: 'place:${place.path}',
         title: place.title,
-        icon: place.icon,
+        icon: tabIconForPath(place.path),
         section: CommandPaletteSection.places,
         keywords: [place.path.replaceAll('#', '')],
         onRun: place.path == kSettingsPath
@@ -215,36 +216,27 @@ Future<void> showTabCommandPalette(
 class _Place {
   final String path;
   final String title;
-  final IconData icon;
 
-  const _Place(this.path, this.title, this.icon);
+  const _Place(this.path, this.title);
 }
 
 List<_Place> _places(BuildContext context) {
   final l10n = context.tr;
   return [
-    _Place('#home', l10n.home, PhosphorIconsLight.house),
-    _Place(kDrivesPath, l10n.drivesTab, PhosphorIconsLight.hardDrives),
-    _Place('#gallery', l10n.imageGallery, PhosphorIconsLight.image),
-    _Place('#video', l10n.videoGallery, PhosphorIconsLight.videoCamera),
+    _Place('#home', l10n.home),
+    _Place(kDrivesPath, l10n.drivesTab),
+    _Place('#gallery', l10n.imageGallery),
+    _Place('#video', l10n.videoGallery),
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux)
-      _Place(
-        kSubtitleQueuePath,
-        l10n.subtitleQueueTitle,
-        PhosphorIconsLight.subtitles,
-      ),
-    _Place('#tags', l10n.tags, PhosphorIconsLight.tag),
-    _Place('#network', l10n.networksMenu, PhosphorIconsLight.wifiHigh),
-    _Place('#ssh', l10n.sshWorkspace, PhosphorIconsLight.terminalWindow),
-    _Place('#torrents', l10n.torrents, PhosphorIconsLight.downloadSimple),
-    _Place(kAiChatPath, l10n.cbAgent, PhosphorIconsLight.sparkle),
-    _Place(
-      kCbAgentCleanerPath,
-      l10n.cbAgentCleanerTitle,
-      PhosphorIconsLight.broom,
-    ),
-    _Place('#trash', l10n.trashBin, PhosphorIconsLight.trash),
-    _Place(kSettingsPath, l10n.settings, PhosphorIconsLight.gear),
+      _Place(kSubtitleQueuePath, l10n.subtitleQueueTitle),
+    _Place('#tags', l10n.tags),
+    _Place('#network', l10n.networksMenu),
+    _Place('#ssh', l10n.sshWorkspace),
+    _Place('#torrents', l10n.torrents),
+    _Place(kAiChatPath, l10n.cbAgent),
+    _Place(kCbAgentCleanerPath, l10n.cbAgentCleanerTitle),
+    _Place('#trash', l10n.trashBin),
+    _Place(kSettingsPath, l10n.settings),
   ];
 }
 
@@ -392,11 +384,4 @@ bool _looksLikePath(String value) {
 String _folderName(String path) {
   final name = p.basename(path);
   return name.isEmpty ? path : name;
-}
-
-IconData _iconForPath(String path) {
-  if (path == '#home') return PhosphorIconsLight.house;
-  if (path == kSettingsPath) return PhosphorIconsLight.gear;
-  if (path.startsWith('#')) return PhosphorIconsLight.squaresFour;
-  return PhosphorIconsLight.folder;
 }

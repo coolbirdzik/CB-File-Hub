@@ -4,11 +4,13 @@ python native/subtitles/test_worker.py --worker <exe> [--model <ggml-base.bin>]
     [--speech-sample <jfk.wav>] [--japanese-sample <ja.mp3>] [--ffmpeg <ffmpeg executable>]
 """
 import argparse
+import base64
 import json
 import math
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -86,6 +88,29 @@ class WorkerTest(unittest.TestCase):
         self.assertFalse(fresh['resumed_read'])
         self.assertTrue(abs(resumed['first_audible'] - 3200) <= 32, resumed)
         self.assert_same_audio(resumed, fresh)
+
+    def test_batch_disk_scheduling_preserves_overlap_and_release(self):
+        requests = [self.decode(0, 2600), self.decode(1800, 2000)]
+        normal, continued = self.run_worker(*requests)
+        first, resumed, released, playback = self.run_worker(
+            *[dict(request, batch=True) for request in requests],
+            {'command': 'release'}, requests[0])
+        self.assert_same_audio(first, normal)
+        self.assert_same_audio(resumed, continued)
+        self.assertTrue(resumed['resumed_read'])
+        self.assertTrue(released['released'])
+        self.assertFalse(playback['reused_input'])
+        self.assertFalse(playback.get('batch_disk', False))
+        self.assert_same_audio(playback, normal)
+        if sys.platform == 'win32':
+            # A pooled reader can change mode while retaining its PCM overlap.
+            plain, queued, plain_again = self.run_worker(
+                requests[0], dict(requests[1], batch=True), requests[0])
+            self.assertFalse(plain['batch_disk'])
+            self.assertTrue(queued['resumed_read'])
+            self.assertEqual(queued['batch_disk'], first['batch_disk'])
+            self.assertFalse(plain_again['batch_disk'])
+            self.assert_same_audio(queued, continued)
 
     def test_request_inside_previous_pcm_reads_nothing_new(self):
         whole, inside, rewind = self.run_worker(
@@ -273,7 +298,6 @@ class WorkerTest(unittest.TestCase):
         ready, speech, tone, without = self.run_worker(
             {'command': 'init', 'model': str(args.model.resolve()), 'gpu': args.gpu,
              'vad_model': str(args.vad_model.resolve())},
-            # GPU workers skip VAD by default (it runs on the CPU); ask for it.
             {'command': 'transcribe', 'source': str(args.speech_sample.resolve()),
              'start_ms': 0, 'duration_ms': 10000, 'language': 'en', 'vad': True},
             # Loud enough for the RMS gate, but not speech.
@@ -292,15 +316,75 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(tone['segments'], [])
         self.assertEqual(tone['language'], 'en')
 
-    @unittest.skipUnless(args.model and args.vad_model, 'Pass --model and --vad-model for the VAD default')
-    def test_vad_defaults_to_cpu_workers_only(self):
-        ready, silent = self.run_worker(
+    @unittest.skipUnless(args.speech_sample and args.vad_model, 'Requires speech and Silero')
+    def test_speech_audio_returns_only_timed_pcm_for_external_recognition(self):
+        for engine in ('silero', 'fireRed'):
+            with self.subTest(engine=engine):
+                request = dict(command='speech_audio', start_ms=2000, vad_engine=engine,
+                               vad_model=str(args.vad_model.resolve()))
+                speech, tone = self.run_worker(
+                    dict(request, source=str(args.speech_sample.resolve()), duration_ms=8000),
+                    dict(request, source=str(self.wav), duration_ms=2000))
+                self.assertEqual(tone['segments'], [])
+                self.assertEqual(speech['vad_engine'], engine)
+                self.assertTrue(speech['segments'])
+                for segment in speech['segments']:
+                    start, end = segment['start_ms'], segment['end_ms']
+                    self.assertTrue(2000 <= start < end <= 10000)
+                    # PCM16 mono at 16 kHz, padded by up to 120 ms per side.
+                    size = len(base64.b64decode(segment['pcm'], validate=True))
+                    self.assertTrue(32 * (end - start) <= size <= 32 * (end - start + 240))
+
+    @unittest.skipUnless(args.model and args.vad_model and args.speech_sample
+                         and args.speech_sample.suffix.lower() == '.wav',
+                         'Pass --model, --vad-model and a WAV --speech-sample for speech alignment')
+    def test_default_vad_does_not_stretch_a_sentence_across_silence(self):
+        # Insert an eight-second pause inside the sample. Whisper can return
+        # one sentence spanning both sides after VAD removes the pause.
+        paused = self.root / 'paused.wav'
+        with wave.open(str(args.speech_sample), 'rb') as sample, wave.open(str(paused), 'wb') as output:
+            output.setparams(sample.getparams())
+            rate = sample.getframerate()
+            output.writeframes(sample.readframes(rate * 3 // 2))
+            output.writeframes(bytes(8 * rate * sample.getnchannels() * sample.getsampwidth()))
+            output.writeframes(sample.readframes(rate * 20))
+        ready, speech = self.run_worker(
             {'command': 'init', 'model': str(args.model.resolve()), 'gpu': args.gpu,
              'vad_model': str(args.vad_model.resolve())},
-            {'command': 'transcribe', 'source': str(self.wav), 'start_ms': 2000,
-             'duration_ms': 2000, 'language': 'en'})
+            {'command': 'transcribe', 'source': str(paused), 'start_ms': 0,
+             'duration_ms': 30000, 'language': 'en'})
         self.assertTrue(ready['vad'])
-        self.assertEqual(silent['vad'], not ready['accelerated'])
+        self.assertTrue(speech['vad'])
+        self.assertTrue(any(s['start_ms'] >= 9000 for s in speech['segments']))
+        for segment in speech['segments']:
+            self.assertTrue(segment['end_ms'] <= 2000 or segment['start_ms'] >= 9000, segment)
+
+    @unittest.skipUnless(args.model and args.speech_sample and args.speech_sample.suffix.lower() == '.wav'
+                         and (args.worker.parent / 'ten_vad.dll').is_file(), 'Requires TEN VAD and a WAV sample')
+    def test_ten_vad_preserves_delayed_onset_without_silero(self):
+        self.check_delayed_onset('ten')
+
+    @unittest.skipUnless(args.model and args.speech_sample and args.speech_sample.suffix.lower() == '.wav',
+                         'Requires a model and a WAV sample')
+    def test_firered_preserves_delayed_onset_without_silero(self):
+        self.check_delayed_onset('fireRed')
+
+    def check_delayed_onset(self, engine):
+        delayed = self.root / 'delayed.wav'
+        with wave.open(str(args.speech_sample), 'rb') as sample, wave.open(str(delayed), 'wb') as output:
+            output.setparams(sample.getparams())
+            rate = sample.getframerate()
+            output.writeframes(bytes(9 * rate * sample.getnchannels() * sample.getsampwidth()))
+            output.writeframes(sample.readframes(rate * 10))
+        request = {'command': 'transcribe', 'language': 'en', 'vad_engine': engine}
+        _, speech, tone = self.run_worker(
+            {'command': 'init', 'model': str(args.model.resolve()), 'gpu': args.gpu},
+            dict(request, source=str(delayed), start_ms=2000, duration_ms=25000),
+            dict(request, source=str(self.wav), start_ms=2000, duration_ms=2000))
+        self.assertEqual(speech['vad_engine'], engine)
+        self.assertTrue(speech['segments'])
+        self.assertTrue(all(8900 <= s['start_ms'] < s['end_ms'] <= 19000 for s in speech['segments']))
+        self.assertEqual(tone['segments'], [])
 
     @unittest.skipUnless(args.model, 'Pass --model to verify a broken VAD file is ignored')
     def test_unreadable_vad_model_only_disables_vad(self):

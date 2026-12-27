@@ -1,5 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:cb_file_manager/core/service_locator.dart';
+import 'package:cb_file_manager/services/windowing/video_window_service.dart';
+import 'package:cb_file_manager/ui/widgets/file_drag_drop_item.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:cb_file_manager/config/languages/app_localizations_delegate.dart';
 import 'package:cb_file_manager/design_system/cb_theme_builder.dart';
@@ -7,6 +12,11 @@ import 'package:cb_file_manager/ui/components/common/shared_file_context_menu.da
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
+import 'package:cb_file_manager/helpers/core/user_preferences.dart';
+import 'package:cb_file_manager/models/database/database_manager.dart';
+import 'package:cb_file_manager/models/database/sqlite_database_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/rendering.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_content_overlay.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -77,6 +87,165 @@ const loadedActions = <ContextMenuSection>[
 ];
 
 void main() {
+  group('Desktop file actions', () {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    late Directory temp;
+    setUpAll(() async {
+      temp = await Directory.systemTemp.createTemp('cb-file-actions-');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => temp.path);
+      SharedPreferences.setMockInitialValues({});
+      await UserPreferences.instance.init();
+    });
+    tearDownAll(() async {
+      await DatabaseManager.getInstance().close();
+      await SqliteDatabaseProvider.closeSharedDatabase();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      await temp.delete(recursive: true);
+    });
+
+    // Menu layouts and playback preferences load asynchronously from SQLite.
+    Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
+      final elapsed = Stopwatch()..start();
+      while (!ready() && elapsed.elapsed < const Duration(seconds: 5)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'new window and middle-click each launch an independent video player',
+      (tester) async {
+        locator.registerSingleton<UserPreferences>(UserPreferences.instance);
+        addTearDown(() => locator.unregister<UserPreferences>());
+        addTearDown(VideoWindowService.resetForTesting);
+        final launches = <Map<String, String>>[];
+        final reused = <String>[];
+        VideoWindowService.reuseRequesterForTesting = (path) async {
+          reused.add(path);
+          return true;
+        };
+        VideoWindowService.processLauncherForTesting =
+            ({
+              required executable,
+              required arguments,
+              required environment,
+              required workingDirectory,
+            }) async {
+              launches.add(environment);
+            };
+        final video = File('${temp.path}${Platform.pathSeparator}clip.mp4')
+          ..createSync();
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [AppLocalizationsDelegate()],
+            home: Scaffold(
+              body: FileDragDropItem(
+                path: video.path,
+                isFolder: false,
+                selectedPaths: const {},
+                child: const Text('clip.mp4'),
+              ),
+            ),
+          ),
+        );
+        final item = find.text('clip.mp4');
+        showFileContextMenu(
+          context: tester.element(item),
+          file: video,
+          fileTags: const [],
+          isVideo: true,
+          isImage: false,
+          globalPosition: const Offset(30, 30),
+        );
+        final action = find.byKey(
+          const ValueKey('context-menu-action-open_in_new_window'),
+        );
+        await waitFor(tester, () => action.evaluate().isNotEmpty);
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await waitFor(tester, () => launches.isNotEmpty);
+        expect(launches, hasLength(1));
+        await tester.tap(
+          item,
+          kind: PointerDeviceKind.mouse,
+          buttons: kMiddleMouseButton,
+        );
+        await waitFor(tester, () => launches.length == 2);
+        expect(launches, hasLength(2));
+        expect(reused, isEmpty);
+        for (final env in launches) {
+          expect(env[VideoWindowService.envIndependentKey], '1');
+          expect(
+            jsonDecode(env[VideoWindowService.envArgsKey]!)['path'],
+            video.path,
+          );
+        }
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+
+    const file = r'C:\Ảnh du lịch\hè 2026.jpg';
+    const folder = r'C:\Tài liệu';
+    for (final target in ['file', 'folder', 'selection']) {
+      testWidgets('Copy path writes plain text for $target', (tester) async {
+        final writes = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              writes.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          },
+        );
+        await tester.pumpWidget(
+          const MaterialApp(
+            localizationsDelegates: [AppLocalizationsDelegate()],
+            home: Scaffold(body: Text('Item')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final context = tester.element(find.text('Item'));
+        switch (target) {
+          case 'file':
+            showFileContextMenu(
+              context: context,
+              file: File(file),
+              fileTags: const [],
+              isImage: true,
+              isVideo: false,
+            );
+          case 'folder':
+            showFolderContextMenu(context: context, folder: Directory(folder));
+          case 'selection':
+            showMultipleFilesContextMenu(
+              context: context,
+              selectedPaths: const [folder, file],
+              onClearSelection: () {},
+            );
+        }
+        final action = find.text('Copy path');
+        await waitFor(tester, () => action.evaluate().isNotEmpty);
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        expect(writes, [
+          switch (target) {
+            'file' => file,
+            'folder' => folder,
+            _ => '$folder\n$file',
+          },
+        ]);
+        await tester.pump(const Duration(seconds: 4));
+      });
+    }
+  });
+
   for (final actionId in ['new_folder', 'new_file']) {
     testWidgets('creation helper opens New directly for $actionId', (
       tester,

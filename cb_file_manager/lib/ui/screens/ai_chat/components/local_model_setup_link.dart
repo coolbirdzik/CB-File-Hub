@@ -52,7 +52,7 @@ class LocalModelSetupLink extends StatelessWidget {
       return TextButton(
         key: const ValueKey('local-model-download-progress'),
         onPressed: () => openSettings(context, anchor: SettingsAnchor.localAi),
-        child: CbLoadingText(text: label),
+        child: CbLoadingText(text: '$label · ${download.speedLabel}'),
       );
     }
     return TextButton.icon(
@@ -68,7 +68,7 @@ class LocalModelSetupLink extends StatelessWidget {
         ),
       ),
       label: Text(
-        '$label · ${(progress * 100).toInt()}%',
+        '$label · ${download.progressLabel}',
         style: compact ? const TextStyle(fontSize: 12) : null,
       ),
     );

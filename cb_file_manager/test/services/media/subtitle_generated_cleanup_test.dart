@@ -181,6 +181,31 @@ void main() {
     );
   });
 
+  test(
+    'clearing all keeps model IDs and verifies rescanned SRT contents',
+    () async {
+      final job = await complete('rescan');
+      final output = job.outputPath!;
+      await store.clearAll();
+      expect(await store.jobs(), isEmpty);
+      expect(await File(job.path).exists(), isTrue);
+      expect((await cache.stats()).entries, 1);
+      final sidecar = File(SubtitleGeneratedMetadata.sidecarPath(output));
+      final moved = await File(output).copy(p.join(root.path, 'copy.vi.srt'));
+      await sidecar.copy(SubtitleGeneratedMetadata.sidecarPath(moved.path));
+      // A portable copy has no database record, and the original may lose its
+      // sidecar. Both should still identify the generation.
+      await sidecar.delete();
+      for (final path in [output, moved.path]) {
+        final saved = await store.metadataForOutput(path);
+        expect(saved?.settings.speechModel, settings.speechModel);
+        expect(saved?.settings.translationModel, settings.translationModel);
+        await File(path).writeAsString('replacement');
+        expect(await store.metadataForOutput(path), isNull);
+      }
+    },
+  );
+
   test('retains legacy outputs modified after completion', () async {
     final job = await complete('edited-legacy', metadata: false);
     final file = File(job.outputPath!);

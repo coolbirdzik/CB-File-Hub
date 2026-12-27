@@ -102,8 +102,8 @@ class SubtitleBatchScanner {
     SubtitleBatchRule rule, {
     required String appLanguage,
   }) async {
-    final settings = rule.resolve(appLanguage);
     final all = await videos(rule);
+    final settings = await rule.resolveForQueue(appLanguage);
     return enqueuePaths(
       all,
       settings: settings,

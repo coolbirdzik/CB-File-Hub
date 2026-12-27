@@ -6,6 +6,21 @@ import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:cb_file_manager/services/local_ai/local_model_notes.dart';
 import 'package:cb_file_manager/services/local_ai/subtitle_model_catalog.dart';
 
+String? speechErrorLabel(AppLocalizations l, String modelId) {
+  final row = SpeechBenchmark.originalFor(modelId);
+  if (row != null) {
+    return '${l.aiOriginalSpeechError} · FLEURS · ${l.aiSpeechAverage} ${row.average.toStringAsFixed(2)}%'
+        '\n${l.aiSpeechJapanese} ${row.japanese.toStringAsFixed(2)}% · ${l.aiSpeechVietnamese} ${row.vietnamese.toStringAsFixed(2)}%';
+  }
+  final result = SpeechBenchmark.otherError(modelId);
+  if (result == null) return null;
+  final localized = result
+      .replaceAll('JA CER', l.aiSpeechJapanese)
+      .replaceAll('VI WER', l.aiSpeechVietnamese)
+      .replaceAll('EN OOD', '${l.aiShortEnglish} · OOD');
+  return '${l.aiOriginalSpeechError} · $localized';
+}
+
 /// Speed, quality and memory of a subtitle model, then the publisher's own
 /// result when there is one. Nothing for models without a profile.
 class SubtitleModelPerformance extends StatelessWidget {
@@ -20,7 +35,8 @@ class SubtitleModelPerformance extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final colors = context.cbColors;
     final muted = TextStyle(fontSize: 12, color: colors.textSecondary);
-    final benchmark = localModelNotes[modelId]?.benchmark;
+    final benchmark =
+        speechErrorLabel(l, modelId) ?? localModelNotes[modelId]?.benchmark;
     return Column(
       key: ValueKey('subtitle-model-performance:$modelId'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -31,6 +47,14 @@ class SubtitleModelPerformance extends StatelessWidget {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (SubtitleModelCatalog.rank(modelId) case final rank?)
+              Text(
+                '#$rank',
+                style: muted.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colors.accent.text,
+                ),
+              ),
             _Meter(label: l.aiModelSpeed, value: profile.speed, style: muted),
             _Meter(
               label: l.aiModelQuality,
@@ -147,6 +171,8 @@ class _Meter extends StatelessWidget {
           ] else ...[
             Text(label, style: style),
             const SizedBox(width: 8),
+            Text('$value/$_max', style: style),
+            const SizedBox(width: 6),
           ],
           for (var i = 1; i <= _max; i++)
             Container(

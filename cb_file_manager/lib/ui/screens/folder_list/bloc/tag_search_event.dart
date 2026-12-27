@@ -9,6 +9,14 @@ abstract class TagSearchEvent extends Equatable {
 
 // ─── Load ─────────────────────────────────────────────────────────
 
+class TagSearchApplyAssignments extends TagSearchEvent {
+  final Map<String, List<String>> assignments;
+  const TagSearchApplyAssignments(this.assignments);
+
+  @override
+  List<Object> get props => [assignments];
+}
+
 class TagSearchLoadTagsForFile extends TagSearchEvent {
   final String filePath;
   const TagSearchLoadTagsForFile(this.filePath);

@@ -12,6 +12,16 @@ import 'video_cut_export_location.dart';
 
 /// Embedded below the video: the playback surface remains mounted while editing.
 class VideoCutPanel extends StatefulWidget {
+  /// Keep the transport available below the panel and some playback visible
+  /// above it. Small players give the editor all but the toolbar and margins.
+  static BoxConstraints constraintsFor(Size player) => BoxConstraints(
+    maxWidth: (player.width - 24).clamp(0.0, 1160.0),
+    maxHeight: (player.height - 80).clamp(
+      0.0,
+      (player.height * .72).clamp(480.0, double.infinity),
+    ),
+  );
+
   final String source;
   final Duration duration;
   final Duration Function() position;
@@ -43,6 +53,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
   final _endText = TextEditingController();
   final _segments = <VideoCutSegment>[];
   final _segmentsScrollController = ScrollController();
+  final _segmentListKey = GlobalKey();
   int _selectedSegment = 0;
   Duration? _rangeSeekPosition;
   RangeValues? _previousRangeValues;
@@ -62,7 +73,12 @@ class VideoCutPanelState extends State<VideoCutPanel> {
   VideoCutTimestampMode _timestampMode = VideoCutTimestampMode.sourceTime;
   String _container = 'source';
   bool _busy = false;
-  double _progress = 0;
+  final _progress = ValueNotifier<double>(0);
+  String? _customFolder;
+  bool _pickingFolder = false;
+
+  String get _sourceFolder => p.dirname(p.absolute(widget.source));
+  String get _destination => _customFolder ?? _sourceFolder;
 
   @override
   void initState() {
@@ -77,6 +93,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
   @override
   void dispose() {
     _service.cancel();
+    _progress.dispose();
     _startText.dispose();
     _endText.dispose();
     _segmentsScrollController.dispose();
@@ -261,6 +278,15 @@ class VideoCutPanelState extends State<VideoCutPanel> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _segmentsScrollController.hasClients) {
+        final list = _segmentListKey.currentContext;
+        if (list != null) {
+          Scrollable.ensureVisible(
+            list,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+          );
+        }
         _segmentsScrollController.animateTo(
           _segmentsScrollController.position.maxScrollExtent,
           duration: const Duration(milliseconds: 120),
@@ -284,6 +310,37 @@ class VideoCutPanelState extends State<VideoCutPanel> {
     }
   }
 
+  Future<void> _chooseFolder() async {
+    final source = widget.source;
+    setState(() => _pickingFolder = true);
+    try {
+      final folder = await pickDirectoryPath(
+        dialogTitle: context.tr.cutOutputFolder,
+        initialDirectory: _destination,
+      );
+      if (!mounted ||
+          widget.source != source ||
+          folder == null ||
+          folder.isEmpty) {
+        return;
+      }
+      setState(() {
+        _customFolder = p.equals(folder, _sourceFolder) ? null : folder;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _pickingFolder = false);
+    }
+  }
+
+  @override
+  void didUpdateWidget(VideoCutPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.source != widget.source) _customFolder = null;
+  }
+
   Future<void> _export() async {
     if (_readDraft() == null) return;
     final segments = List<VideoCutSegment>.of(_segments);
@@ -295,24 +352,14 @@ class VideoCutPanelState extends State<VideoCutPanel> {
       _busy = true;
       _error = null;
       _outputs = [];
-      _progress = 0;
+      _progress.value = 0;
     });
     try {
-      final location = await chooseVideoCutExportLocation(
-        context,
-        widget.source,
-      );
-      if (!mounted || location == null) return;
-      final inPlace = location == VideoCutExportLocation.besideSource;
-      final destination = inPlace
-          ? p.dirname(p.absolute(widget.source))
-          : await pickDirectoryPath(dialogTitle: context.tr.cutOutputFolder);
-      if (!mounted || destination == null) return;
       final outputs = await _service.export(
         executable: _executable!,
         input: widget.source,
-        destination: destination,
-        createSubfolder: !inPlace,
+        destination: _destination,
+        createSubfolder: _customFolder != null,
         duration: widget.duration,
         segments: segments,
         merge: _merge,
@@ -320,7 +367,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
         timestampMode: _timestampMode,
         container: _container == 'source' ? null : _container,
         onProgress: (value) {
-          if (mounted) setState(() => _progress = value);
+          if (mounted) _progress.value = value;
         },
       );
       if (mounted) setState(() => _outputs = outputs);
@@ -373,7 +420,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
             Expanded(
               child: Text(
                 tr.cutRange,
-                style: CbTypography.labelSm,
+                style: CbTypography.headingSm,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -384,14 +431,13 @@ class VideoCutPanelState extends State<VideoCutPanel> {
             ] else
               Text(
                 timecode(_end - _start),
-                style: CbTypography.monoSm.copyWith(
-                  color: colors.textSecondary,
-                ),
+                style: CbTypography.mono.copyWith(color: colors.accent.text),
               ),
             const SizedBox(width: 8),
             CbButton.icon(
               icon: PhosphorIconsLight.play,
               tooltip: tr.cutPreview,
+              variant: CbButtonVariant.subtle,
               size: CbButtonSize.sm,
               onPressed: _busy
                   ? null
@@ -402,7 +448,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: compactTimecodes ? 8 : 14),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -433,21 +479,20 @@ class VideoCutPanelState extends State<VideoCutPanel> {
     );
   }
 
-  /// Edge-to-edge timeline pinned under the header: spans the whole panel
-  /// (not the padded body) so short segments stay easy to grab.
-  Widget _rangeSlider(BuildContext context) {
+  /// Keep the timeline aligned with the editor and its entire width draggable.
+  Widget _rangeSlider(BuildContext context, {required bool compact}) {
     final tr = context.tr;
     final maxMs = widget.duration.inMilliseconds.toDouble();
     if (maxMs <= 0) return const SizedBox.shrink();
     return SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: 3,
+        trackHeight: compact ? 3 : 5,
         // An explicit padding drops the default overlay-radius inset, so the
         // track runs to the panel edges with just room for a thumb.
         padding: const EdgeInsets.symmetric(horizontal: 12),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-        rangeThumbShape: const RoundRangeSliderThumbShape(
-          enabledThumbRadius: 6,
+        rangeThumbShape: RoundRangeSliderThumbShape(
+          enabledThumbRadius: compact ? 6 : 8,
         ),
       ),
       child: Semantics(
@@ -461,7 +506,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
             // Explicit padding also drops the vertical inset; keep a tall
             // hit area so the thin track stays easy to grab.
             child: SizedBox(
-              height: 32,
+              height: compact ? 32 : 44,
               child: RangeSlider(
                 values: RangeValues(
                   _start.inMilliseconds.toDouble().clamp(0, maxMs),
@@ -499,7 +544,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
     );
   }
 
-  Widget _segmentList(BuildContext context) {
+  Widget _segmentList(BuildContext context, {required bool compact}) {
     final tr = context.tr;
     final colors = context.cb.colors;
     return Column(
@@ -511,122 +556,127 @@ class VideoCutPanelState extends State<VideoCutPanel> {
             Expanded(
               child: Text(
                 '${tr.cutSegments} (${_segments.length})',
-                style: CbTypography.labelSm,
+                style: CbTypography.headingSm,
               ),
             ),
             CbButton(
               label: tr.cutAddSegment,
               icon: PhosphorIconsLight.plus,
               size: CbButtonSize.sm,
-              variant: CbButtonVariant.ghost,
               onPressed: _busy ? null : _addSegment,
             ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 12),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 144),
-          child: SingleChildScrollView(
+          key: _segmentListKey,
+          constraints: BoxConstraints(maxHeight: compact ? 132 : 198),
+          child: ListView.builder(
             controller: _segmentsScrollController,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < _segments.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Semantics(
-                            selected: i == _selectedSegment,
-                            child: CbPressable(
-                              key: ValueKey('cut-segment-$i'),
-                              semanticLabel:
-                                  '${LosslessCutService.segmentFileName(widget.source, i + 1, container: _container == 'source' ? null : _container)}, '
-                                  '${timecode(_segments[i].start)} – ${timecode(_segments[i].end)}',
-                              onPressed: _busy ? null : () => _selectSegment(i),
-                              enabled: !_busy,
-                              builder: (context, interaction) => AnimatedContainer(
-                                duration: const Duration(milliseconds: 100),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: interaction.pressed
-                                      ? colors.surfacePressed
-                                      : interaction.hovered
-                                      ? colors.surfaceHover
-                                      : i == _selectedSegment
-                                      ? colors.surfaceSelected
-                                      : colors.fillSubtle,
-                                  borderRadius: BorderRadius.circular(
-                                    CbRadii.md,
-                                  ),
-                                  border: interaction.focused
-                                      ? Border.all(
-                                          color: colors.focusRing,
-                                          width: 2,
-                                        )
-                                      : null,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      '${i + 1}'.padLeft(2, '0'),
-                                      style: CbTypography.monoSm.copyWith(
-                                        color: colors.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            LosslessCutService.segmentFileName(
-                                              widget.source,
-                                              i + 1,
-                                              container: _container == 'source'
-                                                  ? null
-                                                  : _container,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: CbTypography.labelSm,
-                                          ),
-                                          Text(
-                                            '${timecode(_segments[i].start)} – ${timecode(_segments[i].end)}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: CbTypography.monoSm.copyWith(
-                                              color: colors.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            itemCount: _segments.length,
+            itemBuilder: (context, i) {
+              final segment = _segments[i];
+              final filename = LosslessCutService.segmentFileName(
+                widget.source,
+                i + 1,
+                container: _container == 'source' ? null : _container,
+              );
+              final range =
+                  '${timecode(segment.start)} – ${timecode(segment.end)}';
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        selected: i == _selectedSegment,
+                        child: CbPressable(
+                          key: ValueKey('cut-segment-$i'),
+                          semanticLabel: '$filename, $range',
+                          onPressed: _busy ? null : () => _selectSegment(i),
+                          enabled: !_busy,
+                          builder: (context, interaction) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 100),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: compact ? 8 : 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: interaction.pressed
+                                  ? colors.surfacePressed
+                                  : interaction.hovered
+                                  ? colors.surfaceHover
+                                  : i == _selectedSegment
+                                  ? colors.accent.tint
+                                  : colors.fillSubtle,
+                              borderRadius: BorderRadius.circular(CbRadii.md),
+                              border: Border.all(
+                                color: interaction.focused
+                                    ? colors.focusRing
+                                    : i == _selectedSegment
+                                    ? colors.accent.border
+                                    : Colors.transparent,
                               ),
+                            ),
+                            child: Row(
+                              children: [
+                                Text(
+                                  '${i + 1}'.padLeft(2, '0'),
+                                  style: CbTypography.mono.copyWith(
+                                    color: i == _selectedSegment
+                                        ? colors.accent.text
+                                        : colors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        filename,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: CbTypography.label,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        range,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style:
+                                            (compact
+                                                    ? CbTypography.monoSm
+                                                    : CbTypography.mono)
+                                                .copyWith(
+                                                  color: colors.textSecondary,
+                                                ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        CbButton.icon(
-                          icon: PhosphorIconsLight.x,
-                          tooltip: tr.cutRemoveSegment,
-                          size: CbButtonSize.sm,
-                          onPressed: _busy || _segments.length <= 1
-                              ? null
-                              : () => _removeSegment(i),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                    const SizedBox(width: 4),
+                    CbButton.icon(
+                      icon: PhosphorIconsLight.x,
+                      tooltip: tr.cutRemoveSegment,
+                      size: CbButtonSize.sm,
+                      onPressed: _busy || _segments.length <= 1
+                          ? null
+                          : () => _removeSegment(i),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -653,7 +703,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
     final tr = context.tr;
     return Padding(
       key: _optionsKey,
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 20),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final columns = constraints.maxWidth >= 700
@@ -664,7 +714,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
           final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
           return Wrap(
             spacing: 12,
-            runSpacing: 10,
+            runSpacing: 14,
             children: [
               SizedBox(
                 width: width,
@@ -740,22 +790,27 @@ class VideoCutPanelState extends State<VideoCutPanel> {
     );
   }
 
-  Widget _footer(BuildContext context) {
+  Widget _footer(BuildContext context, {required bool compact}) {
     final tr = context.tr;
+    final colors = context.cb.colors;
+    final format = _container == 'source'
+        ? p.extension(widget.source).replaceFirst('.', '')
+        : _container;
     final summary = [
       _merge ? tr.cutMerge : tr.cutSeparate,
-      _container == 'source' ? tr.cutOriginalFormat : _container.toUpperCase(),
+      format.isEmpty ? tr.cutOriginalFormat : format.toUpperCase(),
       if (_timestampMode == VideoCutTimestampMode.sourceTime) tr.cutSourceTime,
       if (_includeSubtitles) tr.cutIncludeSubtitles,
     ].join(' · ');
     final options = CbButton(
       label: tr.cutOptions,
-      icon: PhosphorIconsLight.slidersHorizontal,
+      icon: compact ? null : PhosphorIconsLight.slidersHorizontal,
       trailingIcon: _showExportOptions
           ? PhosphorIconsLight.caretUp
           : PhosphorIconsLight.caretDown,
-      variant: CbButtonVariant.ghost,
-      size: CbButtonSize.sm,
+      variant: CbButtonVariant.subtle,
+      size: compact ? CbButtonSize.sm : CbButtonSize.md,
+      tooltip: summary,
       onPressed: _toggleExportOptions,
     );
     final action = _busy
@@ -765,54 +820,75 @@ class VideoCutPanelState extends State<VideoCutPanel> {
                 ? tr.cutExportSegments(_segments.length)
                 : tr.cutExport,
             icon: PhosphorIconsLight.export,
+            size: compact ? CbButtonSize.sm : CbButtonSize.lg,
             variant: CbButtonVariant.primary,
-            onPressed: _executable == null ? null : _export,
+            onPressed: _executable == null || _pickingFolder ? null : _export,
           );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final meta = Text(
-            _busy
-                ? '${tr.cutExporting} ${(_progress * 100).round()}%'
-                : summary,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: CbTypography.bodySm.copyWith(
-              color: context.cb.colors.textSecondary,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceRaised,
+        border: Border(top: BorderSide(color: colors.stroke)),
+      ),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(12, 8, 12, 10)
+          : const EdgeInsets.fromLTRB(24, 18, 24, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_busy)
+            ValueListenableBuilder<double>(
+              valueListenable: _progress,
+              builder: (context, value, _) => Row(
+                children: [
+                  Expanded(child: LinearProgressIndicator(value: value)),
+                  const SizedBox(width: 12),
+                  Text(
+                    '${tr.cutExporting} ${(value * 100).round()}%',
+                    style: CbTypography.label,
+                  ),
+                ],
+              ),
+            )
+          else
+            VideoCutFolderField(
+              folder: _destination,
+              onChoose: _pickingFolder ? null : _chooseFolder,
+              onReset: _customFolder == null || _pickingFolder
+                  ? null
+                  : () => setState(() {
+                      _customFolder = null;
+                      _error = null;
+                    }),
             ),
-          );
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_busy) ...[
-                LinearProgressIndicator(value: _progress, minHeight: 2),
-                const SizedBox(height: 8),
-              ],
-              if (constraints.maxWidth >= 620)
-                Row(
-                  children: [
-                    options,
-                    const SizedBox(width: 12),
-                    Expanded(child: meta),
-                    const SizedBox(width: 12),
-                    action,
-                  ],
-                )
-              else ...[
-                Row(
-                  children: [
-                    options,
-                    const SizedBox(width: 8),
-                    Expanded(child: meta),
-                  ],
+          SizedBox(height: compact ? 8 : 16),
+          if (compact)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 6,
+              runSpacing: 6,
+              children: [options, action],
+            )
+          else
+            Row(
+              children: [
+                options,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    _showExportOptions ? '' : summary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: CbTypography.body.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Align(alignment: Alignment.centerRight, child: action),
+                const SizedBox(width: 16),
+                action,
               ],
-            ],
-          );
-        },
+            ),
+        ],
       ),
     );
   }
@@ -824,37 +900,61 @@ class VideoCutPanelState extends State<VideoCutPanel> {
         brightness: Brightness.dark,
         accent: Theme.of(context).colorScheme.primary,
       ),
-      child: Builder(
-        builder: (context) {
+      child: LayoutBuilder(
+        builder: (context, bounds) {
           final tr = context.tr;
           final colors = context.cb.colors;
+          final compact = bounds.maxWidth < 640 || bounds.maxHeight < 320;
           return Material(
             color: colors.surface,
-            borderRadius: BorderRadius.circular(CbRadii.lg),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(CbRadii.lg),
+              side: BorderSide(color: colors.stroke),
+            ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
+                  padding: compact
+                      ? const EdgeInsets.fromLTRB(16, 8, 8, 2)
+                      : const EdgeInsets.fromLTRB(24, 20, 16, 4),
                   child: Row(
                     children: [
                       Icon(
                         PhosphorIconsLight.scissors,
-                        size: 18,
-                        color: colors.icon,
+                        size: compact ? 18 : 24,
+                        color: colors.accent.text,
                       ),
                       const SizedBox(width: 8),
-                      Text(tr.cutTitle, style: CbTypography.label),
-                      const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
-                          p.basename(widget.source),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: CbTypography.bodySm.copyWith(
-                            color: colors.textSecondary,
+                        child: Tooltip(
+                          message: widget.source,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                tr.cutTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: compact
+                                    ? CbTypography.headingMd
+                                    : CbTypography.headingLg,
+                              ),
+                              if (bounds.maxHeight >= 320) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  p.basename(widget.source),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: CbTypography.body.copyWith(
+                                    color: colors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -885,22 +985,24 @@ class VideoCutPanelState extends State<VideoCutPanel> {
                     ],
                   ),
                 ),
-                _rangeSlider(context),
+                _rangeSlider(context, compact: compact),
                 Flexible(
                   fit: FlexFit.loose,
                   child: SingleChildScrollView(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
+                      padding: compact
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
+                            )
+                          : const EdgeInsets.fromLTRB(24, 8, 24, 24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           LayoutBuilder(
                             builder: (context, constraints) {
-                              if (constraints.maxWidth >= 640) {
+                              if (constraints.maxWidth >= 608) {
                                 return Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -908,12 +1010,17 @@ class VideoCutPanelState extends State<VideoCutPanel> {
                                       child: _rangeEditor(
                                         context,
                                         compactTimecodes:
-                                            (constraints.maxWidth - 24) / 2 <
+                                            (constraints.maxWidth - 40) / 2 <
                                             320,
                                       ),
                                     ),
-                                    const SizedBox(width: 24),
-                                    Expanded(child: _segmentList(context)),
+                                    const SizedBox(width: 40),
+                                    Expanded(
+                                      child: _segmentList(
+                                        context,
+                                        compact: bounds.maxHeight < 520,
+                                      ),
+                                    ),
                                   ],
                                 );
                               }
@@ -925,7 +1032,8 @@ class VideoCutPanelState extends State<VideoCutPanel> {
                                     compactTimecodes:
                                         constraints.maxWidth < 320,
                                   ),
-                                  _segmentList(context),
+                                  const SizedBox(height: 20),
+                                  _segmentList(context, compact: true),
                                 ],
                               );
                             },
@@ -1016,7 +1124,7 @@ class VideoCutPanelState extends State<VideoCutPanel> {
                     ),
                   ),
                 ),
-                _footer(context),
+                _footer(context, compact: compact),
               ],
             ),
           );

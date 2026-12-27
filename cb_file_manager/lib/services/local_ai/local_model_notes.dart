@@ -75,6 +75,38 @@ const Map<String, LocalModelNotes> localModelNotes = {
   ),
 
   // Speech recognition (subtitles).
+  'ggml-org/cohere-transcribe-2.0-nano-GGUF': LocalModelNotes(
+    pros: ['Lightest of the four GGUF recognizers'],
+    cons: [
+      'CPU only. Timing comes from voice detection, without word offsets.',
+    ],
+    benchmark:
+        'Cohere · original model · FLEURS ↓ · 4.51% mean, JA CER 4.17%, VI WER 5.54%.',
+  ),
+  'ggml-org/cohere-transcribe-2.0-GGUF': LocalModelNotes(
+    pros: ['Lowest mean error in the six-model FLEURS comparison'],
+    cons: [
+      'CPU only. Timing comes from voice detection, without word offsets.',
+    ],
+    benchmark:
+        'Cohere · original model · FLEURS ↓ · 2.99% mean, JA CER 2.28%, VI WER 3.05%.',
+  ),
+  'ggml-org/Qwen3-ASR-0.6B-GGUF': LocalModelNotes(
+    pros: ['Compact Qwen3-ASR, 30 languages'],
+    cons: [
+      'CPU only. Timing comes from voice detection, without word offsets.',
+    ],
+    benchmark:
+        'Cohere · original model · FLEURS ↓ · 11.82% mean, JA CER 8.50%, VI WER 8.68%.',
+  ),
+  'ggml-org/Qwen3-ASR-1.7B-GGUF': LocalModelNotes(
+    pros: ['Lower FLEURS error than Qwen3-ASR 0.6B'],
+    cons: [
+      'CPU only. Timing comes from voice detection, without word offsets.',
+    ],
+    benchmark:
+        'Cohere · original model · FLEURS ↓ · 6.83% mean, JA CER 5.28%, VI WER 5.57%.',
+  ),
   'whisper/tiny': LocalModelNotes(
     pros: ['Fastest; 78 MB', 'Works on weak CPUs'],
     cons: ['Frequent recognition mistakes'],
@@ -99,7 +131,7 @@ const Map<String, LocalModelNotes> localModelNotes = {
     cons: ['1.6 GB; needs fast hardware'],
   ),
   'whisper/large-v3-q5_0': LocalModelNotes(
-    pros: ['Most accurate Whisper model here'],
+    pros: ['Full Large v3 architecture in a smaller download'],
     cons: ['Slowest; needs fast hardware for real-time use'],
   ),
   'whisper/kotoba-v2.0-q5_0': LocalModelNotes(
@@ -107,6 +139,24 @@ const Map<String, LocalModelNotes> localModelNotes = {
     cons: ['Japanese audio only'],
     benchmark:
         'Kotoba (original model): 6.3x faster than Large v3; Japanese CER 11.6% vs 14.9% on ReazonSpeech, slightly behind Large v3 on CommonVoice and JSUT.',
+  ),
+  'whisper/phowhisper-small-q5_1': LocalModelNotes(
+    pros: ['Lightweight Vietnamese recognition on CPU'],
+    cons: ['Vietnamese only, less accurate than Medium on VIVOS'],
+    benchmark:
+        'VinAI · original PhoWhisper Small · Vietnamese WER ↓ · VIVOS 6.33%, CMV–Vi 11.08%.',
+  ),
+  'whisper/phowhisper-medium-q5_0': LocalModelNotes(
+    pros: ['Vietnamese speech, compact 539 MB download'],
+    cons: ['Vietnamese only, third-party quantization'],
+    benchmark:
+        'VinAI · original PhoWhisper Medium · Vietnamese WER ↓ · VIVOS 4.97%, CMV–Vi 8.27%.',
+  ),
+  'whisper/distil-large-v3.5-q5_0': LocalModelNotes(
+    pros: ['Efficient decoding of short English clips'],
+    cons: ['English only, weaker than Turbo on long-form audio'],
+    benchmark:
+        'Distil-Whisper · original model · English OOD WER ↓ · short form 7.08%, long form 11.39%.',
   ),
   'nvidia/nemotron-3.5-asr-streaming-0.6b': LocalModelNotes(
     pros: [
@@ -139,19 +189,25 @@ const Map<String, LocalModelNotes> localModelNotes = {
       'Less field-tested in this app than Hy-MT2',
     ],
     benchmark:
-        'Tencent (original model): 43% fewer mistranslations and 74% fewer omissions or additions than Hy-MT2 in its own evaluation.',
+        'Tencent · original model · general translation TransRubric ↑ 75.05.',
   ),
   'tencent/Hy-MT3-7B-GGUF': LocalModelNotes(
     pros: ['Higher quality than Hy-MT3 1.8B; 102 languages'],
     cons: ['5.1 GB; slow without a GPU'],
     benchmark:
-        'Tencent (original model): 43% fewer mistranslations and 74% fewer omissions or additions than Hy-MT2 in its own evaluation.',
+        'Tencent · original model · general translation TransRubric ↑ 86.12.',
+  ),
+  'IndexTeam/Index-Translate-2B-GGUF-IQ4_XS': LocalModelNotes(
+    pros: ['Compact subtitle translation, about 78 MB smaller than Q4_K_M'],
+    cons: ['Stronger quantization can reduce accuracy'],
+    benchmark:
+        'IndexTeam · original model · MuST-Cinema subtitle COMET-22 ↑ 0.8930. No separate IQ4_XS score.',
   ),
   'IndexTeam/Index-Translate-2B-GGUF': LocalModelNotes(
     pros: ['150 languages', 'Built for dubbing and subtitle-style translation'],
     cons: ['New in this app; less tested than Hy-MT'],
     benchmark:
-        'Bilibili (original model): subtitle score 0.830 on OpenSubtitles + MuST-Cinema; the 9B scores 0.835.',
+        'IndexTeam · original model · MuST-Cinema subtitle COMET-22 ↑ 0.8930.',
   ),
   'IndexTeam/Index-Translate-9B-GGUF': LocalModelNotes(
     pros: [
@@ -160,6 +216,6 @@ const Map<String, LocalModelNotes> localModelNotes = {
     ],
     cons: ['5.8 GB; slow without a GPU', 'New in this app'],
     benchmark:
-        'Bilibili (original model): subtitle score 0.835 on OpenSubtitles + MuST-Cinema; the 2B scores 0.830.',
+        'IndexTeam · original model · MuST-Cinema subtitle COMET-22 ↑ 0.8979.',
   ),
 };
