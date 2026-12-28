@@ -129,13 +129,6 @@ class FileMetadataService {
     _itemCountCache.remove(path);
   }
 
-  /// Clear all caches.
-  void clearAll() {
-    _dimensionsCache.clear();
-    _durationCache.clear();
-    _itemCountCache.clear();
-  }
-
   /// Format a Duration as HH:MM:SS or MM:SS.
   static String formatDuration(Duration duration) {
     final hours = duration.inHours;

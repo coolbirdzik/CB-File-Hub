@@ -317,48 +317,6 @@ class FileIconHelper {
     return icon;
   }
 
-  /// Get the default application icon for a file extension
-  static Future<Widget?> getDefaultAppIconForExtension(
-    String extension, {
-    double size = 24,
-  }) async {
-    try {
-      // For APK files on Android, try to get the installed app icon
-      if (extension == 'apk' && Platform.isAndroid) {
-        final tempFile = File(
-          'temp.$extension',
-        ); // Dummy file với extension cần thiết
-        final appInfo = await ExternalAppHelper.getApkInstalledAppInfo(
-          tempFile.path,
-        );
-        if (appInfo != null) {
-          return SizedBox(width: size, height: size, child: appInfo.icon);
-        }
-      }
-
-      // For other file types or non-Android platforms
-      String? appPath;
-
-      // Check cache first
-      if (_appPathCache.containsKey(extension)) {
-        appPath = _appPathCache[extension];
-      } else if (Platform.isWindows) {
-        appPath = await _defaultWindowsHandlerForExtension(extension);
-        if (appPath != null && appPath.isNotEmpty) {
-          _appPathCache[extension] = appPath;
-        }
-      }
-
-      if (appPath != null && appPath.isNotEmpty) {
-        return await _windowsIconFromAppPath(appPath, size);
-      }
-    } catch (e) {
-      debugPrint('Error getting default app icon: $e');
-    }
-
-    return null;
-  }
-
   /// Clear the icon cache
   static void clearCache() {
     _iconCache.clear();
@@ -373,18 +331,6 @@ class FileIconHelper {
     _appPathCache.remove(ext);
     _iconCache.removeWhere((key, _) => key.startsWith('${ext}_'));
     _extensionIconCache.removeWhere((key, _) => key.startsWith('${ext}_'));
-  }
-
-  /// Clear cache for APK files specifically
-  static void clearApkCache() {
-    _iconCache.removeWhere((key, value) => key.contains('.apk_'));
-  }
-
-  /// Force refresh APK icon (bypass cache)
-  static Future<Widget> getApkIconForced(File file, {double size = 24}) async {
-    final String cacheKey = '${file.path}_$size';
-    _iconCache.remove(cacheKey); // Remove from cache first
-    return await getIconForFile(file, size: size);
   }
 
   // Helper methods to identify file types using FileTypeRegistry

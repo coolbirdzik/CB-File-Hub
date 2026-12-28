@@ -196,18 +196,6 @@ class FileNavigationBloc
     ]);
   }
 
-  /// Pause directory watching for this bloc.
-  ///
-  /// Used by the tab activity manager when the bloc's tab transitions to
-  /// inactive. Cancels the local refresh subscription so background fs
-  /// events don't trigger needless work; the global singleton watcher
-  /// only watches the currently focused tab's path so this primarily
-  /// serves as a defensive cleanup.
-  void pauseWatching() {
-    _directoryWatcherSubscription?.cancel();
-    _directoryWatcherSubscription = null;
-  }
-
   /// Resume directory watching for this bloc after [pauseWatching].
   ///
   /// Idempotent: if the subscription is already active, returns immediately.

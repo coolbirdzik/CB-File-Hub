@@ -628,50 +628,6 @@ class MobileSMBService implements ISmbService {
     }
   }
 
-  /// Open file stream with seek support for video streaming
-  Stream<List<int>>? openFileStreamWithSeek(String remotePath, int offset) {
-    try {
-      debugPrint(
-        'MobileSmbService openFileStreamWithSeek: Starting for path: $remotePath at offset: $offset',
-      );
-
-      if (!isConnected) {
-        debugPrint(
-          'MobileSmbService openFileStreamWithSeek: Not connected to SMB server',
-        );
-        return null;
-      }
-
-      // Convert path to SMB format
-      final smbPath = _getSmbPathFromTabPath(remotePath);
-      debugPrint(
-        'MobileSmbService openFileStreamWithSeek: Converted SMB path: $smbPath',
-      );
-
-      // Use seek-optimized streaming with larger chunk size
-      final stream = _smbClient.seekFileStreamOptimized(
-        smbPath,
-        offset,
-        chunkSize: 128 * 1024,
-      ); // 128KB chunks for better streaming performance
-
-      if (stream == null) {
-        debugPrint(
-          'MobileSmbService openFileStreamWithSeek: Failed to create seek stream',
-        );
-        return null;
-      }
-
-      debugPrint(
-        'MobileSmbService openFileStreamWithSeek: Successfully created seek stream',
-      );
-      return stream;
-    } catch (e) {
-      debugPrint('MobileSmbService openFileStreamWithSeek error: $e');
-      return null;
-    }
-  }
-
   /// Get SMB version information
   Future<String> getSmbVersion() async {
     try {
@@ -680,32 +636,6 @@ class MobileSMBService implements ISmbService {
       debugPrint('Failed to get SMB version: $e');
       return 'Unknown';
     }
-  }
-
-  /// Get SMB version for a specific host (placeholder)
-  Future<String?> getSmbVersionForHost(String host) async {
-    // This is now a placeholder, actual version is fetched upon connection.
-    return "v?.?";
-  }
-
-  /// Create HTTP range request URL for SMB file (fallback mechanism)
-  /// This can be used when SMB streaming fails due to buffer issues
-  Future<String?> createHttpRangeUrl(String smbPath) async {
-    try {
-      // This would require setting up a local HTTP server that serves SMB files
-      // For now, we'll return null to indicate this feature is not implemented
-      debugPrint('HTTP range URL creation not implemented yet');
-      return null;
-    } catch (e) {
-      debugPrint('Error creating HTTP range URL: $e');
-      return null;
-    }
-  }
-
-  /// Check if HTTP range fallback is available
-  bool isHttpRangeFallbackAvailable() {
-    // For now, return false as this feature needs to be implemented
-    return false;
   }
 
   /// Get connection information including SMB version

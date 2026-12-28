@@ -136,12 +136,6 @@ class TagColorManager implements Listenable {
   Future<void> removeTagColor(String tag) =>
       _update((colors) => colors.remove(tag));
 
-  // Xóa tất cả màu
-  Future<void> clearAllColors() async {
-    _tagColors.clear();
-    await _saveToPrefs();
-  }
-
   // Lấy tất cả tag có màu tùy chỉnh
   Map<String, Color> getAllTagColors() {
     return Map.from(_tagColors);

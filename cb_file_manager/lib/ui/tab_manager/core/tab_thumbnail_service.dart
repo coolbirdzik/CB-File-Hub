@@ -41,17 +41,4 @@ class TabThumbnailService {
       return null;
     }
   }
-
-  /// Check if thumbnail is stale (older than 5 minutes)
-  static bool isThumbnailStale(DateTime? capturedAt) {
-    if (capturedAt == null) return true;
-    final age = DateTime.now().difference(capturedAt);
-    return age.inMinutes > 5;
-  }
-
-  /// Calculate memory usage of thumbnail
-  static double getThumbnailMemoryMB(Uint8List? thumbnail) {
-    if (thumbnail == null) return 0;
-    return thumbnail.length / (1024 * 1024);
-  }
 }

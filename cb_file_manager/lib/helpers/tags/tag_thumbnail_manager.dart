@@ -25,15 +25,8 @@ class TagThumbnailManager {
   final StreamController<String> _changeController =
       StreamController<String>.broadcast();
 
-  /// Fires the normalized tag whose thumbnail was changed.
-  Stream<String> get onThumbnailChanged => _changeController.stream;
-
   // ── Listeners (manual, like TagColorManager) ─────────────────────────────
   final List<VoidCallback> _listeners = [];
-
-  void addListener(VoidCallback listener) => _listeners.add(listener);
-
-  void removeListener(VoidCallback listener) => _listeners.remove(listener);
 
   void _notifyListeners() {
     for (final listener in _listeners) {
@@ -132,9 +125,6 @@ class TagThumbnailManager {
       return false;
     }
   }
-
-  /// Returns all cached thumbnails (normalizedTag → path).
-  Map<String, String> getAllCached() => Map.unmodifiable(_cache);
 
   /// Clear the in-memory cache. Next access will reload from DB.
   void clearCache() {

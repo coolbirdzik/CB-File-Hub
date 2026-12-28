@@ -198,13 +198,6 @@ class ModelMoveProgress {
 
 /// Adapter boundary for local chat inference.
 abstract class LocalAiChatRuntime {
-  Future<String> sendMessage({
-    required InstalledLocalModel model,
-    required String message,
-    String? systemPrompt,
-    int maxTokens = 4096,
-  });
-
   Stream<String> sendMessageStream({
     required InstalledLocalModel model,
     required String message,
@@ -263,11 +256,4 @@ class AdvisorSuggestion {
     'reason': reason,
     'recommended': recommended,
   };
-
-  static AdvisorSuggestion fromJson(Map<String, dynamic> json) =>
-      AdvisorSuggestion(
-        itemPath: json['itemPath'] as String,
-        reason: json['reason'] as String,
-        recommended: json['recommended'] as bool,
-      );
 }

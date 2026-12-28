@@ -634,7 +634,6 @@ class SftpTransferTask {
   static const _speedWindow = Duration(seconds: 3);
 
   bool _cancelled = false;
-  bool get isCancelled => _cancelled;
   void cancel() => _cancelled = true;
 
   static final _windowsInvalid = RegExp(r'[<>:"/\\|?*\x00-\x1f]');

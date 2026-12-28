@@ -51,8 +51,6 @@ class FileNavigationState extends Equatable {
   factory FileNavigationState.initial(String path) =>
       FileNavigationState(currentPath: Directory(path), isLoading: true);
 
-  bool get isSearchActive => currentSearchQuery != null;
-
   FileNavigationState copyWith({
     bool? isLoading,
     bool? isRefreshing,

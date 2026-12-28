@@ -39,11 +39,6 @@ class ArchiveService {
 
   final Map<String, String> _materializedEntryCache = {};
 
-  /// Returns whether [filePath] points to a supported archive.
-  bool isSupportedArchive(String filePath) {
-    return detectArchiveFormat(filePath) != ArchiveFormat.unknown;
-  }
-
   /// Lists entries inside [archivePath] without extracting to disk.
   Future<List<ArchiveEntryInfo>> listEntries(String archivePath) async {
     final format = detectArchiveFormat(archivePath);

@@ -60,9 +60,6 @@ class DirectoryWatcherService {
   final Set<String> _pendingEvents = {};
   final Map<String, DateTime> _suppressedRefreshUntil = {};
 
-  /// Stream of file change events
-  Stream<FileChangeEvent> get onFileChanged => _changeController.stream;
-
   /// Stream of directory refresh notifications
   /// This is the main stream that BLoC should listen to for auto-refresh
   Stream<String> get onDirectoryRefresh => _refreshController.stream;
@@ -258,19 +255,5 @@ class DirectoryWatcherService {
     Duration duration = const Duration(seconds: 2),
   }) {
     _suppressedRefreshUntil[path] = DateTime.now().add(duration);
-  }
-
-  /// Force a manual refresh notification
-  void forceRefresh() {
-    if (_currentWatchPath != null) {
-      _refreshController.add(_currentWatchPath!);
-    }
-  }
-
-  /// Dispose the service
-  void dispose() {
-    stopWatching();
-    _changeController.close();
-    _refreshController.close();
   }
 }

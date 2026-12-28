@@ -8,7 +8,6 @@ import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../helpers/core/filesystem_utils.dart';
-import '../helpers/core/text_utils.dart';
 import '../helpers/files/file_type_registry.dart';
 import '../models/database/desktop_database_factory.dart';
 import '../models/database/sqlite_database_provider.dart';
@@ -17,7 +16,6 @@ import '../models/objectbox/album_config.dart';
 import '../models/objectbox/album_file.dart';
 import 'album_file_scanner.dart';
 import 'background_album_processor.dart';
-import 'lazy_album_scanner.dart';
 
 /// Service class for managing albums and their file associations.
 class AlbumService {
@@ -27,7 +25,6 @@ class AlbumService {
   final SqliteDatabaseProvider _dbProvider = SqliteDatabaseProvider();
   final AlbumFileScanner _scanner = AlbumFileScanner.instance;
   final BackgroundAlbumProcessor _processor = BackgroundAlbumProcessor.instance;
-  final LazyAlbumScanner _lazyScanner = LazyAlbumScanner.instance;
 
   AlbumService._();
 
@@ -51,10 +48,7 @@ class AlbumService {
       final configs = await getAllAlbumConfigs();
       for (final config in configs) {
         if (config.directoriesList.isNotEmpty) {
-          await _processor.addAlbumToMonitoring(
-            config.albumId,
-            config.directoriesList,
-          );
+          await _processor.monitorAlbum(config.albumId, config.directoriesList);
         }
       }
     } catch (error) {
@@ -138,8 +132,8 @@ class AlbumService {
         );
         albumConfig.id = configId;
 
-        await _processor.addAlbumToMonitoring(albumId, directories);
-        _triggerBackgroundScan(album, albumConfig);
+        await _processor.monitorAlbum(albumId, directories);
+        _triggerBackgroundScan(album);
       }
 
       MediaLibraryUpdates.notifyChanged();
@@ -171,8 +165,6 @@ class AlbumService {
   Future<bool> deleteAlbum(int albumId) async {
     try {
       final database = await _getDatabase();
-      final config = await getAlbumConfig(albumId);
-
       await database.runAppTransaction((txn) async {
         await txn.delete(
           'album_files',
@@ -191,12 +183,8 @@ class AlbumService {
         );
       });
 
-      if (config != null) {
-        await _processor.removeAlbumFromMonitoring(config.directoriesList);
-      }
-
+      await _processor.removeAlbumFromMonitoring(albumId);
       _scanner.clearCache(albumId);
-      _lazyScanner.disposeAlbum(albumId);
       MediaLibraryUpdates.notifyChanged();
       return true;
     } catch (error) {
@@ -369,50 +357,6 @@ class AlbumService {
     return rows.map((row) => row['file_path'] as String).toSet();
   }
 
-  Future<int> addFolderToAlbum(
-    int albumId,
-    String folderPath, {
-    bool recursive = true,
-  }) async {
-    try {
-      final imageFiles = await getAllImages(folderPath, recursive: recursive);
-      final filePaths = imageFiles.map((file) => file.path).toList();
-      return await addFilesToAlbum(albumId, filePaths);
-    } catch (error) {
-      debugPrint('Error adding folder to album: $error');
-      return 0;
-    }
-  }
-
-  Future<Map<String, dynamic>> addFilesFromDirectory(
-    int albumId,
-    String directoryPath, {
-    bool recursive = true,
-  }) async {
-    try {
-      final imageFiles = await getAllImages(
-        directoryPath,
-        recursive: recursive,
-      );
-      final filePaths = imageFiles.map((file) => file.path).toList();
-      final addedCount = await addFilesToAlbum(albumId, filePaths);
-
-      return <String, dynamic>{
-        'total': filePaths.length,
-        'added': addedCount,
-        'skipped': filePaths.length - addedCount,
-      };
-    } catch (error) {
-      debugPrint('Error adding files from directory: $error');
-      return <String, dynamic>{
-        'total': 0,
-        'added': 0,
-        'skipped': 0,
-        'error': error.toString(),
-      };
-    }
-  }
-
   Future<void> addFilesFromDirectoryInBackground(
     int albumId,
     String directoryPath, {
@@ -543,33 +487,6 @@ class AlbumService {
     }
   }
 
-  Future<List<File>> searchImageFiles(
-    String searchQuery, {
-    String? rootPath,
-  }) async {
-    try {
-      final searchPath = rootPath ?? '/storage/emulated/0';
-      final allImages = await getAllImages(searchPath, recursive: true);
-
-      if (searchQuery.trim().isEmpty) {
-        return allImages;
-      }
-
-      final query = searchQuery.toLowerCase();
-      return allImages
-          .where((file) {
-            final fileName = path.basename(file.path);
-            final filePath = file.path;
-            return TextUtils.matchesSearch(fileName, query) ||
-                TextUtils.matchesSearch(filePath, query);
-          })
-          .toList(growable: false);
-    } catch (error) {
-      debugPrint('Error searching image files: $error');
-      return <File>[];
-    }
-  }
-
   static Future<List<String>> _getImageFilesIsolate(
     Map<String, dynamic> params,
   ) async {
@@ -633,16 +550,10 @@ class AlbumService {
 
       MediaLibraryUpdates.notifyChanged();
       _scanner.clearCache(config.albumId);
-      await _processor.refreshMonitoring();
+      await _processor.monitorAlbum(config.albumId, config.directoriesList);
     } catch (error) {
       debugPrint('Error updating album config: $error');
     }
-  }
-
-  Stream<List<FileInfo>> getLazyAlbumFiles(int albumId) {
-    final controller = StreamController<List<FileInfo>>();
-    _initLazyStream(albumId, controller);
-    return controller.stream;
   }
 
   /// Resolves the files displayed by an album, regardless of whether they
@@ -716,58 +627,25 @@ class AlbumService {
     return count;
   }
 
-  Future<void> _initLazyStream(
-    int albumId,
-    StreamController<List<FileInfo>> controller,
-  ) async {
-    try {
-      final album = await getAlbumById(albumId);
-      if (album == null) {
-        await controller.close();
-        return;
-      }
-
-      final config = await getAlbumConfig(albumId);
-
-      if (config != null && config.directoriesList.isNotEmpty) {
-        final stream = _lazyScanner.getLazyAlbumFiles(album, config);
-        await controller.addStream(stream);
-      } else {
-        final manualFiles = await getAlbumFiles(albumId);
-        final fileInfos = manualFiles
-            .map((file) {
-              final localFile = File(file.filePath);
-              final stat = localFile.existsSync() ? localFile.statSync() : null;
-              return FileInfo(
-                path: file.filePath,
-                name: path.basename(file.filePath),
-                size: stat?.size ?? 0,
-                modifiedTime: stat?.modified ?? DateTime.now(),
-                isImage: true,
-                isVideo: false,
-              );
-            })
-            .toList(growable: false);
-
-        controller.add(fileInfos);
-      }
-    } catch (error) {
-      debugPrint('Error initializing lazy stream: $error');
-      controller.add(<FileInfo>[]);
-    } finally {
-      if (!controller.isClosed) {
-        await controller.close();
-      }
-    }
-  }
-
-  void _triggerBackgroundScan(Album album, AlbumConfig config) {
+  void _triggerBackgroundScan(Album album) {
     Timer(const Duration(milliseconds: 100), () async {
       try {
+        final config = await getAlbumConfig(album.id);
+        if (config == null) return;
         final files = await _scanner.scanAlbumFiles(album, config);
-        if (await getAlbumById(album.id) == null) return;
-        config.updateScanStats(files.length);
-        await updateAlbumConfig(config);
+
+        // Write only the statistics: the user may have changed the settings
+        // while the scan was running.
+        final database = await _getDatabase();
+        await database.update(
+          'album_configs',
+          <String, Object?>{
+            'last_scan_time': DateTime.now().millisecondsSinceEpoch,
+            'file_count': files.length,
+          },
+          where: 'album_id = ?',
+          whereArgs: <Object?>[album.id],
+        );
       } catch (error) {
         debugPrint('Background scan error for album ${album.name}: $error');
       }
@@ -776,28 +654,10 @@ class AlbumService {
 
   Future<void> refreshAlbum(int albumId) async {
     _scanner.clearCache(albumId);
-    _lazyScanner.refreshAlbum(albumId);
-  }
-
-  List<FileInfo> getImmediateFiles(int albumId) {
-    return _lazyScanner.getImmediateFiles(albumId);
-  }
-
-  bool isAlbumScanning(int albumId) {
-    return _lazyScanner.isScanning(albumId);
-  }
-
-  Future<double> getAlbumScanProgress(int albumId) async {
-    final config = await getAlbumConfig(albumId);
-    if (config == null) {
-      return 0.0;
-    }
-    return _lazyScanner.getScanProgress(albumId, config);
   }
 
   Future<void> dispose() async {
     await _processor.stopMonitoring();
     _scanner.clearAllCache();
-    _lazyScanner.dispose();
   }
 }

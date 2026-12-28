@@ -46,23 +46,6 @@ class ExternalAppHelper {
     return [];
   }
 
-  /// Test APK info for debugging
-  static Future<Map<String, dynamic>?> testApkInfo(String filePath) async {
-    if (!Platform.isAndroid) {
-      return null;
-    }
-
-    try {
-      final result = await _channel.invokeMethod('testApkInfo', {
-        'filePath': filePath,
-      });
-      return Map<String, dynamic>.from(result ?? {});
-    } catch (e) {
-      debugPrint('Error testing APK info: $e');
-      return null;
-    }
-  }
-
   /// Get installed app info for APK file (shows the actual app icon if installed)
   static Future<AppInfo?> getApkInstalledAppInfo(String filePath) async {
     if (!Platform.isAndroid) {

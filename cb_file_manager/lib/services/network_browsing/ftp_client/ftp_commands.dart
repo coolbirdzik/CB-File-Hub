@@ -12,12 +12,6 @@ class FtpCommands {
   /// CWD command - changes working directory
   static String cwd(String path) => 'CWD $path';
 
-  /// CDUP command - changes to parent directory
-  static String cdup() => 'CDUP';
-
-  /// QUIT command - terminates the connection
-  static String quit() => 'QUIT';
-
   /// PORT command - specifies data connection parameters for active mode
   static String port(String hostPort) => 'PORT $hostPort';
 
@@ -57,32 +51,12 @@ class FtpCommands {
   /// RNTO command - specifies rename-to filename
   static String rnto(String newName) => 'RNTO $newName';
 
-  /// SITE command - sends site-specific commands to remote server
-  static String site(String command) => 'SITE $command';
-
-  /// SYST command - returns system type
-  static String syst() => 'SYST';
-
   /// STAT command - returns status information
   static String stat([String? path]) => path != null ? 'STAT $path' : 'STAT';
-
-  /// HELP command - returns help information
-  static String help([String? command]) =>
-      command != null ? 'HELP $command' : 'HELP';
 
   /// No-operation command to keep connection alive
   static String noop() => 'NOOP';
 
-  /// FEAT command - gets the features supported by the server
-  static String feat() => 'FEAT';
-
-  /// OPTS command - sets options for a feature
-  static String opts(String feature, String options) =>
-      'OPTS $feature $options';
-
   /// SIZE command - gets the size of a file
   static String size(String path) => 'SIZE $path';
-
-  /// MDTM command - gets the modification time of a file
-  static String mdtm(String path) => 'MDTM $path';
 }

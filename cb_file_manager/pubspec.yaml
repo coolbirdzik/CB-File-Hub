@@ -80,8 +80,6 @@ dependencies:
   crypto: ^3.0.6
   # Dependency injection
   get_it: ^9.3.0
-  # Functional programming (Either type)
-  dartz: ^0.10.1
   share_plus: ^13.3.1
   flutter_colorpicker: ^1.1.0
   # File caching
@@ -107,8 +105,6 @@ dependencies:
   pdfx: ^2.0.0
   # HTTP server for streaming files from SMB
   shelf: ^1.4.3
-  shelf_router: ^1.1.5
-  shelf_cors_headers: ^0.1.5
   http: ^1.4.0
   mime: ^2.0.0
   desktop_drop: ^0.8.4 # OS-level file drag-and-drop support
@@ -141,7 +137,6 @@ dev_dependencies:
   # Public test identity hook keeps screenshots aligned with grouped JSON events.
   test_api: ^0.7.12
   flutter_lints: ^6.0.0
-  build_runner: ^2.17.1
   msix: ^3.16.9
   # Used by integration_test/e2e_sandbox_paths.dart to isolate app data
   # (DB/tags/prefs/cache) into a throwaway sandbox during E2E + screenshots.

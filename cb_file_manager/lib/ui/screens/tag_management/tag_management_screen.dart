@@ -94,9 +94,6 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
   List<String> _allTags = [];
   List<String> _filteredTags = [];
 
-  // Tags created standalone (not yet assigned to any file)
-  final Set<String> _standaloneCreatedTags = {};
-
   // Single tag selection - for showing files list (previously _selectedTag)
   String? _selectedTagForFiles;
   List<Map<String, dynamic>> _filesBySelectedTag = [];
@@ -1309,7 +1306,6 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
     });
 
     try {
-      _standaloneCreatedTags.remove(tag);
       await TagManager.deleteTagGlobally(tag);
       await _loadAllTags();
 
@@ -1577,7 +1573,6 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
     try {
       int completed = 0;
       for (final tag in tagsToDelete) {
-        _standaloneCreatedTags.remove(tag);
         await TagManager.deleteTagGlobally(tag);
         await _tagColorManager.removeTagColor(tag);
         completed++;
@@ -4799,8 +4794,6 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
       return;
     }
 
-    _standaloneCreatedTags.add(normalizedTagName);
-
     try {
       final saved = await TagManager.addStandaloneTag(normalizedTagName);
       if (!saved) {
@@ -4890,7 +4883,6 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
       );
       if (!parentExists) {
         await TagManager.addStandaloneTag(parentName);
-        _standaloneCreatedTags.add(parentName);
       }
 
       // Create child tags and hierarchy relationships
@@ -4901,7 +4893,6 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
         );
         if (!childExists) {
           await TagManager.addStandaloneTag(childName);
-          _standaloneCreatedTags.add(childName);
         }
 
         final ok = await _tagHierarchyManager.addChild(parentName, childName);

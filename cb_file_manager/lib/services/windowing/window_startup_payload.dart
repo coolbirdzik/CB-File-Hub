@@ -57,8 +57,6 @@ class WindowStartupPayload {
 
   const WindowStartupPayload({required this.tabs, this.activeIndex});
 
-  bool get isEmpty => tabs.isEmpty;
-
   static WindowStartupPayload? fromEnvironment({String? encodedTabs}) {
     if (!(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       return null;

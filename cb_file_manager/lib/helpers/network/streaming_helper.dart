@@ -1,6 +1,5 @@
 import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'dart:io';
 import 'dart:async';
 
@@ -70,12 +69,6 @@ class StreamingHelper {
       debugPrint('Error initializing streaming: $e');
       return false;
     }
-  }
-
-  /// Dừng streaming
-  Future<void> stopStreaming() async {
-    _currentNetworkService = null;
-    debugPrint('Streaming stopped');
   }
 
   /// Mở file với streaming
@@ -956,33 +949,8 @@ class StreamingHelper {
         FileTypeUtils.isAudioFile(filePath);
   }
 
-  /// Lấy icon phù hợp cho loại file
-  IconData getFileIcon(String filePath) {
-    if (FileTypeUtils.isVideoFile(filePath)) {
-      return PhosphorIconsLight.videoCamera;
-    } else if (FileTypeUtils.isAudioFile(filePath)) {
-      return PhosphorIconsLight.musicNote;
-    } else if (FileTypeUtils.isImageFile(filePath)) {
-      return PhosphorIconsLight.image;
-    } else if (FileTypeUtils.isDocumentFile(filePath) ||
-        FileTypeUtils.isSpreadsheetFile(filePath) ||
-        FileTypeUtils.isPresentationFile(filePath)) {
-      return PhosphorIconsLight.fileText;
-    } else {
-      return PhosphorIconsLight.file;
-    }
-  }
-
-  /// Kiểm tra trạng thái streaming
-  bool get isStreamingActive => _currentNetworkService != null;
-
   /// Lấy network service hiện tại
   NetworkServiceBase? get currentNetworkService => _currentNetworkService;
-
-  /// Kiểm tra xem có thể streaming file không
-  bool canStreamFileWithService(String filePath) {
-    return _currentNetworkService != null && canStreamFile(filePath);
-  }
 
   /// Kiểm tra xem file có phải là document không
   bool isDocumentFile(String filePath) {

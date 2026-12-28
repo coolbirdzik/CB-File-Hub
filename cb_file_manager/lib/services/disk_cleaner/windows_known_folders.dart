@@ -52,19 +52,6 @@ class WindowsKnownFolders {
     return p.posix.normalize(p.posix.join(base, source.relative));
   }
 
-  /// Common Windows environment variable names used by the cleaner. Exposed
-  /// so tests can verify everything resolves on the host.
-  static const knownEnvVars = <String>[
-    'TEMP',
-    'TMP',
-    'LOCALAPPDATA',
-    'APPDATA',
-    'USERPROFILE',
-    'PROGRAMDATA',
-    'WINDIR',
-    'SYSTEMROOT',
-  ];
-
   static String _normalize(String path) {
     // Collapse repeated backslashes and trailing slashes (except for the
     // drive root, which always needs the trailing slash).

@@ -169,16 +169,6 @@ class WindowsAppIcon {
     }
   }
 
-  /// Get the application icon for a file extension
-  static Future<ui.Image?> getIconForExtension(String extension) async {
-    if (!Platform.isWindows) return null;
-
-    final String? appPath = await getAssociatedAppPath(extension);
-    if (appPath == null || appPath.isEmpty) return null;
-
-    return extractIconFromFile(appPath);
-  }
-
   /// Get all apps that can handle a file extension (from Windows registry
   /// OpenWithList and App Paths). Returns list of maps: [{'path': '...', 'name': '...'}]
   static Future<List<Map<String, String>>> getAppsForExtension(

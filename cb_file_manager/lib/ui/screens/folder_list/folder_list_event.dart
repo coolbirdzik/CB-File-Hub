@@ -31,16 +31,6 @@ class FolderListFilter extends FolderListEvent {
   List<Object?> get props => [fileType];
 }
 
-class AddTagToFile extends FolderListEvent {
-  final String filePath;
-  final String tag;
-
-  const AddTagToFile(this.filePath, this.tag);
-
-  @override
-  List<Object> get props => [filePath, tag];
-}
-
 class RemoveTagFromFile extends FolderListEvent {
   final String filePath;
   final String tag;
@@ -102,16 +92,6 @@ class SearchByFileName extends FolderListEvent {
 
   @override
   List<Object> get props => [query, recursive, useRegex];
-}
-
-class SearchMediaFiles extends FolderListEvent {
-  final MediaSearchType mediaType;
-  final bool recursive;
-
-  const SearchMediaFiles(this.mediaType, {this.recursive = false});
-
-  @override
-  List<Object> get props => [mediaType, recursive];
 }
 
 class LoadTagsFromFile extends FolderListEvent {
@@ -201,16 +181,6 @@ class FolderListRetryDeleteAsAdministrator extends FolderListEvent {
 
   @override
   List<Object> get props => [failedPaths];
-}
-
-class FolderListBatchAddTag extends FolderListEvent {
-  final List<String> filePaths;
-  final String tag;
-
-  const FolderListBatchAddTag(this.filePaths, this.tag);
-
-  @override
-  List<Object> get props => [filePaths, tag];
 }
 
 class FolderListDeleteTagGlobally extends FolderListEvent {
@@ -311,9 +281,6 @@ class RenameFileOrFolder extends FolderListEvent {
   @override
   List<Object> get props => [entity, newName];
 }
-
-// Enum to represent media types for search
-enum MediaSearchType { images, videos, audio, all }
 
 class LoadMoreSearchResults extends FolderListEvent {
   const LoadMoreSearchResults();

@@ -441,29 +441,6 @@ class NavigationController {
     onSaveLastAccessedFolder();
   }
 
-  /// Handle result from gallery screens (Video/Image Gallery)
-  void handleGalleryResult(BuildContext context, dynamic result) {
-    if (result != null && result is Map<String, dynamic>) {
-      if (result['action'] == 'openFolder') {
-        final folderPath = result['folderPath'] as String;
-        debugPrint('Gallery returned openFolder request: $folderPath');
-
-        final l10n = AppLocalizations.of(context)!;
-        final folderName = folderPath
-            .split(RegExp(r'[\\\\/]+'))
-            .lastWhere(
-              (part) => part.isNotEmpty,
-              orElse: () => l10n.rootFolder,
-            );
-
-        // Open new tab with the folder - using TabNavigator utility
-        // Note: This requires importing the tab navigator utility
-        // For now, we'll use the TabManagerBloc directly
-        tabManagerBloc.add(AddTab(path: folderPath, name: folderName));
-      }
-    }
-  }
-
   /// Handle mouse back button press
   void handleMouseBackButton(
     BuildContext context,

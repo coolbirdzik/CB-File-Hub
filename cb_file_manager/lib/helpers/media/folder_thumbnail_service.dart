@@ -34,9 +34,6 @@ class FolderThumbnailService {
   // Track folders we have already attempted to migrate from legacy json
   final Set<String> _migratedLegacyPaths = {};
 
-  // Track failed video paths to prevent infinite reload loops
-  final Set<String> _failedVideoPathsCache = {};
-
   // Last cache cleanup timestamp
   DateTime _lastCacheCleanup = DateTime.now();
 
@@ -82,21 +79,6 @@ class FolderThumbnailService {
   }
 
   Stream<String> get onThumbnailChanged => _thumbnailChangedController.stream;
-
-  /// Check if a video path has previously failed to load
-  bool isVideoPathFailed(String videoPath) {
-    return _failedVideoPathsCache.contains(videoPath);
-  }
-
-  /// Mark a video path as failed to prevent reload loops
-  void markVideoPathAsFailed(String videoPath) {
-    _failedVideoPathsCache.add(videoPath);
-  }
-
-  /// Clear failed video paths cache (useful for retry scenarios)
-  void clearFailedVideoPaths() {
-    _failedVideoPathsCache.clear();
-  }
 
   bool _isSystemPath(String folderPath) {
     return folderPath.startsWith('#');
@@ -510,46 +492,11 @@ class FolderThumbnailService {
     return value;
   }
 
-  // Get all media files in a folder for thumbnail selection
-  Future<List<File>> getMediaFilesForThumbnailSelection(
-    String folderPath,
-  ) async {
-    final directory = Directory(folderPath);
-    final List<File> mediaFiles = [];
-
-    if (!await directory.exists()) {
-      return [];
-    }
-
-    try {
-      final List<FileSystemEntity> entities = await directory.list().toList();
-
-      for (final entity in entities) {
-        if (entity is File) {
-          // Check for supported media files using FileTypeUtils
-          if (FileTypeUtils.isImageFile(entity.path) ||
-              VideoThumbnailHelper.isSupportedVideoFormat(entity.path)) {
-            mediaFiles.add(entity);
-          }
-        }
-      }
-
-      debugPrint(
-        'Found ${mediaFiles.length} media files in folder $folderPath',
-      );
-    } catch (e) {
-      debugPrint('Error getting media files: $e');
-    }
-
-    return mediaFiles;
-  }
-
   // Clear the in-memory cache
   void clearCache() {
     _thumbnailCache.clear();
     _cacheAccessOrder.clear();
     _rowCache.clear();
-    _failedVideoPathsCache.clear();
     debugPrint('FolderThumbnailService: Cache cleared');
 
     // Also clear the VideoThumbnailHelper cache

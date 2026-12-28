@@ -13,9 +13,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get cutChooseOtherFolder => 'Başka klasör seç';
   @override
-  String get cutInPlaceHint =>
-      'Sonuçları kaynak videonun yanına kaydet. Mevcut dosya adları otomatik atlanır.';
-  @override
   String cutExportSegments(int count) => '$count bölümü dışa aktar';
   @override
   String get vpMute => 'Sesi kapat';
@@ -74,9 +71,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get cutSegments => 'Dışa aktarılacak bölümler';
   @override
   String get cutRemoveSegment => 'Bölümü kaldır';
-  @override
-  String get cutDraftHint =>
-      'Her bölüm ayrı kaydedilir. Bölüm ekleyin veya düzenlemek için bir satır seçin. Tümünü _1, _2, … olarak dışa aktarın.';
   @override
   String get cutSeparate => 'Ayrı dosyalar';
   @override
@@ -145,8 +139,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get aiSubtitleNoProcessed => 'Henüz altyazı işlenmedi';
   @override
   String get aiSubtitleComplete => 'Videonun sonuna kadar işlendi';
-  @override
-  String get aiSubtitleProgress => 'Altyazı işleme ilerlemesi';
   @override
   String aiSubtitleProcessedUntil(String processed, String total) =>
       'Altyazılar $processed / $total noktasına kadar işlendi';
@@ -271,12 +263,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get aiSubtitleModelsSection => 'Modeller';
   @override
   String get aiSubtitleLanguagesSection => 'Diller';
-  @override
-  String get aiModelTierFast => 'Hızlı';
-  @override
-  String get aiModelTierBalanced => 'Dengeli';
-  @override
-  String get aiModelTierAccurate => 'En doğru';
   @override
   String get aiSubtitleMissing => 'Gerekli modelleri indirin veya seçin.';
   @override
@@ -437,16 +423,11 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get sshImportSaveFailed =>
       'Kimlik bilgisi kasasına kaydedilemedi. Hiçbir öğe aktarılmadı; kasa kullanılabilir olduğunda yeniden deneyin.';
-  @override
-  String sshImportSummary(int hosts, int keys, int duplicates) =>
-      '$hosts sunucu ve $keys anahtar içe aktarıldı; $duplicates tekrar atlandı.';
 
   @override
   String get aiProviderKind => 'Sağlayıcı türü';
   @override
   String get aiProviderCustom => 'Özel';
-  @override
-  String get deviceMediaOnDevice => 'Bu cihazda';
   @override
   String get deviceMediaLimited =>
       'Yalnızca erişimine izin verdiğiniz fotoğraf ve videolar gösteriliyor.';
@@ -610,8 +591,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get torrentCopyMagnet => 'Magnet bağlantısını kopyala';
   @override
-  String get torrentAddMagnet => 'Magnet bağlantısı ekle';
-  @override
   String get torrentDefaultApps => 'Windows varsayılanlarını seç';
   @override
   String get torrentDefaultAppsHint =>
@@ -634,9 +613,6 @@ class TurkishLocalizations implements AppLocalizations {
         'move': 'Klasöre taşı',
       }[mode] ??
       mode;
-  @override
-  String get torrentSubtitle =>
-      'Dosyalarınız nerede olursa olsun tek bir kütüphane.';
   @override
   String get torrentStorage => 'Torrent depolama klasörü';
   @override
@@ -1174,9 +1150,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get ftpImplicitTls => 'FTPS — Örtük TLS (990)';
 
-  @override
-  String get appTitle => 'CB File Hub';
-
   // Common actions
   @override
   String get ok => 'Tamam';
@@ -1230,8 +1203,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get cut => 'Kes';
   @override
-  String get move => 'Taşı';
-  @override
   String get rename => 'Yeniden adlandır';
   @override
   String get newFolder => 'Yeni klasör';
@@ -1267,8 +1238,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get openFolder => 'Klasörü aç';
   @override
-  String get openFile => 'Dosyayı aç';
-  @override
   String get viewImage => 'Görseli görüntüle';
   @override
   String get open => 'Aç';
@@ -1284,9 +1253,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get errorAccessingDirectory => 'Dizine erişim hatası';
-  @override
-  String errorAccessingDirectoryWithError(String error) =>
-      'Dizine erişim hatası: $error';
   @override
   String accessDeniedAdminMessage(String path) =>
       'Erişim reddedildi: $path konumuna erişmek için yönetici ayrıcalıkları gerekir';
@@ -1392,9 +1358,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get viewModeDetails => 'Ayrıntılar';
 
   @override
-  String get viewModeGridPreview => 'Izgara + Önizleme';
-
-  @override
   String get viewModeColumns => 'Sütunlar';
 
   @override
@@ -1471,9 +1434,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get archiveExtractToTitle => 'Çıkarma klasörünü seçin';
-
-  @override
-  String get archiveExtractAll => 'Tümünü çıkar';
 
   @override
   String get archiveExtracting => 'Arşiv çıkarılıyor…';
@@ -1648,20 +1608,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get columnChooserHide => 'Sütunu gizle';
 
-  // Column visibility dialog
-  @override
-  String get columnVisibilityInstructions =>
-      'Ayrıntılar görünümünde göstermek istediğiniz sütunları seçin. "Ad" sütunu her zaman gösterilir ve devre dışı bırakılamaz. '
-      'Taşımak için sütun başlığını, boyutlandırmak için kenarını sürükleyin; sıralamak için başlığa tıklayın.';
-
-  // List field visibility
-  @override
-  String get listFieldVisibilityTitle => 'Liste alanlarını özelleştir';
-
-  @override
-  String get listFieldVisibilityInstructions =>
-      'Liste görünümünde göstermek istediğiniz alanları seçin.';
-
   // Metadata format strings
   @override
   String dimensionsFormat(int width, int height) => '$width × $height';
@@ -1673,22 +1619,9 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String gridSizeLabel(int count) => 'Öğe boyutu düzeyi: $count';
 
-  @override
-  String get gridSizeInstructions =>
-      'Öğe boyutunu ayarlamak için kaydırıcıyı hareket ettirin';
-
   // More options menu
   @override
   String get selectMultipleFiles => 'Birden çok dosya seç';
-
-  @override
-  String get selectMultipleTags => 'Birden çok etiket seç';
-
-  @override
-  String get viewImageGallery => 'Görsel galerisini görüntüle';
-
-  @override
-  String get viewVideoGallery => 'Video galerisini görüntüle';
 
   // Navigation
   @override
@@ -1703,8 +1636,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get parentFolder => 'Üst klasör';
   @override
   String get local => 'Yerel';
-  @override
-  String get networks => 'Ağlar';
 
   // File types
   @override
@@ -1854,20 +1785,7 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get lightMode => 'Açık mod';
   @override
-  String get systemMode => 'Sistem modu';
-  @override
   String get selectLanguage => 'Kullanmak istediğiniz dili seçin';
-  @override
-  String get selectTheme => 'Uygulamanın görünüm temasını seçin';
-  @override
-  String get selectThumbnailPosition =>
-      'Video küçük resmi çıkarma konumunu seçin';
-  @override
-  String get systemThemeDescription => 'Sistem tema ayarlarını izle';
-  @override
-  String get lightThemeDescription => 'Tüm ekranlar için açık arayüz';
-  @override
-  String get darkThemeDescription => 'Tüm ekranlar için koyu arayüz';
   @override
   String get themeOnboardingTitle => 'Temanızı seçin';
   @override
@@ -1951,16 +1869,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   // Messages
   @override
-  String get fileDeleteConfirmation =>
-      'Bu dosyayı silmek istediğinizden emin misiniz?';
-  @override
-  String get folderDeleteConfirmation =>
-      'Bu klasörü ve tüm içeriğini silmek istediğinizden emin misiniz?';
-  @override
-  String get fileDeleteSuccess => 'Dosya başarıyla silindi';
-  @override
-  String get folderDeleteSuccess => 'Klasör başarıyla silindi';
-  @override
   String get operationFailed => 'İşlem başarısız';
   @override
   String get failedToCreateAlbum => 'Albüm oluşturulamadı';
@@ -1975,8 +1883,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get removeTag => 'Etiketi kaldır';
   @override
-  String get tagListRefreshing => 'Etiket listesi yenileniyor...';
-  @override
   String get tagManagement => 'Etiket yönetimi';
   @override
   String get parentTagLabel => 'Üst';
@@ -1988,12 +1894,6 @@ class TurkishLocalizations implements AppLocalizations {
   String exitTagScope(String parent) => '"$parent" etiketinden çık';
   @override
   String childTagHint(String parent) => '"$parent" içinde yeni etiket...';
-  @override
-  String addingUnderTag(String parent) =>
-      '"$parent" etiketine alt etiketler ekleniyor. Esc bu üst etiketten çıkar.';
-  @override
-  String get tagInputHelp =>
-      'Bir üst etiket yazın, ardından çipinin içine alt etiket girmek için ":" veya → tuşuna basın.';
   @override
   String get tagSuggestionsLabel => 'Önerilen etiketler';
   @override
@@ -2014,22 +1914,9 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get allTags => 'Tüm etiketler';
   @override
-  String get filesWithTag => '"%s" etiketli dosyalar';
-  @override
-  String get tagsInDirectory => '"%s" içindeki etiketler';
-  @override
-  String get aboutTags => 'Etiket yönetimi hakkında';
-  @override
-  String get aboutTagsTitle => 'Etiket yönetimine giriş:';
-  @override
   String get aboutTagsDescription =>
       'Etiketler, özel etiketler ekleyerek dosyalarınızı düzenlemenize yardımcı olur. '
       'Dosyalara etiket ekleyip kaldırabilir ve belirli etiketlere sahip tüm dosyaları bulabilirsiniz.';
-  @override
-  String get aboutTagsScreenDescription =>
-      '• Kütüphanenizdeki tüm etiketler\n'
-      '• Seçilen etiketle etiketlenmiş dosyalar\n'
-      '• Etiketleri silme seçenekleri';
   @override
   String get deleteTag => 'Bu etiketi tüm dosyalardan sil';
   @override
@@ -2039,13 +1926,9 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get tagManagementTitle => 'Etiket yönetimi';
   @override
-  String get debugTags => 'Etiketlerde hata ayıkla';
-  @override
   String get searchTags => 'Ara';
   @override
   String get searchTagsHint => 'Etiket ara...';
-  @override
-  String get createNewTag => 'Yeni etiket oluştur';
   @override
   String get newTagTooltip => 'Yeni etiket oluştur';
   @override
@@ -2063,20 +1946,13 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get clearSearch => 'Aramayı temizle';
   @override
-  String get tagManagementHeader => 'Etiket yönetimi';
-  @override
   String get tagsCreated => 'etiket oluşturuldu';
-  @override
-  String get tagManagementDescription =>
-      'Bir etikete dokunarak o etikete sahip tüm dosyaları görüntüleyin. Rengi değiştirmek veya etiketleri silmek için sağdaki düğmeleri kullanın.';
   @override
   String get sortTags => 'Etiketleri sırala';
   @override
   String get sortByAlphabet => 'Alfabetik';
   @override
   String get sortByPopular => 'Popülerliğe göre';
-  @override
-  String get listViewMode => 'Liste modu';
   @override
   String get gridViewMode => 'Izgara modu';
   @override
@@ -2086,13 +1962,9 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get nextPage => 'Sonraki sayfa';
   @override
-  String get page => 'Sayfa';
-  @override
   String get firstPage => 'İlk sayfa';
   @override
   String get lastPage => 'Son sayfa';
-  @override
-  String get clickToViewFiles => 'Dosyaları görmek için dokunun';
   @override
   String get changeTagColor => 'Etiket rengini değiştir';
   @override
@@ -2140,14 +2012,10 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get tagName => 'Etiket adı';
   @override
-  String get enterNewTagName => 'Yeni etiket adını girin...';
-  @override
   String tagAlreadyExists(String tagName) => '"$tagName" etiketi zaten mevcut';
   @override
   String tagCreatedSuccessfully(String tagName) =>
       '"$tagName" etiketi başarıyla oluşturuldu';
-  @override
-  String get errorCreatingTag => 'Etiket oluşturulurken hata: ';
   @override
   String get tagsSavedSuccessfully => 'Etiketler başarıyla kaydedildi';
   @override
@@ -2161,20 +2029,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get openingFolder => 'Klasör açılıyor: ';
   @override
   String get folderNotFound => 'Klasör bulunamadı: ';
-  @override
-  String get refreshTags => 'Etiketleri yenile';
-  @override
-  String tagsRefreshed(int count) =>
-      'Etiketler yenilendi - $count etiket yüklendi';
-  @override
-  String get tagManagementInfoTitle => 'Etiket yönetimi bilgisi';
-  @override
-  String get tagManagementInfoDescription =>
-      'Bu ekran, dosya ve klasörlerin etiketlerini yönetmenizi sağlar.\n\n'
-      '• Tüm etiketleri görüntüleyin\n'
-      '• Etiketleri arayın\n'
-      '• Etiketleri ada veya popülerliğe göre sıralayın\n'
-      '• Bir etikete atanmış dosyaları görüntüleyin';
   @override
   String removeTagsFromFilesTitle(int count) =>
       '$count dosyadan etiketleri kaldır';
@@ -2216,15 +2070,10 @@ class TurkishLocalizations implements AppLocalizations {
       'Etiketleri ve tercihleri yerel bir veritabanında sakla';
   @override
   String get jsonStorage => 'Temel depolama için JSON dosyası kullanılıyor';
-  @override
-  String get objectBoxStorage =>
-      'Verimli yerel veritabanı depolaması için SQLite kullanılıyor'; // Legacy
 
   // Cloud sync
   @override
   String get cloudSync => 'Bulut senkronizasyonu';
-  @override
-  String get enableCloudSync => 'Bulut senkronizasyonunu etkinleştir';
   @override
   String get cloudSyncDescription =>
       'Etiketleri ve tercihleri buluta senkronize et';
@@ -2233,29 +2082,15 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get syncFromCloud => 'Buluttan senkronize et';
   @override
-  String get cloudSyncEnabled =>
-      'Etiketler ve tercihler buluta senkronize edilecek';
-  @override
-  String get cloudSyncDisabled => 'Bulut senkronizasyonu devre dışı';
-  @override
   String get syncToCloudSuccess => 'Buluta başarıyla senkronize edildi';
   @override
-  String get syncToCloudFailed => 'Buluta senkronize edilemedi';
-  @override
   String get syncFromCloudSuccess => 'Buluttan başarıyla senkronize edildi';
-  @override
-  String get syncFromCloudFailed => 'Buluttan senkronize edilemedi';
-  @override
-  String get enableDatabaseForCloud =>
-      'Bulut senkronizasyonunu kullanmak için SQLite veritabanını etkinleştirin';
   @override
   String get backupAndSync => 'Yedekleme ve senkronizasyon';
   @override
   String get chooseCloudSyncFolder => 'Senkronizasyon klasörünü seç';
   @override
   String get cloudBackupNotFound => 'Bulut yedeği bulunamadı';
-  @override
-  String get cloudProvider => 'Bulut hizmeti';
   @override
   String get cloudProviderNotConfigured =>
       'Bu sürümde kullanılamıyor (derlemeye OAuth istemci kimliği eklenmemiş)';
@@ -2264,8 +2099,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get localSyncFolderDescription =>
       'Arşivi, masaüstü senkronizasyon uygulamanızın zaten yansıttığı bir klasöre yazın';
-  @override
-  String get openingBrowserToSignIn => 'Oturum açmak için tarayıcı açılıyor...';
   @override
   String connectedAsAccount(String account) => '$account olarak bağlanıldı';
   @override
@@ -2327,8 +2160,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get recentTags => 'Son etiketler';
   @override
-  String get selectedTags => 'Seçilen etiketler:';
-  @override
   String batchAddTags(int count) => '$count dosyaya etiket ekle';
   @override
   String get applyingChanges => 'Değişiklikler uygulanıyor...';
@@ -2342,10 +2173,6 @@ class TurkishLocalizations implements AppLocalizations {
     return msg;
   }
 
-  @override
-  String get tagSuggestions => 'Etiket önerileri';
-  @override
-  String get advancedDatabaseSettings => 'Gelişmiş veritabanı ayarları';
   @override
   String get noTagsFound => 'Etiket bulunamadı';
   @override
@@ -2366,71 +2193,21 @@ class TurkishLocalizations implements AppLocalizations {
 
   // Import/Export
   @override
-  String get importExportDatabase => 'Veritabanını içe/dışa aktar';
-  @override
   String get backupRestoreDescription =>
       'Etiketlerinizi ve dosya ilişkilerinizi yedekleyin ve geri yükleyin';
   @override
-  String get exportDatabase => 'Veritabanını dışa aktar';
-  @override
-  String get exportSettings => 'Ayarları dışa aktar';
-  @override
-  String get importDatabase => 'Veritabanını içe aktar';
-  @override
-  String get importSettings => 'Ayarları içe aktar';
-  @override
   String get resetSettings => 'Ayarları sıfırla';
-  @override
-  String get exportDescription => 'Etiketlerinizi bir dosyaya kaydedin';
-  @override
-  String get importDescription => 'Etiketlerinizi bir dosyadan geri yükleyin';
-  @override
-  String get completeBackup => 'Tam yedekleme';
-  @override
-  String get completeRestore => 'Tam geri yükleme';
-  @override
-  String get exportAllData =>
-      'Tüm ayarları ve veritabanı verilerini dışa aktar';
-  @override
-  String get importAllData => 'Tüm ayarları ve veritabanı verilerini içe aktar';
 
   // Export/Import messages
   @override
   String get exportSuccess => 'Başarıyla dışa aktarıldı: ';
   @override
-  String get exportFailed => 'Dışa aktarma başarısız';
-  @override
   String get importSuccess => 'Başarıyla içe aktarıldı';
-  @override
-  String get importFailed => 'İçe aktarma başarısız oldu veya iptal edildi';
-  @override
-  String get importCancelled => 'İçe aktarma iptal edildi';
-  @override
-  String get errorExporting => 'Dışa aktarma hatası: ';
   @override
   String get errorImporting => 'İçe aktarma hatası: ';
   @override
-  String get backupAndRestore => 'Yedekleme ve geri yükleme';
-  @override
   String get backupRestoreHint =>
       'Etiketleri ve tercihleri bir .db dosyasına yedekleyin (hızlı, ölçeklenebilir) veya tercihleri JSON olarak dışa aktarın (okunabilir).';
-  @override
-  String get exportSqlite => 'SQLite dışa aktar';
-  @override
-  String get exportSqliteDesc =>
-      'Hızlı yedekleme (.db) — etiketler + tercihler';
-  @override
-  String get exportJson => 'JSON dışa aktar';
-  @override
-  String get exportJsonDesc => 'Tercihleri okunabilir JSON olarak dışa aktar';
-  @override
-  String get importBackup => 'Yedeği içe aktar';
-  @override
-  String get importBackupDesc => '.db veya .json dosyasını otomatik algılar';
-  @override
-  String get exporting => 'Dışa aktarılıyor...';
-  @override
-  String get importing => 'İçe aktarılıyor...';
   @override
   String get sharedPreferences => 'SharedPreferences';
   @override
@@ -2450,22 +2227,9 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get copied => 'Kopyalandı: ';
   @override
-  String tagsImported(int count) => '$count etiket içe aktarıldı';
-  @override
-  String settingsRestored(int count) => '$count ayar geri yüklendi';
-  @override
-  String get saveBackup => 'Yedeği kaydet';
-  @override
-  String get exportPreferencesAsJson => 'Tercihleri JSON olarak dışa aktar';
-  @override
   String get exportBackupZip => 'Yedeği ZIP olarak dışa aktar';
   @override
-  String get exportBackupZipDesc =>
-      'Dahil edilecek ayarları ve etiketleri seçin';
-  @override
   String get importBackupZip => 'ZIP yedeğini içe aktar';
-  @override
-  String get importBackupZipDesc => 'Hangi bölümlerin geri yükleneceğini seçin';
   @override
   String get backupSettingsPart => 'Ayarlar';
   @override
@@ -2490,8 +2254,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   // Video thumbnails
   @override
-  String get videoThumbnails => 'Video küçük resimleri';
-  @override
   String get thumbnailMode => 'Oluşturma modu';
   @override
   String get videoThumbnailViewportOnly =>
@@ -2512,16 +2274,10 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get thumbnailPosition => 'Küçük resim konumu:';
   @override
-  String get generatingAtPosition => 'Şu konumdan çıkarılıyor:';
-  @override
-  String get generatingFast => 'Hızlı mod';
-  @override
   String get maxConcurrency => 'En fazla paralel görev';
   @override
   String get maxConcurrencyDescription =>
       'Yüksek değerler küçük resimleri daha hızlı oluşturur ancak daha fazla CPU kullanır';
-  @override
-  String get percentOfVideo => 'videonun yüzdesi';
   @override
   String get thumbnailDescription =>
       'Küçük resimlerin çıkarılacağı videodaki konumu (toplam sürenin yüzdesi olarak) ayarlayın';
@@ -2551,9 +2307,6 @@ class TurkishLocalizations implements AppLocalizations {
       'Sol/sağ tuşuna her basışta atlanan süre. Sürekli atlamak için tuşu basılı tutun.';
   @override
   String videoSeekSeconds(int seconds) => '$seconds sn';
-  @override
-  String get seekSpeedDescription =>
-      'Atlama tuşunu basılı tutarken veya mobilde uzun basarken videonun ne kadar hızlı atladığı';
   @override
   String get seekSpeedSlow => 'Yavaş';
   @override
@@ -2611,19 +2364,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get openVideoInNewWindowDisabled =>
       'Video oynatıcı geçerli pencerede açılacak';
-  @override
-  String get thumbnailCache => 'Küçük resim önbelleği';
-  @override
-  String get thumbnailCacheDescription =>
-      'Performansı artırmak için video küçük resimleri önbelleğe alınır. Küçük resimler güncel görünmüyorsa veya yer açmak istiyorsanız önbelleği temizleyebilirsiniz.';
-  @override
-  String get clearThumbnailCache => 'Küçük resim önbelleğini temizle';
-  @override
-  String get clearing => 'Temizleniyor...';
-  @override
-  String get thumbnailCleared => 'Tüm video küçük resimleri temizlendi';
-  @override
-  String get errorClearingThumbnail => 'Küçük resimler temizlenirken hata: ';
 
   // New tab
   @override
@@ -2649,12 +2389,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get system => 'Sistem';
 
-  // Settings data
-  @override
-  String get settingsData => 'Ayar verileri';
-  @override
-  String get viewManageSettings => 'Ayar verilerini görüntüleyin ve yönetin';
-
   // About app
   @override
   String get aboutApp => 'Uygulama hakkında';
@@ -2662,8 +2396,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get appDescription => 'Gelişmiş bir dosya yönetimi çözümü';
   @override
   String get version => 'Sürüm';
-  @override
-  String get developer => 'Geliştirici';
 
   // Empty state
   @override
@@ -2674,18 +2406,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get noVideosFound => 'Bu klasörde video bulunamadı';
   @override
   String get loading => 'Yükleniyor...';
-
-  // File picker dialogs
-  @override
-  String get chooseBackupLocation => 'Yedekleme konumunu seçin';
-  @override
-  String get chooseRestoreLocation => 'Geri yükleme dosyasını seçin';
-  @override
-  String get saveSettingsExport => 'Ayar dışa aktarımını kaydet';
-  @override
-  String get saveDatabaseExport => 'Veritabanı dışa aktarımını kaydet';
-  @override
-  String get selectBackupFolder => 'Yedekleme klasörünü seçin';
 
   // File details
   @override
@@ -2702,8 +2422,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get filePath => 'Dosya yolu';
   @override
   String get fileType => 'Dosya türü';
-  @override
-  String get fileLastModified => 'Son değiştirilme';
   @override
   String get fileAccessed => 'Erişim';
   @override
@@ -2731,8 +2449,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get propertiesChecksumCopied => 'Sağlama toplamı panoya kopyalandı';
   @override
-  String get loadingVideo => 'Video yükleniyor...';
-  @override
   String get errorLoadingImage => 'Görsel yüklenirken hata';
   @override
   String errorLoadingImageWithError(String error) =>
@@ -2747,10 +2463,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get duration => 'Süre';
   @override
   String get resolution => 'Çözünürlük';
-  @override
-  String get createCopy => 'Kopya oluştur';
-  @override
-  String get deleteFile => 'Dosyayı sil';
 
   // Folder thumbnails
   @override
@@ -2792,26 +2504,9 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get videoInfo => 'Video bilgisi';
   @override
-  String get deleteVideo => 'Videoyu sil';
-  @override
   String get loadingThumbnails => 'Küçük resimler yükleniyor';
   @override
-  String get deleteVideosConfirm => 'Videolar silinsin mi?';
-  @override
-  String get deleteConfirmationMessage =>
-      'Seçilen videoları silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.';
-  @override
-  String videosSelected(int count) => '$count video seçildi';
-  @override
-  String videosDeleted(int count) => '$count video silindi';
-  @override
-  String searchingFor(String query) => 'Aranıyor: "$query"';
-  @override
-  String get errorDisplayingVideoInfo => 'Video bilgisi görüntülenemiyor';
-  @override
   String get searchVideos => 'Video ara';
-  @override
-  String get enterVideoName => 'Video adını girin...';
 
   // Selection and grid
   @override
@@ -2837,28 +2532,13 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get sortByName => 'Ada göre sırala';
   @override
-  String get sortByPopularity => 'Popülerliğe göre sırala';
-  @override
   String get sortByRecent => 'Yakınlığa göre sırala';
   @override
-  String get sortBySize => 'Boyuta göre sırala';
-  @override
   String get sortByDate => 'Tarihe göre sırala';
-  @override
-  String get viewModeFeatureComingSoon =>
-      'Görünüm modu geçişi daha sonra eklenecek';
-  @override
-  String get cannotCreateFileInThisLocation =>
-      'Bu konumda dosya oluşturulamıyor';
 
   // Bulk Selection
   @override
-  String get bulkSelect => 'Toplu seç';
-  @override
   String get selectAllTags => 'Tümünü seç';
-  @override
-  String selectAllOnAllPages(int totalCount) =>
-      'Tümünü seç ($totalCount etiket)';
   @override
   String get deselectAllTags => 'Tüm seçimi kaldır';
   @override
@@ -2881,49 +2561,8 @@ class TurkishLocalizations implements AppLocalizations {
       '"${args['tag']}" etiketli dosya genel olarak bulunamadı';
 
   @override
-  String noFilesFoundTags(Map<String, String> args) =>
-      '${args['tags']} etiketli dosya bulunamadı';
-
-  @override
-  String noFilesFoundTagsGlobal(Map<String, String> args) =>
-      '${args['tags']} etiketli dosya genel olarak bulunamadı';
-
-  @override
   String noFilesFoundQuery(Map<String, String> args) =>
       '"${args['query']}" için sonuç bulunamadı';
-
-  @override
-  String errorSearchTag(Map<String, String> args) =>
-      'Etikete göre arama hatası: ${args['error']}';
-
-  @override
-  String errorSearchTagGlobal(Map<String, String> args) =>
-      'Etikete göre genel arama hatası: ${args['error']}';
-
-  @override
-  String errorSearchTags(Map<String, String> args) =>
-      'Birden çok etikete göre arama hatası: ${args['error']}';
-
-  @override
-  String errorSearchTagsGlobal(Map<String, String> args) =>
-      'Birden çok etikete göre genel arama hatası: ${args['error']}';
-
-  // Search status
-  @override
-  String searchingTag(Map<String, String> args) =>
-      '"${args['tag']}" etiketi aranıyor...';
-
-  @override
-  String searchingTagGlobal(Map<String, String> args) =>
-      '"${args['tag']}" etiketi genel olarak aranıyor...';
-
-  @override
-  String searchingTags(Map<String, String> args) =>
-      '${args['tags']} etiketleri aranıyor...';
-
-  @override
-  String searchingTagsGlobal(Map<String, String> args) =>
-      '${args['tags']} etiketleri genel olarak aranıyor...';
 
   // Search UI
   @override
@@ -2966,12 +2605,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get searchInSubfolders => 'Alt klasörlerde ara';
-
-  @override
-  String get featureNotImplemented => 'Bu özellik yakında eklenecek';
-
-  @override
-  String get searchInAllFolders => 'Geçerli klasörde ve alt klasörlerde ara';
 
   @override
   String get searchInCurrentFolder => 'Yalnızca geçerli klasörde ara';
@@ -3060,19 +2693,11 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get download => 'İndir';
   @override
-  String get downloadFile => 'Dosyayı indir';
-  @override
   String get selectDownloadLocation => 'Dosyanın kaydedileceği konumu seçin:';
   @override
   String get selectFolder => 'Klasör seç';
   @override
   String get browse => 'Gözat...';
-  @override
-  String get upload => 'Dosya yükle';
-  @override
-  String get uploadFile => 'Dosya yükle';
-  @override
-  String get selectFileToUpload => 'Yüklenecek dosyayı seçin:';
   @override
   String get create => 'Oluştur';
   @override
@@ -3085,10 +2710,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get permissionsDescription =>
       'Uygulamayı sorunsuz kullanmak için lütfen aşağıdaki izinleri verin. Atlayıp daha sonra Ayarlar\'dan verebilirsiniz.';
-
-  @override
-  String get storagePermissionRequiredMessage =>
-      'Klasör içeriğini görüntülemek için tüm dosyalara erişim gerekir. Lütfen Ayarlar > Uygulamalar > CB File Hub > İzinler bölümüne gidin ve "Tüm dosyalara erişim" seçeneğini etkinleştirin.';
 
   @override
   String get storagePhotosPermission => 'Depolama/Fotoğraflar izni';
@@ -3155,93 +2776,16 @@ class TurkishLocalizations implements AppLocalizations {
   String get grantPermission => 'İzin ver';
 
   // Home screen
-  @override
-  String get welcomeToFileManager => 'CB File Hub\'a hoş geldiniz';
-
-  @override
-  String get welcomeDescription => 'Güçlü dosya yönetimi yardımcınız';
-
-  @override
-  String get quickActions => 'Hızlı eylemler';
 
   @override
   String get browseFiles => 'Dosyalara göz at';
-
-  @override
-  String get browseFilesDescription => 'Yerel dosya ve klasörlerinizi keşfedin';
-
-  @override
-  String get manageMedia => 'Medyayı yönet';
-
-  @override
-  String get manageMediaDescription =>
-      'Görselleri ve videoları galeride görüntüleyin';
-
-  @override
-  String get tagFiles => 'Dosyaları etiketle';
-
-  @override
-  String get tagFilesDescription => 'Dosyaları akıllı etiketlerle düzenleyin';
-
-  @override
-  String get networkAccess => 'Ağ erişimi';
-
-  @override
-  String get networkAccessDescription =>
-      'Ağ sürücülerine ve paylaşımlarına göz atın';
-
-  @override
-  String get keyFeatures => 'Temel özellikler';
-
-  @override
-  String get fileManagement => 'Dosya yönetimi';
-
-  @override
-  String get fileManagementDescription =>
-      'Dosyalarınıza kolayca göz atın ve düzenleyin';
-
-  @override
-  String get smartTagging => 'Akıllı etiketleme';
-
-  @override
-  String get smartTaggingDescription =>
-      'Şimşek hızında arama için dosyaları etiketleyin';
-
-  @override
-  String get mediaGallery => 'Medya galerisi';
-
-  @override
-  String get mediaGalleryDescription =>
-      'Görseller ve videolar için güzel bir galeri';
-
-  @override
-  String get networkSupport => 'Ağ desteği';
-
-  @override
-  String get networkSupportDescription => 'Ağ sürücülerine kesintisiz erişim';
 
   // Settings screen
   @override
   String get interface => 'Arayüz';
 
   @override
-  String get selectInterfaceTheme => 'Arayüzü ve sevdiğiniz renkleri seçin';
-
-  @override
-  String get chooseInterface => 'Arayüz seç';
-
-  @override
-  String get interfaceDescription => 'Çeşitli renkler ve stiller';
-
-  @override
   String get showFileTags => 'Dosya etiketlerini göster';
-
-  @override
-  String get showFileTagsDescription =>
-      'Dosya etiketlerini tüm görünüm modlarında dosya listesinin dışında göster';
-
-  @override
-  String get showFileTagsToggle => 'Dosya etiketlerini göster';
 
   @override
   String get showFileTagsToggleDescription =>
@@ -3322,31 +2866,10 @@ class TurkishLocalizations implements AppLocalizations {
   String get clearTagThumbnails => 'Etiket küçük resimlerini temizle';
 
   @override
-  String get tagThumbnailsCleared => 'Etiket küçük resimleri temizlendi';
-
-  @override
   String get documentsRoot => 'Belgeler kök dizini';
 
   @override
   String get cacheFolder => 'Önbellek klasörü:';
-
-  @override
-  String get networkThumbnails => 'Ağ küçük resimleri:';
-
-  @override
-  String get videoThumbnailsCache => 'Video küçük resimleri:';
-
-  @override
-  String get tempFiles => 'Geçici dosyalar:';
-
-  @override
-  String get videoLibraryCache => 'Video galerisi önbelleği:';
-
-  @override
-  String get clearVideoLibraryCache => 'Video galerisi önbelleğini temizle';
-
-  @override
-  String get videoLibraryCacheCleared => 'Video galerisi önbelleği temizlendi';
 
   @override
   String get notInitialized => 'Başlatılmadı';
@@ -3358,48 +2881,7 @@ class TurkishLocalizations implements AppLocalizations {
   String get cacheInfoUpdated => 'Önbellek bilgisi güncellendi';
 
   @override
-  String get clearVideoThumbnailsCache =>
-      'Video küçük resim önbelleğini temizle';
-
-  @override
-  String get clearVideoThumbnailsDescription =>
-      'Oluşturulan video küçük resimlerini temizle';
-
-  @override
-  String get clearNetworkThumbnailsCache =>
-      'SMB/ağ küçük resim önbelleğini temizle';
-
-  @override
-  String get clearNetworkThumbnailsDescription =>
-      'Oluşturulan ağ küçük resimlerini temizle';
-
-  @override
-  String get clearTempFilesCache => 'Geçici dosyaları temizle';
-
-  @override
-  String get clearTempFilesDescription =>
-      'Ağ paylaşımlarındaki geçici dosyaları temizle';
-
-  @override
   String get clearAllCache => 'Tüm önbelleği temizle';
-
-  @override
-  String get clearAllCacheDescription => 'Tüm önbellek verilerini temizle';
-
-  @override
-  String get videoCacheCleared => 'Video küçük resim önbelleği temizlendi';
-
-  @override
-  String get networkCacheCleared => 'Ağ küçük resim önbelleği temizlendi';
-
-  @override
-  String get tempFilesCleared => 'Geçici dosyalar temizlendi';
-
-  @override
-  String get allCacheCleared => 'Tüm önbellek verileri temizlendi';
-
-  @override
-  String get errorClearingCache => 'Hata: ';
 
   // Clipboard actions
   @override
@@ -3414,8 +2896,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get renameFileTitle => 'Dosyayı yeniden adlandır';
   @override
   String get renameFolderTitle => 'Klasörü yeniden adlandır';
-  @override
-  String currentNameLabel(String name) => 'Geçerli ad: $name';
   @override
   String get newNameLabel => 'Yeni ad';
 
@@ -3470,9 +2950,6 @@ class TurkishLocalizations implements AppLocalizations {
   String moveItemsToTrashConfirmation(int count, String itemType) =>
       '$count $itemType çöp kutusuna taşınsın mı?';
   @override
-  String get moveItemsToTrashDescription =>
-      'Bu öğeler çöp kutusuna taşınacak. Gerekirse daha sonra geri yükleyebilirsiniz.';
-  @override
   String get clearFilter => 'Filtreyi temizle';
   @override
   String filteredBy(String filter) => 'Filtre: $filter';
@@ -3491,12 +2968,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get emptyTrashButton => 'ÇÖP KUTUSUNU BOŞALT';
   @override
-  String permanentlyDeleteItemsTitle(int count) =>
-      '$count öğe kalıcı olarak silinsin mi?';
-  @override
-  String get confirmPermanentlyDeleteThese =>
-      'Bu işlem geri alınamaz. Bu öğeleri kalıcı olarak silmek istediğinizden emin misiniz?';
-  @override
   String itemRestoredSuccess(String name) => '$name başarıyla geri yüklendi';
   @override
   String failedToRestore(String name) => '$name geri yüklenemedi';
@@ -3510,8 +2981,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String failedToDeleteFilesCount(int count) => '$count dosya silinemedi';
   @override
-  String failedToDeleteItemsCount(int count) => '$count öğe silinemedi';
-  @override
   String errorDeletingItemWithError(String error) =>
       'Öğe silinirken hata: $error';
   @override
@@ -3521,12 +2990,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String errorEmptyingTrashWithError(String error) =>
       'Çöp kutusu boşaltılırken hata: $error';
-  @override
-  String itemsRestoredSuccess(int count) =>
-      '$count öğe başarıyla geri yüklendi';
-  @override
-  String itemsRestoredWithFailures(int success, int failed) =>
-      '$success öğe başarıyla geri yüklendi, $failed öğe başarısız';
   @override
   String itemsPermanentlyDeletedCount(int count) =>
       '$count öğe kalıcı olarak silindi';
@@ -3540,13 +3003,8 @@ class TurkishLocalizations implements AppLocalizations {
   String errorDeletingItemsWithError(String error) =>
       'Öğeler silinirken hata: $error';
   @override
-  String errorDeletingFilesWithError(String error) =>
-      'Dosyalar silinirken hata: $error';
-  @override
   String errorOpeningRecycleBinWithError(String error) =>
       'Geri Dönüşüm Kutusu açılırken hata: $error';
-  @override
-  String get restoreSelected => 'Seçilenleri geri yükle';
   @override
   String get deleteSelected => 'Seçilenleri sil';
   @override
@@ -3554,15 +3012,11 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get openRecycleBin => 'Geri Dönüşüm Kutusu\'nu aç';
   @override
-  String get emptyTrashTooltip => 'Çöp kutusunu boşalt';
-  @override
   String get trashIsEmpty => 'Çöp kutusu boş';
   @override
   String get itemsDeletedWillAppearHere => 'Sildiğiniz öğeler burada görünür';
   @override
   String originalLocation(String path) => 'Özgün konum: $path';
-  @override
-  String deletedAt(String date, String size) => 'Silindi: $date • $size';
   @override
   String get systemLabel => 'Sistem';
   @override
@@ -3619,8 +3073,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get driveGroupOther => 'Diğer';
   @override
-  String get driveTapToBrowse => 'Göz atmak için dokunun';
-  @override
   String get driveRestrictedAccess => 'Kısıtlı erişim';
   @override
   String get driveEject => 'Çıkar';
@@ -3637,8 +3089,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get driveRename => 'Yeniden adlandır';
   @override
   String get driveRenameTitle => 'Birimi yeniden adlandır';
-  @override
-  String get driveRenameHint => 'Birim etiketi';
   @override
   String get driveRenameSuccess => 'Birim yeniden adlandırıldı';
   @override
@@ -3736,10 +3186,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String itemsCount(int count) => '$count öğe';
   @override
-  String get noActiveTab => 'Etkin sekme yok';
-  @override
-  String get masonryLayoutName => 'Mozaik düzen (Pinterest)';
-  @override
   String get undo => 'Geri al';
   @override
   String errorWithMessage(String message) => 'Hata: $message';
@@ -3765,9 +3211,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get unableToOpenWithExternalApp => 'Harici uygulamayla açılamıyor';
   @override
-  String failedToDisplayImageInformation(String error) =>
-      'Görsel bilgisi görüntülenemedi: $error';
-  @override
   String removedFromAlbum(int count) => 'Albümden $count görsel kaldırıldı';
   @override
   String get addingFilesInBackground => 'Dosyalar arka planda ekleniyor...';
@@ -3784,17 +3227,7 @@ class TurkishLocalizations implements AppLocalizations {
   String get deletingFiles => 'Dosyalar siliniyor...';
 
   @override
-  String get deletingItems => 'Öğeler siliniyor...';
-
-  @override
-  String get movingItemsToTrash => 'Öğeler çöp kutusuna taşınıyor...';
-
-  @override
   String get done => 'Bitti';
-
-  @override
-  String get regenerateThumbnailsWithNewPosition =>
-      'Küçük resimleri yeni konumla yeniden oluştur';
 
   @override
   String get thumbnailPositionUpdated =>
@@ -3809,16 +3242,6 @@ class TurkishLocalizations implements AppLocalizations {
   // System screen router
   @override
   String get unknownSystemPath => 'Bilinmeyen sistem yolu';
-
-  @override
-  String get ftpConnectionRequired => 'FTP bağlantısı gerekli';
-
-  @override
-  String get ftpConnectionDescription =>
-      'Önce bir FTP sunucusuna bağlanmanız gerekir.';
-
-  @override
-  String get goToFtpConnections => 'FTP bağlantılarına git';
 
   @override
   String get cannotOpenNetworkPath => 'Ağ yolu açılamıyor';
@@ -3955,9 +3378,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get startScan => 'Taramayı başlat';
 
   @override
-  String get foundDevices => 'Bulunan';
-
-  @override
   String get scanning => 'Taranıyor...';
 
   @override
@@ -3965,9 +3385,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get smbVersion => 'SMB sürümü';
-
-  @override
-  String get netbios => 'NetBIOS';
 
   // Network - additional
   @override
@@ -3991,9 +3408,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get noServicesAvailable => 'Kullanılabilir hizmet yok';
   @override
   String get webdavConnections => 'WebDAV bağlantıları';
-  @override
-  String errorOpeningTab(String tabName, String error) =>
-      '$tabName için sekme açılırken hata: $error';
   @override
   String connectToServiceServer(String serviceName) =>
       '$serviceName sunucusuna bağlan';
@@ -4092,14 +3506,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get pleaseEnterHost => 'Lütfen bir ana bilgisayar girin';
   @override
-  String get pleaseEnterPort => 'Lütfen bir port girin';
-  @override
-  String get pleaseEnterValidPort => 'Lütfen geçerli bir port numarası girin';
-  @override
-  String get connectionMode => 'Bağlantı modu:';
-  @override
-  String get passive => 'Pasif';
-  @override
   String get active => 'Etkin';
   @override
   String get port => 'Port';
@@ -4117,8 +3523,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get about => 'Hakkında';
 
   // Tab manager
-  @override
-  String get newTabButton => 'Yeni sekme';
 
   @override
   String get openNewTabToStart => 'Başlamak için yeni bir sekme açın';
@@ -4134,9 +3538,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get closeAllTabs => 'Tüm sekmeleri kapat';
-
-  @override
-  String get activeTab => 'Etkin';
 
   @override
   String get closeTab => 'Sekmeyi kapat';
@@ -4190,41 +3591,13 @@ class TurkishLocalizations implements AppLocalizations {
   String get welcomeTitle => 'CB File Hub\'a hoş geldiniz';
 
   @override
-  String get welcomeSubtitle => 'Güçlü dosya yönetimi yardımcınız';
-
-  @override
-  String get quickActionsTip =>
-      'İpucu: Hızlıca başlamak için aşağıdaki hızlı eylemleri kullanın';
-
-  @override
-  String get quickActionsHome => 'Hızlı eylemler';
-
-  @override
-  String get startHere => 'Buradan başlayın';
-
-  @override
   String get newTabAction => 'Yeni sekme';
-
-  @override
-  String get newTabActionDesc => 'Yeni bir dosya tarayıcısı sekmesi aç';
 
   @override
   String get tagsAction => 'Etiketler';
 
   @override
-  String get tagsActionDesc => 'Akıllı etiketlerle düzenleyin';
-
-  @override
-  String get imageGalleryTab => 'Görsel galerisi';
-
-  @override
-  String get videoGalleryTab => 'Video galerisi';
-
-  @override
   String get drivesTab => 'Sürücüler';
-
-  @override
-  String get browseTab => 'Gözat';
 
   @override
   String get documentsTab => 'Belgeler';
@@ -4236,54 +3609,20 @@ class TurkishLocalizations implements AppLocalizations {
   String get internalStorage => 'Dahili depolama';
 
   @override
-  String get storagePrefix => 'Depolama';
-
-  @override
   String get rootFolder => 'Kök';
 
   // Video Hub
-  @override
-  String get videoHub => 'Video Merkezi';
-
-  @override
-  String get manageYourVideos => 'Videolarınızı yönetin';
 
   @override
   String get videos => 'Videolar';
 
   @override
-  String get videoActions => 'Video eylemleri';
-
-  @override
   String get allVideos => 'Tüm videolar';
-  @override
-  String get browseAllYourVideos => 'Tüm videolarınıza göz atın';
-
-  @override
-  String get videosFolder => 'Videolar klasörü';
-
-  @override
-  String get openFileManager => 'Dosya yöneticisini aç';
-
-  @override
-  String get videoStatistics => 'Video istatistikleri';
-
-  @override
-  String get totalVideos => 'Toplam video';
 
   // Gallery Hub
-  @override
-  String get galleryHub => 'Galeri Merkezi';
-
-  @override
-  String get managePhotosAndAlbums =>
-      'Fotoğraflarınızı ve albümlerinizi yönetin';
 
   @override
   String get images => 'Görseller';
-
-  @override
-  String get galleryActions => 'Galeri eylemleri';
 
   @override
   String get quickAccess => 'Hızlı erişim';
@@ -4292,59 +3631,10 @@ class TurkishLocalizations implements AppLocalizations {
   String get thisPC => 'Bu bilgisayar';
 
   @override
-  String get browseAllYourPictures => 'Tüm resimlerinize göz atın';
-
-  @override
-  String get browseAllYourPhotos => 'Tüm fotoğraflarınıza göz atın';
-
-  @override
-  String get organizeInAlbums => 'Albümlerde düzenleyin';
-
-  @override
-  String get picturesFolder => 'Resimler klasörü';
-
-  @override
-  String get photosFromCamera => 'Kameradan fotoğraflar';
-
-  @override
-  String get downloadedFiles => 'İndirilen dosyalar';
-
-  @override
-  String get downloadedImages => 'İndirilen görseller';
-
-  @override
-  String get featuredAlbums => 'Öne çıkan albümler';
-
-  @override
-  String get personalized => 'Kişiselleştirilmiş';
-
-  @override
-  String get configureFeaturedAlbums => 'Öne çıkan albümleri yapılandır';
-
-  @override
-  String get noFeaturedAlbums => 'Öne çıkan albüm yok';
-
-  @override
-  String get createSomeAlbumsToSeeThemFeaturedHere =>
-      'Burada öne çıkarılmış görmek için bazı albümler oluşturun';
-
-  @override
-  String get removeFromFeatured => 'Öne çıkanlardan kaldır';
-
-  @override
-  String get galleryStatistics => 'Galeri istatistikleri';
-
-  @override
-  String get totalImages => 'Toplam görsel';
-
-  @override
   String get albums => 'Albümler';
 
   @override
   String get allImages => 'Tüm görseller';
-
-  @override
-  String get camera => 'Kamera';
 
   @override
   String get downloads => 'İndirilenler';
@@ -4367,27 +3657,7 @@ class TurkishLocalizations implements AppLocalizations {
   String get screenshotSaved => 'Ekran görüntüsü kaydedildi';
 
   @override
-  String get screenshotSavedAt => 'Ekran görüntüsü şuraya kaydedildi:';
-
-  @override
   String get screenshotFailed => 'Ekran görüntüsü kaydedilemedi';
-
-  @override
-  String get screenshotSavedToFolder =>
-      'Ekran görüntüsü Ekran Görüntüleri klasörüne kaydedildi';
-
-  @override
-  String get openScreenshotFolder => 'Klasörü aç';
-
-  @override
-  String get viewScreenshot => 'Görüntüle';
-
-  @override
-  String get screenshotNotAvailable => 'Ekran görüntüsü kullanılamıyor';
-
-  @override
-  String get screenshotNotAvailableMessage =>
-      'Bu kare yakalanamadı. Lütfen videonun yüklenmesini bekleyip yeniden deneyin.';
 
   @override
   String get screenshotFileNotFound => 'Görsel dosyası bulunamadı';
@@ -4397,9 +3667,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get screenshotErrorOpeningFolder => 'Klasör açılırken hata';
-
-  @override
-  String get closeAction => 'Kapat';
 
   @override
   String get pipOverlayEnabled => 'PiP katmanı etkinleştirildi';
@@ -4425,13 +3692,7 @@ class TurkishLocalizations implements AppLocalizations {
   String get videoLibrary => 'Video kütüphanesi';
 
   @override
-  String get videoLibraries => 'Video kütüphaneleri';
-
-  @override
   String get createVideoLibrary => 'Video kütüphanesi oluştur';
-
-  @override
-  String get editVideoLibrary => 'Video kütüphanesini düzenle';
 
   @override
   String get deleteVideoLibrary => 'Video kütüphanesini sil';
@@ -4467,28 +3728,10 @@ class TurkishLocalizations implements AppLocalizations {
   String get noImageSources => 'Henüz görsel kaynağı eklenmedi';
 
   @override
-  String get filterByTags => 'Etiketlere göre filtrele';
-
-  @override
-  String get clearTagFilter => 'Filtreyi temizle';
-
-  @override
-  String get recentVideos => 'Son videolar';
-
-  @override
   String get videoHubTitle => 'Video Merkezi';
 
   @override
   String get videoHubWelcome => 'Video kütüphanelerinizi yönetin';
-
-  @override
-  String get manageVideoLibraries => 'Video kütüphanelerini yönet';
-
-  @override
-  String get videoCount => 'Video sayısı';
-
-  @override
-  String get scanForVideos => 'Videoları tara';
 
   @override
   String get rescanLibrary => 'Kütüphaneyi yeniden tara';
@@ -4507,9 +3750,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get sourceRemoved => 'Kaynak başarıyla kaldırıldı';
 
   @override
-  String get selectVideoSource => 'Video kaynak klasörünü seçin';
-
-  @override
   String get videoLibrarySettings => 'Video kütüphanesi ayarları';
 
   @override
@@ -4526,9 +3766,6 @@ class TurkishLocalizations implements AppLocalizations {
 
   @override
   String get libraryCreatedSuccessfully => 'Kütüphane başarıyla oluşturuldu';
-
-  @override
-  String videoLibraryCount(int count) => '$count kütüphane';
 
   @override
   String get libraryCover => 'Kütüphane kapağı';
@@ -4563,8 +3800,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get downloadingFile => 'Dosya indiriliyor...';
   @override
-  String get fileDownloadedSuccess => 'Dosya başarıyla indirildi';
-  @override
   String get errorDownloadingFile => 'Dosya indirilirken hata';
   @override
   String get errorTitle => 'Hata';
@@ -4597,39 +3832,12 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get folderNameLabel => 'Klasör adı';
   @override
-  String get fileNameLabel => 'Dosya adı';
-  @override
   String errorCreatingFile(String error) => 'Dosya oluşturulurken hata: $error';
-  @override
-  String get noFileSelectedForBenchmarking =>
-      'Karşılaştırma testi için dosya seçilmedi';
-  @override
-  String benchmarkError(String error) => 'Karşılaştırma testi hatası: $error';
-  @override
-  String benchmarkFailed(String error) =>
-      'Karşılaştırma testi başarısız: $error';
   @override
   String get saveTagToLocalDatabaseFailed =>
       'Etiket yerel veritabanına kaydedilemedi';
   @override
   String saveTagFailed(String error) => 'Etiket kaydedilemedi: $error';
-  @override
-  String debugTagsSeeded(int savedCount, int requestedCount) =>
-      '$savedCount/$requestedCount etiket başarıyla eklendi';
-  @override
-  String debugTagsSeedFailed(String error) =>
-      'Etiketler eklenirken hata: $error';
-  @override
-  String get debugTagsCleared => 'Tüm etiketler temizlendi';
-  @override
-  String debugTagsClearFailed(String error) =>
-      'Etiketler temizlenirken hata: $error';
-  @override
-  String addFolderToAlbumFailed(String error) =>
-      'Klasör eklenirken hata: $error';
-  @override
-  String addFilesToAlbumFailed(String error) =>
-      'Dosyalar eklenirken hata: $error';
   @override
   String loadRulesFailed(String error) => 'Kurallar yüklenirken hata: $error';
   @override
@@ -4639,9 +3847,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String startFormatFailed(String error) =>
       'Biçimlendirme başlatılamıyor: $error';
-  @override
-  String foundResultsWithTag(int count, String tag) =>
-      '"$tag" etiketiyle $count sonuç bulundu';
 
   // AI Agent
   @override
@@ -4650,35 +3855,21 @@ class TurkishLocalizations implements AppLocalizations {
   String get aiSearchAgentDescription =>
       'Akıllı dosya araması için yapay zeka sağlayıcılarını yapılandırın';
   @override
-  String get aiProvider => 'Yapay zeka sağlayıcısı';
-  @override
-  String get aiProviders => 'Yapay zeka sağlayıcıları';
-  @override
   String get addProvider => 'Sağlayıcı ekle';
   @override
   String get editProvider => 'Sağlayıcıyı düzenle';
   @override
   String get deleteProvider => 'Sağlayıcıyı sil';
   @override
-  String get providerPreset => 'Sağlayıcı ön ayarı';
-  @override
-  String get selectProviderPreset => 'Bir sağlayıcı ön ayarı seçin';
-  @override
   String get providerName => 'Sağlayıcı adı';
   @override
   String get apiType => 'API türü';
-  @override
-  String get authMode => 'Kimlik doğrulama';
   @override
   String get defaultModel => 'Varsayılan model';
   @override
   String get apiKey => 'API anahtarı';
   @override
-  String get codexOauth => 'Codex OAuth';
-  @override
   String get endpointUrl => 'Uç nokta URL\'si';
-  @override
-  String get modelName => 'Model adı';
   @override
   String get openAiCompatible => 'OpenAI uyumlu';
   @override
@@ -4700,21 +3891,7 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get aiConnectionFailed => 'Bağlantı başarısız';
   @override
-  String get enableAiSearch => 'Yapay zeka aramasını etkinleştir';
-  @override
-  String get defaultSearchScope => 'Varsayılan arama kapsamı';
-  @override
-  String get maxContentReadSize => 'En fazla içerik okuma boyutu';
-  @override
-  String get providerEnabled => 'Sağlayıcı etkin';
-  @override
-  String get providerDisabled => 'Sağlayıcı devre dışı';
-  @override
-  String get providerPriority => 'Öncelik';
-  @override
   String get advancedSettings => 'Gelişmiş ayarlar';
-  @override
-  String get testingConnection => 'Bağlantı sınanıyor...';
   @override
   String get codexOauthDescription =>
       'Ham API anahtarı yerine yerel Codex/ChatGPT oturumunu kullanın.';
@@ -4739,23 +3916,11 @@ class TurkishLocalizations implements AppLocalizations {
 
   // AI Chat
   @override
-  String get aiChat => 'Yapay zeka sohbeti';
-  @override
   String get askAiToFindFiles => 'Yapay zekadan dosya bulmasını isteyin...';
   @override
   String get sendMessage => 'Gönder';
   @override
-  String get clearChat => 'Sohbeti temizle';
-  @override
-  String get searchScope => 'Arama kapsamı';
-  @override
   String get currentFolder => 'Geçerli klasör';
-  @override
-  String get recursiveSearch => 'Özyinelemeli arama';
-  @override
-  String get aiTaggedFiles => 'Etiketli dosyalar';
-  @override
-  String get allDrives => 'Tüm sürücüler';
   @override
   String get findingFiles => 'Dosyalar bulunuyor...';
   @override
@@ -4764,11 +3929,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get aiSearchResults => 'Yapay zeka arama sonuçları';
   @override
   String get retryMessage => 'Yeniden dene';
-  @override
-  String get providerFallback => 'Sonraki sağlayıcı deneniyor...';
-  @override
-  String get allProvidersFailed =>
-      'Tüm yapay zeka sağlayıcıları başarısız oldu';
   @override
   String get setupAiProvider => 'Ayarlar\'dan bir yapay zeka sağlayıcısı kurun';
   @override
@@ -4815,16 +3975,6 @@ class TurkishLocalizations implements AppLocalizations {
   String localModelReady(String modelName) =>
       '$modelName kuruldu ve kullanıma hazır';
   @override
-  String get relevanceScore => 'İlgililik';
-  @override
-  String get aiExplanation => 'Yapay zeka açıklaması';
-  @override
-  String get aiSearchMode => 'Yapay zeka araması';
-  @override
-  String get switchToAiSearch => 'Yapay zeka aramasına geç';
-  @override
-  String get switchToNormalSearch => 'Normal aramaya geç';
-  @override
   String get aiChatTab => 'Yapay zeka sohbeti';
   @override
   String get suggestRecentPhotos => 'Son fotoğrafları bul';
@@ -4834,8 +3984,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get suggestTaggedFiles => 'Şu etiketli dosyalar...';
   @override
   String get fetchModels => 'Modelleri getir';
-  @override
-  String get fetchingModels => 'Modeller getiriliyor...';
   @override
   String get loadingModels => 'Modeller yükleniyor...';
   @override
@@ -4860,10 +4008,6 @@ class TurkishLocalizations implements AppLocalizations {
   // CB Agent rebrand
   @override
   String get cbAgent => 'CB Agent';
-  @override
-  String get cbAgentTitle => 'CB Agent';
-  @override
-  String get cbAgentSubtitle => 'CB File Hub için yerleşik yapay zeka asistanı';
 
   // Disk Cleaner (CB Agent skill)
   @override
@@ -4875,10 +4019,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get diskCleanerScanTitle => 'Gereksiz dosyaları tara';
   @override
   String get diskCleanerScanRunning => 'Taranıyor...';
-  @override
-  String get diskCleanerScanDone => 'Tarama tamamlandı';
-  @override
-  String get diskCleanerCleanTitle => 'Gereksiz dosyaları temizle';
   @override
   String get diskCleanerCleanDone => 'Temizlik tamamlandı';
   @override
@@ -4916,11 +4056,6 @@ class TurkishLocalizations implements AppLocalizations {
       'Yapay zekaya sormadan önce mevcut temizlik incelemesini bitirin.';
   @override
   String diskCleanerAiReviewProgress(int percent) => 'AI %$percent';
-  @override
-  String get diskCleanerDashboardTitle => 'Genel bakış';
-  @override
-  String get diskCleanerDashboardHint =>
-      'Ayrıntıları görmek ve filtrelemek için bir kart seçin.';
   @override
   String get diskCleanerDashboardHeavyFolders => 'Büyük klasörler';
   @override
@@ -4997,8 +4132,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get diskCleanerPermanentDelete => 'Kalıcı olarak sil';
   @override
-  String get diskCleanerSelectCategories => 'Kategorileri seç';
-  @override
   String get diskCleanerSelectDrives => 'Sürücüleri seç';
   @override
   String get diskCleanerScanAgain => 'Yeniden tara';
@@ -5058,10 +4191,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get diskCleanerPermanentDeleteLabel => 'Kalıcı olarak sil';
   @override
   String get diskCleanerRecycleBinLabel => 'Geri Dönüşüm Kutusu';
-  @override
-  String get diskCleanerDeletingItems => 'Öğeler siliniyor...';
-  @override
-  String get diskCleanerReviewMode => 'İnceleme modu';
   @override
   String get diskCleanerBackToResults => 'Sonuçlara dön';
   @override
@@ -5154,12 +4283,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String diskCleanerDriveFree(String label, String size) => '$label  $size boş';
   @override
-  String diskCleanerFilesCount(int count) => '$count dosya';
-  @override
-  String diskCleanerDirsCount(int count) => '$count dizin';
-  @override
-  String get diskCleanerStarting => 'Başlatılıyor...';
-  @override
   String diskCleanerDriveSummary(String path, String size, int count) =>
       '$path  $size  •  $count dosya';
   @override
@@ -5195,11 +4318,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get diskCleanerFullScanFallback =>
       'Artımlı tarama kullanılamıyor — tam tarama tamamlandı';
   @override
-  String get diskCleanerOldLargeTitle => 'Eski ve büyük öğeler';
-  @override
-  String get diskCleanerOldLargeSubtitle =>
-      'Yalnızca inceleme ipuçları. Dosya sistemi zaman damgaları bir öğenin kullanılmadığını kanıtlamaz.';
-  @override
   String get diskCleanerOldLargeAll => 'Tümü';
   @override
   String get diskCleanerOldLargeFiles => 'Dosyalar';
@@ -5208,11 +4326,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String diskCleanerOldLargeLastActivity(String date) =>
       'Son etkinlik ipucu: $date';
-  @override
-  String get diskCleanerOldLargeReviewOnly => 'Yalnızca inceleme';
-  @override
-  String get diskCleanerOldLargeEmpty =>
-      'Eski ve büyük dosya veya klasör bulunamadı.';
   @override
   String diskCleanerScanningPath(String path) => '$path taranıyor';
   @override
@@ -5225,8 +4338,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get diskCleanerAiPanelUnavailable =>
       'Yapay zeka paneli bu bağlamda kullanılamıyor';
-  @override
-  String get diskCleanerAskAgentAboutThis => 'CB Agent\'a bunu sor';
   @override
   String get diskCleanerAiDeleteAnalysisIntro =>
       'Lütfen bu dosyayı veya klasörü silip silmemem gerektiğini analiz et:';
@@ -5264,8 +4375,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String diskCleanerAgentFoundJunk(int count, String size) =>
       'CB Agent $count gereksiz öğe buldu ($size)';
-  @override
-  String diskCleanerAndMoreItems(int count) => '... ve $count öğe daha';
   @override
   String diskCleanerSelectedBytes(String size, String total) =>
       'Seçilen: $size / $total';
@@ -5324,8 +4433,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get diskCleanerQuickCleanHint =>
       'Eski geçici dosyalar, tarayıcı ve uygulama önbellekleri, çökme raporları. Uygulamalar bunları gerektiğinde yeniden oluşturur.';
-  @override
-  String get diskCleanerQuickCleanButton => 'Hızlı temizlik';
   @override
   String get diskCleanerQuickCleanNothing =>
       'Şu anda temizlenecek güvenli bir şey yok';
@@ -5740,26 +4847,11 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsLargeThresholdLabel => 'Büyük uygulama';
   @override
-  String get cleanerAppsStaleThresholdLabel => 'Görülmedi';
-  @override
   String cleanerAppsDays(int days) => '$days gün';
-  @override
-  String get cleanerAppsSummaryFootprint => 'Doğrulanmış kaplanan alan';
   @override
   String get cleanerAppsSummaryAttention => 'İncelemeye değer';
   @override
-  String get cleanerAppsSummaryLarge => 'Büyük uygulamalar';
-  @override
-  String get cleanerAppsSummaryStale => 'Yakın zamanda görülmeyenler';
-  @override
   String get cleanerAppsSummaryCleanable => 'Temizlenebilir önbellek';
-  @override
-  String cleanerAppsThresholdAtLeast(String size) => '$size veya daha büyük';
-  @override
-  String cleanerAppsNotSeenForDays(int days) =>
-      '$days gündür kayıtlı başlatma yok';
-  @override
-  String get cleanerAppsReviewableCache => 'Güvenli incelemeye uygun';
   @override
   String cleanerAppsShowingCount(int count) => '$count uygulama gösteriliyor';
   @override
@@ -5767,34 +4859,16 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsUnknown => 'Bilinmiyor';
   @override
-  String cleanerAppsLastOpened(String date) => 'Son görülme: $date';
-  @override
   String cleanerAppsNotOpenedForDays(int days) => '$days gündür açılmadı';
-  @override
-  String get cleanerAppsUsageUnknownCompact =>
-      'Yakın zamanda etkinlik verisi yok';
   @override
   String get cleanerAppsAttentionBadge => 'İncele';
   @override
   String get cleanerAppsViewOptions => 'Görünüm seçenekleri';
   @override
-  String cleanerAppsUsageEvidence(String source, String confidence) =>
-      '$source • $confidence';
-  @override
-  String cleanerAppsPossibleSize(String size) => 'Olası: $size';
-  @override
-  String cleanerAppsCleanableAmount(String size) => 'Temizlenebilir: $size';
-  @override
-  String get cleanerAppsDetails => 'Uygulama ayrıntıları';
-  @override
-  String get cleanerAppsUsageEvidenceLabel => 'Kullanım kanıtı';
-  @override
   String get cleanerAppsSelectApp =>
       'Depolama durumunu görmek için bir uygulama seçin.';
   @override
   String get cleanerAppsConfirmedFootprint => 'Doğrulanmış';
-  @override
-  String get cleanerAppsPossibleFootprint => 'Olası';
   @override
   String get cleanerAppsStorageBreakdown => 'Depolama dökümü';
   @override
@@ -5803,9 +4877,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsSharedFolders =>
       'Paylaşılan / atanmamış büyük klasörler';
-  @override
-  String get cleanerAppsSharedFoldersDescription =>
-      'Bu klasörler tek bir uygulamaya atanmamıştır ve temizlik için asla seçilmez.';
   @override
   String get cleanerAppsOpenFolder => 'Klasörü aç';
   @override
@@ -5862,10 +4933,6 @@ class TurkishLocalizations implements AppLocalizations {
   String cleanerAppsInstalledOrUpdated(String date) =>
       'Yüklendi veya güncellendi: $date';
   @override
-  String get cleanerAppsSourceWin32 => 'Win32 uygulaması';
-  @override
-  String get cleanerAppsSourceStore => 'Microsoft Store uygulaması';
-  @override
   String get cleanerAppsMeasurementMeasured => 'Ölçüldü';
   @override
   String get cleanerAppsMeasurementEstimated => 'Windows tahmini';
@@ -5879,14 +4946,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get cleanerAppsAttributionPossible => 'Olası';
   @override
   String get cleanerAppsAttributionShared => 'Paylaşılan';
-  @override
-  String get cleanerAppsUsageUserAssist => 'Windows başlatma geçmişi';
-  @override
-  String get cleanerAppsUsagePrefetch => 'Windows Prefetch';
-  @override
-  String get cleanerAppsConfidenceHigh => 'Yüksek güven';
-  @override
-  String get cleanerAppsConfidenceMedium => 'Orta güven';
   @override
   String get cleanerAppsStorageInstall => 'Kurulum';
   @override
@@ -6048,9 +5107,6 @@ class TurkishLocalizations implements AppLocalizations {
   ) =>
       '$count klasör ($size) $destination konumuna taşınacak. Oradan geri yükleyebilirsiniz.';
   @override
-  String cleanerLeftoversCleaned(String size, String destination) =>
-      '$size $destination konumuna taşındı. Boşaltana kadar yer kaplamaya devam eder.';
-  @override
   String get cleanerLeftoversSelectAll => 'Tümünü seç';
   @override
   String get cleanerLeftoversColumnFolder => 'Klasör';
@@ -6084,9 +5140,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get localAiAdvisor => 'Yerel yapay zeka danışmanı';
   @override
-  String get localAiAdvisorDescription =>
-      'Kendi Gemma 4 modelinizle cihaz üzerinde temizlik önerileri';
-  @override
   String get huggingFaceToken => 'Hugging Face belirteci';
   @override
   String get huggingFaceTokenHint =>
@@ -6098,8 +5151,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get clearToken => 'Belirteci temizle';
   @override
-  String get browseModels => 'Modellere göz at';
-  @override
   String get installedModels => 'Yüklü modeller';
   @override
   String get noModelsInstalled => 'Henüz yüklü model yok';
@@ -6110,17 +5161,11 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get selectActiveModel => 'Etkin yap';
   @override
-  String get modelInstalling => 'Model yükleniyor...';
-  @override
-  String get modelInstalled => 'Model başarıyla yüklendi';
-  @override
   String get modelUninstalled => 'Model kaldırıldı';
   @override
   String get downloadProgress => 'İndirme ilerlemesi';
   @override
   String get noTokenSet => 'Belirteç ayarlanmadı';
-  @override
-  String get setTokenFirst => 'Önce Hugging Face belirtecinizi ayarlayın';
   @override
   String get openLocation => 'Konumu aç';
   @override
@@ -6304,8 +5349,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get vpAdvancedControls => 'Gelişmiş denetimler';
   @override
   String get vpAudioTracks => 'Ses parçaları';
-  @override
-  String get vpAudioTracksStub => 'Ses parçası seçimi burada uygulanacak.';
   @override
   String get vpSubtitles => 'Altyazılar';
   @override
@@ -6827,54 +5870,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get albumDynamicSmartDesc =>
       'İçerik Otomatik Kurallar ile belirlenir. Dosyalar açıkça saklanmaz.';
   @override
-  String get albumAddingFilesToAlbum => 'Dosyalar albüme ekleniyor...';
-  @override
-  String get albumSearchAndSelect => 'Görselleri ara ve seç';
-  @override
-  String get albumSearchForImages => 'Görsel ara...';
-  @override
-  String albumSelectedOfTotal(int selected, int total) =>
-      '$total içinden $selected seçildi';
-  @override
-  String get albumDeselectAllCaps => 'Tüm seçimi kaldır';
-  @override
-  String get albumLoadingImages => 'Görseller yükleniyor...';
-  @override
-  String get albumNoImagesFound => 'Görsel bulunamadı';
-  @override
-  String get albumTryDifferentSearch => 'Farklı bir arama terimi deneyin';
-  @override
-  String albumAddNImages(int count) => '$count görsel ekle';
-  @override
-  String get albumAddFolderToAlbum => 'Klasörü albüme ekle';
-  @override
-  String get albumAddAllFromFolder =>
-      'Bu klasördeki tüm görseller albüme eklensin mi?';
-  @override
-  String albumFolderName(String name) => 'Klasör: $name';
-  @override
-  String get albumIncludeSubfolders => 'Alt klasörlerdeki görselleri dahil et';
-  @override
-  String get albumAddFolderButton => 'Klasör ekle';
-  @override
-  String get albumAddingFolder => 'Klasör albüme ekleniyor...';
-  @override
-  String albumImagesCountShort(int count) => '$count görsel';
-  @override
-  String get albumNoImagesShort => 'Görsel yok';
-  @override
-  String get albumCounting => 'Sayılıyor...';
-  @override
-  String get albumGoUp => 'Yukarı çık';
-  @override
-  String get albumSelectFolderTitle => 'Klasör seç';
-  @override
-  String get albumNoFoldersFound => 'Klasör bulunamadı';
-  @override
-  String albumCurrentFolder(String name) => 'Geçerli: $name';
-  @override
-  String get albumAddThisFolder => 'Bu klasörü ekle';
-  @override
   String ivShareFailed(String error) => 'Görsel paylaşılamadı: $error';
   @override
   String get ivPrintSent => 'Görsel yazıcıya gönderildi';
@@ -7114,19 +6109,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String dbPageOf(int page, int total) => 'Sayfa $page / $total';
   @override
-  String get faNoData => 'Kullanılabilir veri yok';
-  @override
-  String get faShowInHub => 'Öne çıkan albümleri Galeri Merkezi\'nde göster';
-  @override
-  String get faAutoSelect => 'Son albümleri otomatik seç';
-  @override
-  String get faAutoSelectDesc =>
-      'En son albümlerinizi otomatik olarak öne çıkar';
-  @override
-  String get faMax => 'En fazla öne çıkan albüm';
-  @override
-  String get faManual => 'Öne çıkan albümleri elle seç';
-  @override
   String get laNoTokenInClipboard => 'Panoda belirteç bulunamadı';
   @override
   String get laRemoveModelConfirm => 'Bu model cihazınızdan kaldırılsın mı?';
@@ -7180,26 +6162,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get tagAddChildHint => 'Alt etiket ekle... (virgülle ayırın)';
   @override
-  String get tagQuickPicks => 'Hızlı seçimler';
-  @override
-  String get tagQuickPicksDesc =>
-      'Popüler ve son kullanılan etiketlerden seçin';
-  @override
-  String get tagBrowseTreeDesc =>
-      'Etiket ağacına göz atın — alt etiketleri seçmek için bir üst etiketi genişletin.';
-  @override
-  String get tagSearchTitle => 'Etikete göre ara';
-  @override
-  String get tagSearchInputLabel => 'Aramak için bir etiket girin';
-  @override
-  String get tagSearchInputHint => 'Örnek: önemli, iş, kişisel';
-  @override
-  String get tagSearchGlobal => 'Genel arama';
-  @override
-  String get tagSearchGlobalDesc => 'Cihazınızın herhangi bir yerinde arayın';
-  @override
-  String get tagSearchNoTags => 'Kullanılabilir etiket yok';
-  @override
   String get newMenu => 'Yeni';
   @override
   String get customizeMenu => 'Özelleştir...';
@@ -7222,8 +6184,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get dndMoveFailed => 'Taşıma başarısız';
   @override
-  String get toggleView => 'Görünümü değiştir';
-  @override
   String get folderNameLabelShort => 'Klasör adı';
   @override
   String get vfPickFrame => 'Videodan kare seç';
@@ -7243,8 +6203,6 @@ class TurkishLocalizations implements AppLocalizations {
   String get cfCsvSpreadsheet => 'CSV e-tablosu';
   @override
   String get cfNoTemplates => 'Kullanılabilir şablon yok';
-  @override
-  String cfNoResultsFor(String query) => '"$query" için sonuç yok';
   @override
   String cfExtension(String ext) => 'Uzantı: $ext';
   @override
@@ -8051,9 +7009,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get subtitleQueuePauseWhileWatching => 'Video izlerken duraklat';
   @override
-  String get subtitleQueuePauseWhileWatchingHint =>
-      'GPU\'yu oynatıcıya bırakır; yarım kalan iş kaldığı yerden devam eder.';
-  @override
   String get subtitleQueueScanAll => 'Tüm kuralları tara';
   @override
   String get subtitleQueueAddVideos => 'Video ekle';
@@ -8132,8 +7087,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get subtitleRuleIncludeSubfolders => 'Alt klasörleri dahil et';
   @override
-  String get subtitleRuleFilters => 'Filtreler';
-  @override
   String get subtitleRuleExtensions => 'Dosya türleri';
   @override
   String get subtitleRuleExtensionsHint =>
@@ -8154,8 +7107,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get subtitleRuleEmpty =>
       'Henüz kural yok. Bir kural klasörleri veya video kitaplıklarını ve altyazı ayarlarını seçer.';
-  @override
-  String subtitleRuleSourceCount(int count) => '$count kaynak';
   @override
   String get subtitleRuleModelMissing =>
       'Yüklü değil. Kuyruğu başlatmadan önce AI altyazı ayarlarından indirin.';
@@ -8236,8 +7187,6 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get subtitleQueueResources =>
       'Altyazı kuyruğu kaynakları (ASR ve çeviri)';
-  @override
-  String get subtitleQueueDisk => 'Disk';
   @override
   String subtitleQueueAutoLimit(int count) => 'Otomatik: aynı anda $count';
   @override

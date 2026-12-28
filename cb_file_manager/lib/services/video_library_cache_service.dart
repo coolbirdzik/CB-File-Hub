@@ -133,19 +133,4 @@ class VideoLibraryCacheService {
 
   /// Get the cache directory for stats/cleanup purposes.
   Future<Directory> getCacheDirectory() => _cacheDir;
-
-  /// Get the total number of cached libraries.
-  Future<int> getCachedLibraryCount() async {
-    try {
-      final dir = await _cacheDir;
-      if (!await dir.exists()) return 0;
-      final files = await dir.list().toList();
-      return files
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.json'))
-          .length;
-    } catch (_) {
-      return 0;
-    }
-  }
 }

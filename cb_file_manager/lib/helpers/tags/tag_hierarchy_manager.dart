@@ -30,9 +30,6 @@ class TagHierarchyManager {
   final StreamController<void> _changeController =
       StreamController<void>.broadcast();
 
-  /// Fires whenever any hierarchy relationship changes.
-  Stream<void> get onHierarchyChanged => _changeController.stream;
-
   final List<VoidCallback> _listeners = [];
 
   void addListener(VoidCallback listener) => _listeners.add(listener);
@@ -208,19 +205,6 @@ class TagHierarchyManager {
     return _parentToChildren.keys
         .where((p) => !(_childToParents[p]?.isNotEmpty ?? false))
         .toList(growable: false);
-  }
-
-  /// Returns tags that are standalone (no parents and no children).
-  bool isStandalone(String tag) {
-    final n = _normalize(tag);
-    return !isParent(n) && !isChild(n);
-  }
-
-  /// Clear the in-memory cache. Next access will reload from DB.
-  void clearCache() {
-    _parentToChildren.clear();
-    _childToParents.clear();
-    _cacheLoaded = false;
   }
 
   // ── Circular reference detection (DFS) ───────────────────────────────────

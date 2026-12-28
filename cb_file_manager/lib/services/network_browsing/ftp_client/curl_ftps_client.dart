@@ -146,12 +146,6 @@ class CurlFtpsClient extends FtpClient {
   }
 
   @override
-  void dispose() {
-    unawaited(disconnect());
-    super.dispose();
-  }
-
-  @override
   Future<void> sendNoop() async {
     /* Connections are scoped to each operation. */
   }
@@ -225,21 +219,6 @@ class CurlFtpsClient extends FtpClient {
     return true;
   }
 
-  @override
-  Future<bool> uploadData(Uint8List data, String remotePath) async {
-    final temp = await Directory.systemTemp.createTemp('cb-ftps-upload-');
-    try {
-      final file = File('${temp.path}/data');
-      await file.writeAsBytes(data);
-      return await uploadFile(file.path, remotePath);
-    } finally {
-      await temp.delete(recursive: true);
-    }
-  }
-
-  @override
-  Future<bool> goToParentDirectory() =>
-      changeDirectory(p.posix.dirname(_directory));
   @override
   Future<bool> setPassiveMode(bool usePassive) async => true;
   @override

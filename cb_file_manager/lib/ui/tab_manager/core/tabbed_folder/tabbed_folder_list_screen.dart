@@ -30,7 +30,6 @@ import 'package:cb_file_manager/helpers/files/file_browser_options.dart';
 import 'package:cb_file_manager/ui/widgets/thumbnail_loader.dart';
 import 'package:cb_file_manager/helpers/files/archive_path_utils.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
-import 'package:cb_file_manager/ui/tab_manager/shared/screen_menu_registry.dart';
 import 'package:cb_file_manager/ui/components/common/skeleton_helper.dart';
 import '../tab_manager.dart';
 import '../tab_paths.dart';
@@ -90,7 +89,6 @@ import 'package:cb_file_manager/services/tab_activity/tab_activity_manager.dart'
 import 'package:cb_file_manager/helpers/media/video_thumbnail_helper.dart';
 
 part 'tabbed_folder_list_screen.mobile_actions.dart';
-part 'tabbed_folder_list_screen.refresh.dart';
 
 /// Data class carrying the widgets needed to render the shared appbar in split-pane mode.
 /// Scroll offset and focused item of a folder, remembered when the user
@@ -475,18 +473,6 @@ class _TabbedFolderListScreenState extends State<TabbedFolderListScreen>
     _propertiesPaneVisible =
         TabPaneState.propertiesVisible(widget.tabId) ?? _propertiesPaneVisible;
     _inlineRenameController = InlineRenameController();
-    FileBrowserHelper.setInlineRenameController(
-      _inlineRenameController,
-      tabId: widget.tabId,
-    );
-    FileBrowserHelper.setAfterFileCreatedCallback(
-      _handleCreatedFile,
-      tabId: widget.tabId,
-    );
-    FileBrowserHelper.setCreateFolderCallback(
-      _showCreateFolderDialog,
-      tabId: widget.tabId,
-    );
 
     // If this is a new tab with empty path (drive view), enable lazy loading
     if (_isDrivesPathValue(_currentPath)) {
@@ -656,9 +642,6 @@ class _TabbedFolderListScreenState extends State<TabbedFolderListScreen>
     _previewPaneWidthNotifier.dispose();
     _propertiesPaneFocusNode.dispose();
     _inlineRenameController.dispose();
-    FileBrowserHelper.setInlineRenameController(null, tabId: widget.tabId);
-    FileBrowserHelper.setAfterFileCreatedCallback(null, tabId: widget.tabId);
-    FileBrowserHelper.setCreateFolderCallback(null, tabId: widget.tabId);
     _pendingTasksSubscription?.cancel();
     _fileDropSubscription?.cancel();
 

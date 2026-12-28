@@ -8,7 +8,6 @@ const String kSubtitleQueuePath = '#subtitle-queue';
 bool isDrivesPath(String path) => path == kDrivesPath;
 bool isSettingsPath(String path) => path == kSettingsPath;
 bool isAiChatPath(String path) => path.startsWith(kAiChatPath);
-bool isCbAgentCleanerPath(String path) => path == kCbAgentCleanerPath;
 bool isBackupSyncPath(String path) => path == kBackupSyncPath;
 
 /// Durable device-album locations. Album IDs are opaque OS identifiers and

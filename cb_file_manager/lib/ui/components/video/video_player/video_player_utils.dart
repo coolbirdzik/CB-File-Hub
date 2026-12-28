@@ -18,53 +18,12 @@ class VideoPlayerUtils {
     return '${twoDigits(minutes)}:${twoDigits(seconds)}';
   }
 
-  /// Format duration as HH:MM:SS (always include hours, zero-padded).
-  /// Used by common controls overlay.
-  static String formatDurationAlwaysHms(Duration d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.inHours)}:${two(d.inMinutes.remainder(60))}:${two(d.inSeconds.remainder(60))}';
-  }
-
-  /// Format duration as MM:SS (minutes and seconds only).
-  /// Used by streaming speed overlay.
-  static String formatDurationMmSs(Duration d) {
-    final minutes = d.inMinutes;
-    final seconds = d.inSeconds.remainder(60);
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-  }
-
   /// Get file extension from path (e.g. ".mp4").
   static String extensionFromPath(String path) {
     final name = pathlib.basename(path);
     final dotIndex = name.lastIndexOf('.');
     if (dotIndex == -1) return '';
     return name.substring(dotIndex).toLowerCase();
-  }
-
-  /// Build a label-value row (e.g. for streaming speed overlay). [labelWidth] for the left column.
-  static Widget buildLabelValueRow(
-    String label,
-    String value, {
-    Color? textColor,
-    double labelWidth = 60,
-  }) {
-    final c = textColor ?? Colors.white;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: labelWidth,
-          child: Text(
-            label,
-            style: TextStyle(color: c.withValues(alpha: 0.8), fontSize: 10),
-          ),
-        ),
-        Text(
-          value,
-          style: TextStyle(color: c, fontSize: 10, fontWeight: FontWeight.w500),
-        ),
-      ],
-    );
   }
 
   /// Map scale mode string to [BoxFit].

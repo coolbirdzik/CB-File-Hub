@@ -63,66 +63,6 @@ class NetworkDisconnectRequested extends NetworkBrowsingEvent {
   List<Object?> get props => [path];
 }
 
-/// Event to request a file transfer (upload or download)
-class NetworkFileTransferRequested extends NetworkBrowsingEvent {
-  final String remotePath;
-  final String localPath;
-  final bool isDownload; // true for download, false for upload
-
-  const NetworkFileTransferRequested({
-    required this.remotePath,
-    required this.localPath,
-    required this.isDownload,
-  });
-
-  @override
-  List<Object?> get props => [remotePath, localPath, isDownload];
-}
-
-/// Event to request deletion of a file
-class NetworkFileDeleteRequested extends NetworkBrowsingEvent {
-  final String path;
-
-  const NetworkFileDeleteRequested(this.path);
-
-  @override
-  List<Object?> get props => [path];
-}
-
-/// Event to request creation of a directory
-class NetworkDirectoryCreateRequested extends NetworkBrowsingEvent {
-  final String path;
-
-  const NetworkDirectoryCreateRequested(this.path);
-
-  @override
-  List<Object?> get props => [path];
-}
-
-/// Event to request deletion of a directory
-class NetworkDirectoryDeleteRequested extends NetworkBrowsingEvent {
-  final String path;
-
-  const NetworkDirectoryDeleteRequested(this.path);
-
-  @override
-  List<Object?> get props => [path];
-}
-
-/// Event to request renaming a file or directory
-class NetworkFileRenameRequested extends NetworkBrowsingEvent {
-  final String oldPath;
-  final String newName;
-
-  const NetworkFileRenameRequested({
-    required this.oldPath,
-    required this.newName,
-  });
-
-  @override
-  List<Object> get props => [oldPath, newName];
-}
-
 /// Event to clear the last successfully connected path from the state
 class NetworkClearLastConnectedPath extends NetworkBrowsingEvent {
   const NetworkClearLastConnectedPath();

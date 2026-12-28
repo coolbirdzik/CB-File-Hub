@@ -15,8 +15,6 @@ import 'package:cb_file_manager/config/languages/app_localizations.dart';
 class WindowsPipOverlay {
   static OverlayEntry? _entry;
 
-  static bool get isShowing => _entry != null;
-
   static void close() {
     _entry?.remove();
     _entry = null;

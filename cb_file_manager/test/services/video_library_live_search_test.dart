@@ -117,4 +117,35 @@ void main() {
       expect(refreshedFiles, hasLength(2));
     },
   );
+
+  for (final (name, saveCount) in [
+    ('a rescan', (VideoLibraryService s, int id) => s.refreshLibrary(id)),
+    (
+      'saving a video count',
+      (VideoLibraryService s, int id) => s.updateCachedLibraryVideoCount(id, 1),
+    ),
+  ]) {
+    test('$name keeps settings changed while it runs', () async {
+      final service = VideoLibraryService();
+      final root = await testRoot.createTemp('settings-');
+      await File(path.join(root.path, 'movie.mp4')).create();
+      final library = (await service.createLibrary(
+        name: 'Settings during $name',
+        directories: [root.path],
+      ))!;
+      final config = (await service.getLibraryConfig(library.id))!;
+      expect(config.includeSubdirectories, isTrue);
+
+      final saving = saveCount(service, library.id);
+      await service.updateLibraryConfig(
+        config.copyWith(includeSubdirectories: false),
+      );
+      await saving;
+
+      final saved = (await service.getLibraryConfig(library.id))!;
+      expect(saved.includeSubdirectories, isFalse);
+      expect(saved.fileCount, 1);
+      expect(saved.lastScanTime, isNotNull);
+    });
+  }
 }

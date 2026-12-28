@@ -168,30 +168,6 @@ class GridZoomConstraints {
     );
   }
 
-  static int clampGridSizeForWidth(
-    int value, {
-    required double availableWidth,
-    GridSizeMode mode = GridSizeMode.referenceWidth,
-    double minItemWidth = defaultMinItemWidth,
-    double spacing = defaultGridSpacing,
-    double referenceWidth = defaultReferenceWidth,
-    double gridMinWidth = defaultGridMinWidth,
-    int minValue = UserPreferences.minGridZoomLevel,
-    int maxValue = UserPreferences.maxGridZoomLevel,
-  }) {
-    final maxSize = maxGridSize(
-      availableWidth: availableWidth,
-      mode: mode,
-      minItemWidth: minItemWidth,
-      spacing: spacing,
-      referenceWidth: referenceWidth,
-      gridMinWidth: gridMinWidth,
-      minValue: minValue,
-      maxValue: maxValue,
-    );
-    return value.clamp(minValue, maxSize).toInt();
-  }
-
   static double _gridItemWidthForZoom(
     int zoom, {
     required double referenceWidth,

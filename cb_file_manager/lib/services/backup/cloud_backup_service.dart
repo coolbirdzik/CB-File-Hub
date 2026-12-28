@@ -36,29 +36,6 @@ class CloudBackupService {
       'cb_file_hub_backup_'
       '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.zip';
 
-  Future<CloudBackupFile> upload({
-    required CloudBackupProvider provider,
-    required bool includeSettings,
-    required bool includeTags,
-  }) async {
-    final workDir = await _workDirectory();
-    final name = archiveName();
-    final localPath = path.join(workDir.path, name);
-    try {
-      final exported = await _archive.exportZip(
-        outputPath: localPath,
-        includeSettings: includeSettings,
-        includeTags: includeTags,
-      );
-      if (exported == null) {
-        throw CloudBackupException('Nothing was selected to back up');
-      }
-      return await provider.upload(file: File(exported), name: name);
-    } finally {
-      await _cleanUp(workDir);
-    }
-  }
-
   /// Builds the archive once and uploads it to every provider in parallel.
   ///
   /// A failing drive does not stop the others: each outcome is reported via

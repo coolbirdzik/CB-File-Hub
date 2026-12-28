@@ -186,14 +186,6 @@ class TabData {
     return navigationHistory.length > 1;
   }
 
-  /// Get the previous path in the navigation history
-  String? getPreviousPath() {
-    if (navigationHistory.length > 1) {
-      return navigationHistory[navigationHistory.length - 2];
-    }
-    return null;
-  }
-
   /// Navigate back in the navigation history
   /// Returns the previous path if successful, null otherwise
   String? navigateBack() {
@@ -225,14 +217,6 @@ class TabData {
   /// Check if navigation forward is possible
   bool canNavigateForward() {
     return forwardHistory.isNotEmpty;
-  }
-
-  /// Get the next path in the forward navigation history
-  String? getNextPath() {
-    if (forwardHistory.isNotEmpty) {
-      return forwardHistory.last;
-    }
-    return null;
   }
 
   /// Navigate forward in the navigation history

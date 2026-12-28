@@ -1,9 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
-import 'package:cb_file_manager/services/album_service.dart';
-import 'package:cb_file_manager/services/smart_album_service.dart';
-import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
 import 'package:path/path.dart' as path;
 import '../utils/app_logger.dart';
 
@@ -89,21 +86,6 @@ class AlbumAutoRule {
         }
     }
   }
-
-  String get conditionDisplayName {
-    switch (condition) {
-      case RuleCondition.contains:
-        return 'Contains';
-      case RuleCondition.startsWith:
-        return 'Starts with';
-      case RuleCondition.endsWith:
-        return 'Ends with';
-      case RuleCondition.equals:
-        return 'Equals';
-      case RuleCondition.regex:
-        return 'Regex pattern';
-    }
-  }
 }
 
 class AlbumAutoRuleService {
@@ -182,100 +164,5 @@ class AlbumAutoRuleService {
     final rules = await loadRules();
     rules.removeWhere((rule) => rule.id == ruleId);
     return await saveRules(rules);
-  }
-
-  Future<List<AlbumAutoRule>> getActiveRules() async {
-    final rules = await loadRules();
-    return rules.where((rule) => rule.isActive).toList();
-  }
-
-  Future<List<int>> getMatchingAlbums(String filePath) async {
-    final rules = await getActiveRules();
-    final filename = path.basename(filePath);
-
-    List<int> matchingAlbumIds = [];
-
-    for (final rule in rules) {
-      if (rule.matches(filename)) {
-        matchingAlbumIds.add(rule.albumId);
-
-        // Update rule statistics
-        rule.lastTriggered = DateTime.now();
-        rule.matchCount++;
-        await updateRule(rule);
-      }
-    }
-
-    return matchingAlbumIds.toSet().toList(); // Remove duplicates
-  }
-
-  Future<bool> processFile(String filePath) async {
-    try {
-      final matchingAlbumIds = await getMatchingAlbums(filePath);
-
-      if (matchingAlbumIds.isNotEmpty) {
-        final albumService = AlbumService.instance;
-
-        for (final albumId in matchingAlbumIds) {
-          try {
-            final isSmart = await SmartAlbumService.instance.isSmartAlbum(
-              albumId,
-            );
-            if (!isSmart) {
-              await albumService.addFileToAlbum(albumId, filePath);
-            }
-          } catch (_) {
-            // Fallback: if smart service fails, proceed with add
-            await albumService.addFileToAlbum(albumId, filePath);
-          }
-        }
-
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      AppLogger.error('Error processing file with auto rules', error: e);
-      return false;
-    }
-  }
-
-  Future<Map<String, dynamic>> processDirectory(String directoryPath) async {
-    int processedFiles = 0;
-    int addedFiles = 0;
-    List<String> errors = [];
-
-    try {
-      final directory = Directory(directoryPath);
-      if (!await directory.exists()) {
-        return {
-          'processedFiles': 0,
-          'addedFiles': 0,
-          'errors': ['Directory does not exist'],
-        };
-      }
-
-      await for (final entity in directory.list(recursive: true)) {
-        if (entity is File) {
-          if (FileTypeUtils.isImageFile(entity.path)) {
-            processedFiles++;
-            try {
-              final wasAdded = await processFile(entity.path);
-              if (wasAdded) addedFiles++;
-            } catch (e) {
-              errors.add('Error processing ${entity.path}: $e');
-            }
-          }
-        }
-      }
-    } catch (e) {
-      errors.add('Error processing directory: $e');
-    }
-
-    return {
-      'processedFiles': processedFiles,
-      'addedFiles': addedFiles,
-      'errors': errors,
-    };
   }
 }

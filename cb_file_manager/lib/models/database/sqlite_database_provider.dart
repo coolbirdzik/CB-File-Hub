@@ -16,21 +16,7 @@ class SqliteDatabaseProvider implements IDatabaseProvider {
   static Database? _sharedDatabase;
   static Future<Database>? _openingDatabase;
 
-  /// Returns the path to the SQLite database file (sync, usable after first open).
-  static String getDatabasePathSync() {
-    // This is only valid after the database has been opened at least once.
-    // For backup purposes, call this after DatabaseManager is initialized.
-    final db = _sharedDatabase;
-    if (db != null) {
-      return db.path;
-    }
-    // Fallback: reconstruct path (only works if app documents dir is stable)
-    // This won't work on web. Returns empty string on web.
-    return '';
-  }
-
   Database? _database;
-  bool _isCloudSyncEnabled = false;
   bool _isInitialized = false;
   String? _lastErrorMessage;
 
@@ -535,11 +521,6 @@ class SqliteDatabaseProvider implements IDatabaseProvider {
   }
 
   @override
-  bool isInitialized() {
-    return _isInitialized;
-  }
-
-  @override
   Future<void> close() async {
     _database = null;
     _isInitialized = false;
@@ -904,24 +885,6 @@ class SqliteDatabaseProvider implements IDatabaseProvider {
   }
 
   @override
-  Future<String?> getTagThumbnail(String normalizedTag) async {
-    try {
-      final database = await getDatabase();
-      final rows = await database.query(
-        'tag_metadata',
-        columns: <String>['thumbnail_path'],
-        where: 'normalized_tag = ?',
-        whereArgs: [normalizedTag],
-        limit: 1,
-      );
-      if (rows.isEmpty) return null;
-      return rows.first['thumbnail_path'] as String?;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
   Future<bool> deleteTagThumbnail(String normalizedTag) async {
     try {
       final database = await getDatabase();
@@ -995,44 +958,6 @@ class SqliteDatabaseProvider implements IDatabaseProvider {
       return true;
     } catch (_) {
       return false;
-    }
-  }
-
-  @override
-  Future<List<String>> getChildTags(String parentNormalizedTag) async {
-    try {
-      final database = await getDatabase();
-      final rows = await database.query(
-        'tag_hierarchy',
-        columns: <String>['child_normalized_tag'],
-        where: 'parent_normalized_tag = ?',
-        whereArgs: [parentNormalizedTag],
-      );
-      return rows
-          .map((row) => row['child_normalized_tag'])
-          .whereType<String>()
-          .toList(growable: false);
-    } catch (_) {
-      return <String>[];
-    }
-  }
-
-  @override
-  Future<List<String>> getParentTags(String childNormalizedTag) async {
-    try {
-      final database = await getDatabase();
-      final rows = await database.query(
-        'tag_hierarchy',
-        columns: <String>['parent_normalized_tag'],
-        where: 'child_normalized_tag = ?',
-        whereArgs: [childNormalizedTag],
-      );
-      return rows
-          .map((row) => row['parent_normalized_tag'])
-          .whereType<String>()
-          .toList(growable: false);
-    } catch (_) {
-      return <String>[];
     }
   }
 
@@ -1160,36 +1085,6 @@ class SqliteDatabaseProvider implements IDatabaseProvider {
     } catch (_) {
       return false;
     }
-  }
-
-  @override
-  void setCloudSyncEnabled(bool enabled) {
-    _isCloudSyncEnabled = enabled;
-  }
-
-  @override
-  bool isCloudSyncEnabled() {
-    return _isCloudSyncEnabled;
-  }
-
-  @override
-  Future<bool> syncToCloud() async {
-    if (!_isCloudSyncEnabled) {
-      return false;
-    }
-
-    await Future<void>.delayed(const Duration(seconds: 1));
-    return true;
-  }
-
-  @override
-  Future<bool> syncFromCloud() async {
-    if (!_isCloudSyncEnabled) {
-      return false;
-    }
-
-    await Future<void>.delayed(const Duration(seconds: 1));
-    return true;
   }
 
   @override

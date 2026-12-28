@@ -11,7 +11,6 @@ import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/helpers/core/app_path_helper.dart';
 import 'package:cb_file_manager/helpers/files/external_app_helper.dart';
 import 'package:cb_file_manager/helpers/media/folder_thumbnail_service.dart';
-import 'package:cb_file_manager/helpers/media/photo_thumbnail_helper.dart';
 import 'package:cb_file_manager/helpers/media/video_thumbnail_helper.dart';
 import 'package:cb_file_manager/helpers/network/network_thumbnail_helper.dart';
 import 'package:cb_file_manager/helpers/tags/tag_thumbnail_manager.dart';
@@ -220,7 +219,6 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> {
           break;
         case 'photo':
           await _clearDirectory(entry.directory);
-          PhotoThumbnailHelper.clearMemoryCache();
           break;
         case 'video':
           await VideoThumbnailHelper.clearCache();
@@ -264,7 +262,6 @@ class _CacheManagementScreenState extends State<CacheManagementScreen> {
     setState(() => _isClearingAll = true);
     try {
       await _clearDirectory(await AppPathHelper.getPhotoCacheDir());
-      PhotoThumbnailHelper.clearMemoryCache();
       await VideoThumbnailHelper.clearCache();
       FolderThumbnailService().clearCache();
       await NetworkThumbnailHelper().clearCache();

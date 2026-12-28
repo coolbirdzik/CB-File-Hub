@@ -862,73 +862,6 @@ class DiskCleanerService {
     }
   }
 
-  /// Streamed variant for UIs that want progress + final report.
-  ///
-  /// The returned [CleanerScanController] exposes a progress stream, a
-  /// future report, and a cancel method.
-  Future<CleanerScanController> scanJunkStream({
-    required List<String> drivePaths,
-    required List<String> categoryIds,
-  }) async {
-    final handle = await _beginScan(drivePaths, categoryIds);
-    final completer = Completer<ScanReport>();
-    final binFuture = categoryIds.isEmpty || categoryIds.contains('recycle_bin')
-        ? scanRecycleBin()
-        : null;
-
-    handle.future
-        .then((report) async {
-          try {
-            if (binFuture != null) {
-              final bin = await binFuture;
-              if (bin.isNotEmpty) {
-                final merged = Map<String, List<JunkItem>>.from(
-                  report.itemsByCategory,
-                );
-                merged['recycle_bin'] = bin;
-                completer.complete(
-                  ScanReport(
-                    drivesScanned: report.drivesScanned,
-                    itemsByCategory: merged,
-                    warnings: report.warnings,
-                    scannedAt: report.scannedAt,
-                  ),
-                );
-                return;
-              }
-            }
-            completer.complete(report);
-          } catch (e, st) {
-            if (!completer.isCompleted) completer.completeError(e, st);
-          } finally {
-            _activeScan = null;
-          }
-        })
-        .catchError((Object e, StackTrace st) {
-          if (!completer.isCompleted) completer.completeError(e, st);
-          _activeScan = null;
-        });
-
-    return CleanerScanController._(
-      progress: handle.progress,
-      report: completer.future,
-      onCancel: () {
-        handle.cancel();
-        if (!completer.isCompleted) {
-          completer.complete(
-            ScanReport(
-              drivesScanned: handle.drivesScanned,
-              itemsByCategory: const {},
-              warnings: const ['cancelled'],
-              scannedAt: DateTime.now(),
-            ),
-          );
-        }
-        _activeScan = null;
-      },
-    );
-  }
-
   /// Cancels the in-flight scan, if any.
   void cancelActiveScan() {
     _activeScan?.cancel();
@@ -2795,21 +2728,6 @@ class _GlobRule {
     required this.categoryId,
     required this.globs,
   });
-}
-
-/// Caller-facing controller returned by [DiskCleanerService.scanJunkStream].
-class CleanerScanController {
-  final Stream<ScanProgress> progress;
-  final Future<ScanReport> report;
-  final void Function() _cancel;
-
-  CleanerScanController._({
-    required this.progress,
-    required this.report,
-    required void Function() onCancel,
-  }) : _cancel = onCancel;
-
-  void cancel() => _cancel();
 }
 
 class _DeleteFailureClassification {

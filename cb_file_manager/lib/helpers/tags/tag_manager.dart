@@ -71,12 +71,6 @@ class TagManager {
     _emitTagChange(filePath);
   }
 
-  /// Dispose resources — only closes the static controller (shared singleton).
-  /// The instance no longer owns its own controller.
-  void dispose() {
-    // No-op: static controller is shared and closed by the framework
-  }
-
   /// Resets the TagManager singleton between E2E tests.
   ///
   /// - Closes the broadcast stream controller (stops orphaned subscriptions
@@ -127,18 +121,6 @@ class TagManager {
 
   static String get standaloneTagDiagnostics =>
       _standaloneTagDiagnostics.join('\n');
-
-  /// Check if a file has a specific tag
-  ///
-  /// This is a synchronous version that uses the cache
-  bool hasTag(FileSystemEntity entity, String tagQuery) {
-    if (tagQuery.isEmpty) return false;
-    if (_tagsCache.containsKey(entity.path)) {
-      final tags = _tagsCache[entity.path]!;
-      return tags.any((tag) => TextUtils.matchesSearch(tag, tagQuery));
-    }
-    return false;
-  }
 
   /// Get frequently used tags (most common tags in the system)
   /// Returns a map of tags with their usage count
@@ -678,31 +660,6 @@ class TagManager {
     }
   }
 
-  /// Add tags to multiple files using static method
-  static Future<bool> addTagToFiles(List<String> filePaths, String tag) async {
-    bool success = true;
-    for (final path in filePaths) {
-      if (!await TagManager.addTag(path, tag)) {
-        success = false;
-      }
-    }
-    return success;
-  }
-
-  /// Remove tags from multiple files using static method
-  static Future<bool> removeTagFromFiles(
-    List<String> filePaths,
-    String tag,
-  ) async {
-    bool success = true;
-    for (final path in filePaths) {
-      if (!await TagManager.removeTag(path, tag)) {
-        success = false;
-      }
-    }
-    return success;
-  }
-
   /// Set the full set of tags for a file (replaces existing tags)
   ///
   /// Returns true if successful, false otherwise
@@ -1240,75 +1197,6 @@ class TagManager {
 
     // Debugging output
     debugPrint("Tag caches cleared completely!");
-  }
-
-  /// Migrate from directory-based tags to global tags
-  ///
-  /// This function scans all .tags files in the specified root directory
-  /// and its subdirectories, and migrates the tags to the global tags file.
-  static Future<int> migrateToGlobalTags(String rootDirectory) async {
-    int migratedFileCount = 0;
-
-    try {
-      await initialize();
-
-      final rootDir = Directory(rootDirectory);
-      if (!await rootDir.exists()) {
-        return 0;
-      }
-
-      // Load the current global tags data
-      Map<String, dynamic> globalTags = await _loadGlobalTags();
-
-      // Find all .tags files
-      await for (final entity in rootDir.list(recursive: true)) {
-        if (entity is File && pathlib.basename(entity.path) == '.tags') {
-          try {
-            final content = await entity.readAsString();
-            final Map<String, dynamic> localTagsJson = json.decode(content);
-            final String dirPath = entity.parent.path;
-
-            // Process each file in the local tags file
-            for (final fileName in localTagsJson.keys) {
-              if (localTagsJson[fileName] is List) {
-                final tags = List<String>.from(localTagsJson[fileName]);
-                if (tags.isNotEmpty) {
-                  final filePath = pathlib.join(dirPath, fileName);
-                  final file = File(filePath);
-
-                  // Only migrate if the file exists
-                  if (await file.exists()) {
-                    if (_useDatabase && _databaseManager != null) {
-                      // Save to Database
-                      await _databaseManager!.setTagsForFile(filePath, tags);
-                    } else {
-                      // Save to JSON file
-                      globalTags[filePath] = tags;
-                    }
-                    migratedFileCount++;
-                  }
-                }
-              }
-            }
-
-            // Delete the old .tags file after migration
-            await entity.delete();
-          } catch (e) {
-            debugPrint('Error migrating tags from ${entity.path}: $e');
-          }
-        }
-      }
-
-      // Save the updated global tags if using JSON storage
-      if (!_useDatabase) {
-        await _saveGlobalTags(globalTags);
-      }
-
-      return migratedFileCount;
-    } catch (e) {
-      debugPrint('Error during tags migration: $e');
-      return migratedFileCount;
-    }
   }
 
   /// Migrate from JSON file storage to Database

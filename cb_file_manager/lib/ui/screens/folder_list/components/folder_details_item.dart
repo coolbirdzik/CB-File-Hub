@@ -408,65 +408,6 @@ class _FolderDetailsItemState extends State<FolderDetailsItem> {
   }
 }
 
-// Separate interaction layer to handle gestures without requiring content to rebuild
-class _FolderInteractionLayer extends StatefulWidget {
-  final VoidCallback onTap;
-  final VoidCallback onDoubleTap;
-
-  const _FolderInteractionLayer({
-    required this.onTap,
-    required this.onDoubleTap,
-  });
-
-  @override
-  _FolderInteractionLayerState createState() => _FolderInteractionLayerState();
-}
-
-class _FolderInteractionLayerState extends State<_FolderInteractionLayer> {
-  int _lastTapTime = 0;
-  Offset? _lastTapPosition;
-  static const int _doubleTapTimeout = 300; // milliseconds
-  static const double _doubleTapMaxDistance = 40.0; // pixels
-
-  void _handleTapDown(TapDownDetails details) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final position = details.globalPosition;
-
-    // Always trigger onTap immediately
-    widget.onTap();
-
-    // Check if this could be a double tap
-    if (_lastTapTime > 0) {
-      final timeDiff = now - _lastTapTime;
-      final distance = _lastTapPosition != null
-          ? (position - _lastTapPosition!).distance
-          : 0.0;
-
-      // If within double tap time window and distance threshold
-      if (timeDiff <= _doubleTapTimeout && distance <= _doubleTapMaxDistance) {
-        widget.onDoubleTap();
-        // Reset to prevent triple tap
-        _lastTapTime = 0;
-        _lastTapPosition = null;
-        return;
-      }
-    }
-
-    // Store info for potential next tap
-    _lastTapTime = now;
-    _lastTapPosition = position;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: _handleTapDown,
-      onLongPress: null,
-    );
-  }
-}
-
 /// Async widget that loads and displays folder item count.
 class _AsyncItemCountCell extends StatefulWidget {
   final String folderPath;

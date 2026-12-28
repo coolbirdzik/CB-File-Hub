@@ -47,7 +47,6 @@ class ThemeProvider extends ChangeNotifier {
   AppAccentColor get currentAccentColor => _currentAccentColor;
   AppFontColor get currentFontColor => _currentFontColor;
   AppUiFont get currentUiFont => _currentUiFont;
-  double get desktopAcrylicStrength => _desktopAcrylicStrength;
   bool get usesMacosGlass => platform == TargetPlatform.macOS;
   double get desktopGlassStrength => _desktopGlassStrength;
   double get desktopGlassBlurStrength => _desktopGlassBlurStrength;
@@ -221,21 +220,6 @@ class ThemeProvider extends ChangeNotifier {
     await prefs.setString(_uiFontKey, uiFont.name);
   }
 
-  // Legacy method for backward compatibility
-  Future<void> setThemeMode(ThemeMode themeMode) async {
-    switch (themeMode) {
-      case ThemeMode.light:
-        await setTheme(AppThemeType.light);
-        break;
-      case ThemeMode.dark:
-        await setTheme(AppThemeType.dark);
-        break;
-      case ThemeMode.system:
-        await setTheme(AppThemeType.light);
-        break;
-    }
-  }
-
   Future<void> toggleTheme() async {
     if (_currentTheme == AppThemeType.light) {
       await setTheme(AppThemeType.dark);
@@ -248,16 +232,6 @@ class ThemeProvider extends ChangeNotifier {
     double strength, {
     bool persist = true,
   }) => _setDesktopStrength(strength, glass: usesMacosGlass, persist: persist);
-
-  Future<void> setDesktopAcrylicStrength(
-    double strength, {
-    bool persist = true,
-  }) => _setDesktopStrength(strength, glass: false, persist: persist);
-
-  Future<void> setDesktopGlassStrength(
-    double strength, {
-    bool persist = true,
-  }) => _setDesktopStrength(strength, glass: true, persist: persist);
 
   Future<void> _setDesktopStrength(
     double strength, {

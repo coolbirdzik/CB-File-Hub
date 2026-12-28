@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart' as pathlib;
 
 import 'ftp_client.dart';
 import 'ftp_file_info.dart';
@@ -99,34 +98,6 @@ class FtpServiceAdapter {
     return results;
   }
 
-  /// Changes the current directory
-  Future<bool> changeDirectory(String path) async {
-    if (!_isConnected) {
-      throw Exception('Not connected to FTP server');
-    }
-
-    final success = await _serial(() => _client.changeDirectory(path));
-    if (success) {
-      _currentPath = _client.currentDirectory ?? path;
-    }
-
-    return success;
-  }
-
-  /// Returns to the parent directory
-  Future<bool> goToParentDirectory() async {
-    if (!_isConnected) {
-      throw Exception('Not connected to FTP server');
-    }
-
-    final success = await _serial(_client.goToParentDirectory);
-    if (success) {
-      _currentPath = _client.currentDirectory ?? pathlib.dirname(_currentPath);
-    }
-
-    return success;
-  }
-
   /// Creates a new directory
   Future<bool> createDirectory(String dirName) async {
     if (!_isConnected) {
@@ -210,15 +181,6 @@ class FtpServiceAdapter {
     );
   }
 
-  /// Uploads data directly
-  Future<bool> uploadData(Uint8List data, String remotePath) async {
-    if (!_isConnected) {
-      throw Exception('Not connected to FTP server');
-    }
-
-    return await _serial(() => _client.uploadData(data, remotePath));
-  }
-
   /// The raw listing of [directory], with link and permission details.
   Future<List<FtpFileInfo>> listEntries(String directory) async {
     if (!_isConnected) {
@@ -242,15 +204,6 @@ class FtpServiceAdapter {
     );
   }
 
-  /// Returns the absolute path by joining the current directory with a relative path
-  String absolutePath(String relativePath) {
-    if (pathlib.isAbsolute(relativePath)) {
-      return relativePath;
-    }
-
-    return pathlib.join(_currentPath, relativePath);
-  }
-
   /// Set passive mode
   Future<bool> setPassiveMode(bool passive) async {
     if (!_isConnected) {
@@ -267,37 +220,5 @@ class FtpServiceAdapter {
     }
 
     return await _serial(() => _client.togglePassiveMode());
-  }
-
-  /// Normalize path for FTP operations
-  static String normalizePath(String path) {
-    // Ensure the path starts with "/"
-    if (!path.startsWith('/') && !path.startsWith('#')) {
-      path = '/$path';
-    }
-
-    // Special case for FTP root
-    if (path == '/' || path.endsWith('://')) {
-      return '/';
-    }
-
-    // For network paths that contain service information, extract just the path part
-    if (path.startsWith('#network/')) {
-      final parts = path.split('://');
-      if (parts.length > 1) {
-        path = parts[1];
-        if (!path.startsWith('/')) {
-          path = '/$path';
-        }
-      }
-    }
-
-    // Ensure we don't have double slashes
-    while (path.contains('//')) {
-      path = path.replaceAll('//', '/');
-    }
-
-    debugPrint("FtpServiceAdapter: Normalized path: '$path'");
-    return path;
   }
 }

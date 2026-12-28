@@ -694,13 +694,6 @@ class FileTypeRegistry {
     return info?.color ?? Colors.grey;
   }
 
-  /// Get the MIME type for an extension
-  /// Returns 'application/octet-stream' if extension is not found
-  static String getMimeType(String extension) {
-    final info = getInfo(extension);
-    return info?.mimeType ?? 'application/octet-stream';
-  }
-
   /// Check if an extension belongs to a specific category
   static bool isCategory(String extension, FileCategory category) {
     return getCategory(extension) == category;
@@ -710,11 +703,6 @@ class FileTypeRegistry {
   static String _normalizeExtension(String extension) {
     final ext = extension.toLowerCase().trim();
     return ext.startsWith('.') ? ext : '.$ext';
-  }
-
-  /// Get all registered extensions
-  static List<String> getAllExtensions() {
-    return _registry.keys.toList();
   }
 
   /// Get all extensions for a specific category

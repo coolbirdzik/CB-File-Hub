@@ -1,53 +1,5 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
-
-/// Mobile long-press overlay: left = rewind, right = fast forward.
-class FastSeekGestureOverlay extends StatelessWidget {
-  final VoidCallback onRewindStart;
-  final VoidCallback onRewindEnd;
-  final VoidCallback onForwardStart;
-  final VoidCallback onForwardEnd;
-
-  const FastSeekGestureOverlay({
-    super.key,
-    required this.onRewindStart,
-    required this.onRewindEnd,
-    required this.onForwardStart,
-    required this.onForwardEnd,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      return const SizedBox.shrink();
-    }
-
-    return Positioned.fill(
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onLongPressStart: (_) => onRewindStart(),
-              onLongPressEnd: (_) => onRewindEnd(),
-              child: const SizedBox.expand(),
-            ),
-          ),
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onLongPressStart: (_) => onForwardStart(),
-              onLongPressEnd: (_) => onForwardEnd(),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// Overlay showing current fast seek amount (+5s, -10s, +1m, etc.).
 class FastSeekIndicator extends StatelessWidget {

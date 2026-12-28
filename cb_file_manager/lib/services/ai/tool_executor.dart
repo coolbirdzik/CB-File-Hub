@@ -2487,9 +2487,6 @@ class ToolExecutor {
     }
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
   }
-
-  /// Tool definitions for the system prompt.
-  static String get toolDefinitions => AgentToolCatalog.definitions;
 }
 
 class _RootStat {

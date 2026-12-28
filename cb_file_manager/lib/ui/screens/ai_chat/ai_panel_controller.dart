@@ -38,7 +38,6 @@ class AiPanelController extends ChangeNotifier {
   bool get isOpen => _isOpen;
   String get currentPath => _currentPath;
   String? get ownerTabId => _ownerTabId;
-  double get panelWidth => _panelWidth;
 
   static double maxWidthForAvailableWidth(double availableWidth) {
     return math.min(
@@ -200,11 +199,6 @@ class AiPanelScope extends InheritedWidget {
     required this.controller,
     required super.child,
   });
-
-  static AiPanelController? of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<AiPanelScope>();
-    return scope?.controller;
-  }
 
   /// Non-dependency version (won't rebuild on changes).
   static AiPanelController? maybeOf(BuildContext context) {

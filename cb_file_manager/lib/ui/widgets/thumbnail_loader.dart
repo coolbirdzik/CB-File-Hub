@@ -1,7 +1,6 @@
 import 'dart:collection';
 import 'dart:io';
 import 'dart:async';
-import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:cb_file_manager/helpers/media/video_thumbnail_helper.dart';
@@ -12,68 +11,6 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'thumbnail_listing_gate.dart';
 import 'thumbnail_placeholder.dart';
 import 'thumbnail_image.dart';
-
-/// Memory pool để tái sử dụng image objects và giảm memory fragmentation
-class ImageMemoryPool {
-  static final Map<String, ui.Image> _imagePool = {};
-  static final Map<String, DateTime> _lastUsed = {};
-  static const int maxPoolSize = 50;
-  static const Duration maxAge = Duration(minutes: 5);
-
-  static void putImage(String key, ui.Image image) {
-    _cleanupOldImages();
-    if (_imagePool.length >= maxPoolSize) {
-      _evictOldest();
-    }
-    _imagePool[key] = image;
-    _lastUsed[key] = DateTime.now();
-  }
-
-  static ui.Image? getImage(String key) {
-    final image = _imagePool[key];
-    if (image != null) {
-      _lastUsed[key] = DateTime.now();
-    }
-    return image;
-  }
-
-  static void _cleanupOldImages() {
-    final now = DateTime.now();
-    final keysToRemove = <String>[];
-
-    _lastUsed.forEach((key, lastUsed) {
-      if (now.difference(lastUsed) > maxAge) {
-        keysToRemove.add(key);
-      }
-    });
-
-    for (final key in keysToRemove) {
-      _imagePool[key]?.dispose();
-      _imagePool.remove(key);
-      _lastUsed.remove(key);
-    }
-  }
-
-  static void _evictOldest() {
-    if (_lastUsed.isEmpty) return;
-
-    final oldest = _lastUsed.entries.reduce(
-      (a, b) => a.value.isBefore(b.value) ? a : b,
-    );
-
-    _imagePool[oldest.key]?.dispose();
-    _imagePool.remove(oldest.key);
-    _lastUsed.remove(oldest.key);
-  }
-
-  static void clear() {
-    for (var image in _imagePool.values) {
-      image.dispose();
-    }
-    _imagePool.clear();
-    _lastUsed.clear();
-  }
-}
 
 /// A global thumbnail cache to avoid regenerating thumbnails
 class ThumbnailWidgetCache {
@@ -97,28 +34,9 @@ class ThumbnailWidgetCache {
   // Stream controller to notify when all thumbnails are loaded
   static final StreamController<bool> _allThumbnailsLoadedController =
       StreamController<bool>.broadcast();
-  static Stream<bool> get onAllThumbnailsLoaded =>
-      _allThumbnailsLoadedController.stream;
 
   // PERFORMANCE: Further reduced cache sizes for better memory management
   static const int _maxCacheSize = 150; // Further reduced from 200 for desktop
-  static const Duration _cacheRetentionTime = Duration(
-    minutes: 15, // Reduced from 30 minutes
-  );
-
-  Widget? getCachedThumbnailWidget(String path) {
-    final widget = _thumbnailWidgets[path];
-    if (widget != null) {
-      _lastAccessTime[path] = DateTime.now();
-    }
-    return widget;
-  }
-
-  void cacheWidgetThumbnail(String path, Widget thumbnailWidget) {
-    _thumbnailWidgets[path] = thumbnailWidget;
-    _lastAccessTime[path] = DateTime.now();
-    _cleanupCacheIfNeeded();
-  }
 
   String? getCachedThumbnailPath(String path) {
     final thumbnailPath = _thumbnailPaths[path];
@@ -172,13 +90,6 @@ class ThumbnailWidgetCache {
     _failedThumbnails.clear();
   }
 
-  void dispose() {
-    _thumbnailReadyController.close();
-    _allThumbnailsLoadedController.close();
-    clearCache();
-    debugPrint('ThumbnailWidgetCache: Disposed resources');
-  }
-
   void _cleanupCacheIfNeeded() {
     if (_thumbnailWidgets.length > _maxCacheSize) {
       // Sort by last access time (oldest first)
@@ -193,26 +104,6 @@ class ThumbnailWidgetCache {
       }
     }
   }
-
-  // Clean up entries that haven't been accessed for a while
-  void cleanupStaleEntries() {
-    final now = DateTime.now();
-    final stalePaths = _lastAccessTime.entries
-        .where((entry) => now.difference(entry.value) > _cacheRetentionTime)
-        .map((entry) => entry.key)
-        .toList();
-
-    for (final path in stalePaths) {
-      _thumbnailWidgets.remove(path);
-      _thumbnailPaths.remove(path);
-      _lastAccessTime.remove(path);
-    }
-  }
-
-  // Check if any thumbnails are still being generated
-  bool get isAnyThumbnailGenerating =>
-      _generatingThumbnails.isNotEmpty ||
-      ThumbnailLoader.pendingThumbnailCount > 0;
 }
 
 /// A widget that displays thumbnails for images and videos with loading indicators
@@ -249,11 +140,6 @@ class ThumbnailLoader extends StatefulWidget {
   static Stream<int> get onPendingTasksChanged =>
       _pendingTasksController.stream;
 
-  // Method to check if any background tasks are still running
-  static bool get hasBackgroundTasks =>
-      pendingThumbnailCount > 0 ||
-      ThumbnailWidgetCache()._generatingThumbnails.isNotEmpty;
-
   // Update the display-index map. Call this from the parent file list view
   // whenever the file list changes (load, sort, filter).
   // [filePaths] is the current list of file paths in display order.
@@ -264,12 +150,6 @@ class ThumbnailLoader extends StatefulWidget {
     }
     // Also update VideoThumbnailHelper so its _requestThumbnail uses the same map.
     VideoThumbnailHelper.updateDisplayIndexMap(filePaths);
-  }
-
-  // Clear the display-index map (e.g., when navigating away).
-  static void clearDisplayIndexMap() {
-    _displayIndexByPath.clear();
-    VideoThumbnailHelper.clearDisplayIndexMap();
   }
 
   // Get the display index for a path. Returns null if not in map.
@@ -294,31 +174,12 @@ class ThumbnailLoader extends StatefulWidget {
   static void runAfterReady(VoidCallback callback, {String? source}) =>
       ThumbnailListingGate.instance.whenReady(callback, source: source);
 
-  /// Signal whether the file listing is complete.
-  /// When [ready] becomes true, all deferred thumbnail loads are flushed.
-  static void setListingReady(bool ready) {
-    ThumbnailListingGate.instance.setLegacyReady(ready);
-  }
-
   // Method to reset pending thumbnail count
   static void resetPendingCount() {
     if (pendingThumbnailCount > 0) {
       pendingThumbnailCount = 0;
       _pendingTasksController.add(0);
     }
-  }
-
-  // Method to force reset pending count (for debugging and edge cases)
-  static void forceResetPendingCount() {
-    pendingThumbnailCount = 0;
-    _pendingTasksController.add(0);
-  }
-
-  // Method to clean up static resources
-  static void disposeStatic() {
-    _pendingTasksController.close();
-    ThumbnailWidgetCache._allThumbnailsLoadedController.close();
-    debugPrint('ThumbnailLoader: Disposed static resources');
   }
 
   // ── Tab suspend/resume registry ───────────────────────────────────────────

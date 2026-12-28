@@ -44,14 +44,4 @@ class TagManagementTab extends StatelessWidget {
     tabBloc.add(UpdateTabPath(tabId, searchSystemId));
     tabBloc.add(UpdateTabName(tabId, tabName));
   }
-
-  /// Static method to open the tag management tab
-  static void openTagManagementTab(BuildContext context) {
-    SystemScreen.openInTab(
-      context,
-      systemId: '#tags',
-      title: context.tr.tags,
-      icon: PhosphorIconsLight.tag,
-    );
-  }
 }

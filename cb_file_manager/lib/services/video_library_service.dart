@@ -9,9 +9,7 @@ import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../helpers/core/filesystem_utils.dart';
-import '../helpers/core/text_utils.dart';
 import '../helpers/files/file_type_registry.dart';
-import '../helpers/tags/tag_manager.dart';
 import '../models/database/desktop_database_factory.dart';
 import '../models/database/sqlite_database_provider.dart';
 import '../models/objectbox/video_library.dart';
@@ -32,10 +30,6 @@ class VideoLibraryService {
   Future<Database> _getDatabase() async {
     await _dbProvider.initialize();
     return _dbProvider.getDatabase();
-  }
-
-  Future<void> initialize() async {
-    await _getDatabase();
   }
 
   Future<List<VideoLibrary>> getAllLibraries() async {
@@ -330,69 +324,6 @@ class VideoLibraryService {
     }
   }
 
-  Future<int> addFilesToLibrary(int libraryId, List<String> filePaths) async {
-    if (filePaths.isEmpty) return 0;
-
-    final database = await _getDatabase();
-    int successCount = 0;
-
-    await database.runAppTransaction((txn) async {
-      for (final filePath in filePaths) {
-        final existing = await txn.query(
-          'video_library_files',
-          columns: <String>['id'],
-          where: 'video_library_id = ? AND file_path = ?',
-          whereArgs: <Object?>[libraryId, filePath],
-          limit: 1,
-        );
-        if (existing.isNotEmpty) continue;
-
-        final nextOrderIndex =
-            sqflite.Sqflite.firstIntValue(
-              await txn.rawQuery(
-                'SELECT MAX(order_index) FROM video_library_files WHERE video_library_id = ?',
-                <Object?>[libraryId],
-              ),
-            ) ??
-            -1;
-
-        final libraryFile = VideoLibraryFile(
-          videoLibraryId: libraryId,
-          filePath: filePath,
-          orderIndex: nextOrderIndex + 1,
-        );
-        await txn.insert('video_library_files', libraryFile.toDatabaseMap());
-        successCount++;
-      }
-    });
-
-    if (successCount > 0) {
-      final library = await getLibraryById(libraryId);
-      if (library != null) {
-        await updateLibrary(library);
-      }
-    }
-
-    return successCount;
-  }
-
-  Future<int> addFolderToLibrary(
-    int libraryId,
-    String folderPath, {
-    bool recursive = true,
-  }) async {
-    try {
-      final videos = await getAllVideos(folderPath, recursive: recursive);
-      return await addFilesToLibrary(
-        libraryId,
-        videos.map((file) => file.path).toList(growable: false),
-      );
-    } catch (error) {
-      debugPrint('Error adding folder to library: $error');
-      return 0;
-    }
-  }
-
   Future<bool> removeFileFromLibrary(int libraryId, String filePath) async {
     try {
       final database = await _getDatabase();
@@ -416,28 +347,6 @@ class VideoLibraryService {
     }
   }
 
-  Future<bool> isFileInLibrary(int libraryId, String filePath) async {
-    try {
-      final database = await _getDatabase();
-      final count =
-          sqflite.Sqflite.firstIntValue(
-            await database.rawQuery(
-              '''
-              SELECT COUNT(*)
-              FROM video_library_files
-              WHERE video_library_id = ? AND file_path = ?
-              ''',
-              <Object?>[libraryId, filePath],
-            ),
-          ) ??
-          0;
-      return count > 0;
-    } catch (error) {
-      debugPrint('Error checking if file in library: $error');
-      return false;
-    }
-  }
-
   Future<VideoLibraryConfig?> getLibraryConfig(int libraryId) async {
     try {
       final database = await _getDatabase();
@@ -457,27 +366,26 @@ class VideoLibraryService {
     }
   }
 
+  /// Saves the library's settings.
+  ///
+  /// The stored scan statistics are kept, because [config] may have been loaded
+  /// before the last scan. [updateCachedLibraryVideoCount] writes those.
   Future<bool> updateLibraryConfig(VideoLibraryConfig config) async {
     try {
       final database = await _getDatabase();
-      if (config.id == 0) {
-        final existing = await database.query(
-          'video_library_configs',
-          columns: <String>['id'],
-          where: 'video_library_id = ?',
-          whereArgs: <Object?>[config.videoLibraryId],
-          limit: 1,
-        );
-        if (existing.isNotEmpty) {
-          config.id = existing.first['id'] as int? ?? 0;
-        }
-      }
-
-      await database.insert(
+      final settings = config.toDatabaseMap()
+        ..remove('id')
+        ..remove('last_scan_time')
+        ..remove('file_count');
+      final updated = await database.update(
         'video_library_configs',
-        config.toDatabaseMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        settings,
+        where: 'video_library_id = ?',
+        whereArgs: <Object?>[config.videoLibraryId],
       );
+      if (updated == 0) {
+        await database.insert('video_library_configs', config.toDatabaseMap());
+      }
       MediaLibraryUpdates.notifyChanged();
       return true;
     } catch (error) {
@@ -530,133 +438,31 @@ class VideoLibraryService {
     }
   }
 
-  Future<List<String>> getVideosByTag(
-    String tag, {
-    int? libraryId,
-    bool globalSearch = false,
-  }) async {
-    try {
-      List<FileSystemEntity> taggedFiles;
-
-      if (globalSearch || libraryId == null) {
-        taggedFiles = await TagManager.findFilesByTagGlobally(tag);
-      } else {
-        final config = await getLibraryConfig(libraryId);
-        if (config == null || config.directoriesList.isEmpty) {
-          return <String>[];
-        }
-
-        final allTaggedFiles = <FileSystemEntity>{};
-        for (final directory in config.directoriesList) {
-          final files = await TagManager.findFilesByTag(directory, tag);
-          allTaggedFiles.addAll(files);
-        }
-        taggedFiles = allTaggedFiles.toList(growable: false);
-      }
-
-      return taggedFiles
-          .whereType<File>()
-          .where((file) => FileTypeUtils.isVideoFile(file.path))
-          .map((file) => file.path)
-          .toList(growable: false);
-    } catch (error) {
-      debugPrint('Error getting videos by tag: $error');
-      return <String>[];
-    }
-  }
-
-  Future<List<String>> searchVideos(
-    String query, {
-    int? libraryId,
-    bool searchTags = true,
-  }) async {
-    try {
-      List<String> allVideos;
-
-      if (libraryId != null) {
-        allVideos = await getLibraryFiles(libraryId);
-      } else {
-        final libraries = await getAllLibraries();
-        final allFiles = <String>{};
-        for (final library in libraries) {
-          final files = await getLibraryFiles(library.id);
-          allFiles.addAll(files);
-        }
-        allVideos = allFiles.toList(growable: false);
-      }
-
-      final matchingVideos = allVideos
-          .where(
-            (filePath) =>
-                TextUtils.matchesSearch(path.basename(filePath), query),
-          )
-          .toList(growable: true);
-
-      if (searchTags && query.isNotEmpty) {
-        final taggedVideos = await getVideosByTag(
-          query,
-          libraryId: libraryId,
-          globalSearch: libraryId == null,
-        );
-        matchingVideos.addAll(taggedVideos);
-      }
-
-      return matchingVideos.toSet().toList(growable: false);
-    } catch (error) {
-      debugPrint('Error searching videos: $error');
-      return <String>[];
-    }
-  }
-
   Future<void> refreshLibrary(int libraryId) async {
-    try {
-      final config = await getLibraryConfig(libraryId);
-      if (config == null) {
-        return;
-      }
-
-      final files = await getLibraryFiles(libraryId);
-      config.updateScanStats(files.length);
-      await updateLibraryConfig(config);
-    } catch (error) {
-      debugPrint('Error refreshing library: $error');
-    }
+    final files = await getLibraryFiles(libraryId);
+    await updateCachedLibraryVideoCount(libraryId, files.length);
   }
 
   /// Updates the cached file count without rescanning the filesystem.
+  ///
+  /// Writes only the scan statistics: the user may have changed the library's
+  /// settings while its videos were being counted.
   Future<void> updateCachedLibraryVideoCount(int libraryId, int count) async {
     try {
-      final config = await getLibraryConfig(libraryId);
-      if (config == null) {
-        return;
-      }
-
-      config.updateScanStats(count);
-      await updateLibraryConfig(config);
+      final database = await _getDatabase();
+      final updated = await database.update(
+        'video_library_configs',
+        <String, Object?>{
+          'last_scan_time': DateTime.now().millisecondsSinceEpoch,
+          'file_count': count,
+        },
+        where: 'video_library_id = ?',
+        whereArgs: <Object?>[libraryId],
+      );
+      if (updated > 0) MediaLibraryUpdates.notifyChanged();
     } catch (error) {
       debugPrint('Error updating cached library video count: $error');
     }
-  }
-
-  Future<int> getLibraryVideoCount(int libraryId) async {
-    final files = await getLibraryFiles(libraryId);
-    return files.length;
-  }
-
-  /// Batch-load video counts for multiple libraries in parallel.
-  /// Returns a map of libraryId -> videoCount.
-  Future<Map<int, int>> getAllLibraryVideoCounts(
-    List<VideoLibrary> libraries,
-  ) async {
-    if (libraries.isEmpty) return <int, int>{};
-
-    final results = await Future.wait(
-      libraries.map((lib) async {
-        final count = await getLibraryVideoCount(lib.id);
-        return MapEntry(lib.id, count);
-      }),
-    );
-    return Map<int, int>.fromEntries(results);
   }
 
   /// Fast cached counts from DB — no filesystem scan, returns instantly.
@@ -734,25 +540,4 @@ class VideoLibraryService {
       return libraries;
     }
   }
-
-  /// Performs a full filesystem scan for all libraries and updates the
-  /// cached file counts in the database. Call this in the background
-  /// after showing the cached counts for a responsive UI.
-  Future<Map<int, int>> refreshAllLibraryVideoCounts(
-    List<VideoLibrary> libraries,
-  ) async {
-    if (libraries.isEmpty) return <int, int>{};
-
-    final results = await Future.wait(
-      libraries.map((lib) async {
-        final count = await getLibraryVideoCount(lib.id);
-        // Persist the updated count in the config table
-        await updateCachedLibraryVideoCount(lib.id, count);
-        return MapEntry(lib.id, count);
-      }),
-    );
-    return Map<int, int>.fromEntries(results);
-  }
-
-  void dispose() {}
 }

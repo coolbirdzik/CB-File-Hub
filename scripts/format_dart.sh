@@ -9,4 +9,4 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../cb_file_manager"
 # Dart code, as before). Add new source roots here when the package grows.
 shopt -s nullglob
 root_files=(*.dart)
-dart format "$@" "${root_files[@]}" bin integration_test lib test test_driver third_party tool
+dart format "$@" "${root_files[@]}" bin integration_test lib test third_party tool

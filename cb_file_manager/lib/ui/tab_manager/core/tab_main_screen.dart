@@ -12,7 +12,6 @@ import '../../screens/onboarding/theme_onboarding_screen.dart';
 import '../../screens/onboarding/default_file_manager_onboarding_screen.dart';
 import '../../screens/permissions/permission_explainer_screen.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:path_provider/path_provider.dart';
 import '../../../bloc/network_browsing/network_browsing_bloc.dart';
 import '../../components/common/operation_progress_overlay.dart';
 import '../../../core/service_locator.dart';
@@ -38,19 +37,6 @@ class TabMainScreen extends StatefulWidget {
   static void openPath(BuildContext context, String path) {
     final tabBloc = context.read<TabManagerBloc>();
     tabBloc.add(AddTab(path: path));
-  }
-
-  /// Static method to open the default path (e.g., documents directory)
-  static Future<void> openDefaultPath(BuildContext context) async {
-    final tabBloc = context.read<TabManagerBloc>();
-    final l10n = AppLocalizations.of(context)!;
-    final toast = AppToast.capture(context);
-    try {
-      final directory = await getApplicationDocumentsDirectory();
-      tabBloc.add(AddTab(path: directory.path));
-    } catch (e) {
-      toast.error('${l10n.errorAccessingDirectory}$e');
-    }
   }
 
   @override

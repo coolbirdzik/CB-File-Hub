@@ -140,14 +140,6 @@ class OperationAggregateProgress {
     required this.fraction,
     required this.runningCount,
   });
-
-  static const idle = OperationAggregateProgress(
-    hasRunning: false,
-    hasError: false,
-    isIndeterminate: false,
-    fraction: null,
-    runningCount: 0,
-  );
 }
 
 /// Global Status Center controller for app-wide foreground/background work.
@@ -345,14 +337,6 @@ class OperationProgressController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void minimize([String? id]) {
-    _setMinimized(id ?? active?.id, true);
-  }
-
-  void show([String? id]) {
-    _setMinimized(id ?? active?.id, false);
-  }
-
   void dismiss([String? id]) {
     final targetId = id ?? active?.id;
     if (targetId == null) return;
@@ -387,14 +371,6 @@ class OperationProgressController extends ChangeNotifier {
     final entry = _entriesById[id];
     if (entry == null || !entry.canCancel) return;
     entry.cancelAction?.call();
-  }
-
-  void _setMinimized(String? id, bool value) {
-    if (id == null) return;
-    final current = _entriesById[id];
-    if (current == null || current.isMinimized == value) return;
-    _entriesById[id] = current.copyWith(isMinimized: value);
-    notifyListeners();
   }
 
   int _compareEntries(OperationProgressEntry a, OperationProgressEntry b) {

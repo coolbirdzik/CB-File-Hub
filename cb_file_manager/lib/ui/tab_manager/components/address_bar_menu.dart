@@ -101,19 +101,6 @@ class AddressBarMenuItem {
 
 /// Helper class để tạo các menu item phổ biến
 class AddressBarMenuItems {
-  /// Tạo menu item cho tìm kiếm
-  static AddressBarMenuItem search({
-    required VoidCallback onTap,
-    bool enabled = true,
-  }) {
-    return AddressBarMenuItem(
-      title: 'Tìm kiếm',
-      icon: PhosphorIconsLight.magnifyingGlass,
-      onTap: onTap,
-      enabled: enabled,
-    );
-  }
-
   /// Tạo menu item cho sắp xếp
   static AddressBarMenuItem sort({
     required VoidCallback onTap,
@@ -148,45 +135,6 @@ class AddressBarMenuItems {
     return AddressBarMenuItem(
       title: 'Thông tin',
       icon: PhosphorIconsLight.info,
-      onTap: onTap,
-      enabled: enabled,
-    );
-  }
-
-  /// Tạo menu item cho xóa
-  static AddressBarMenuItem delete({
-    required VoidCallback onTap,
-    bool enabled = true,
-  }) {
-    return AddressBarMenuItem(
-      title: 'Xóa',
-      icon: PhosphorIconsLight.trash,
-      onTap: onTap,
-      enabled: enabled,
-    );
-  }
-
-  /// Tạo menu item cho thay đổi màu
-  static AddressBarMenuItem changeColor({
-    required VoidCallback onTap,
-    bool enabled = true,
-  }) {
-    return AddressBarMenuItem(
-      title: 'Thay đổi màu',
-      icon: PhosphorIconsLight.palette,
-      onTap: onTap,
-      enabled: enabled,
-    );
-  }
-
-  /// Tạo menu item cho mở trong tab mới
-  static AddressBarMenuItem openInNewTab({
-    required VoidCallback onTap,
-    bool enabled = true,
-  }) {
-    return AddressBarMenuItem(
-      title: 'Mở trong tab mới',
-      icon: PhosphorIconsLight.squaresFour,
       onTap: onTap,
       enabled: enabled,
     );

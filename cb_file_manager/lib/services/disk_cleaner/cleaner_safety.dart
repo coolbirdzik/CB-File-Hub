@@ -26,12 +26,6 @@ class CleanerPathSafety {
   /// the category they came from. Uppercased for case-insensitive compare.
   static final List<String> _denyPrefixesUpper = _buildDenyPrefixes();
 
-  /// Re-computes the allowed-prefix list. Tests can call this after stubbing
-  /// `Platform.environment` (via a process wrapper) to refresh the cache.
-  static void resetCacheForTest() {
-    _allowedPrefixesCache = null;
-  }
-
   /// Returns true when [absolutePath] is safe to delete as part of a junk
   /// cleaning operation on Windows.
   ///

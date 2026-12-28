@@ -21,9 +21,7 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
   int _port = _defaultFtpPort;
   String _username = '';
   String _password = '';
-  String _currentPath = '/';
   bool _connected = false;
-  String? _connectionError;
   bool _usePassiveMode = true;
 
   /// Bumped by [disconnect] so a reconnect still in flight cannot revive a
@@ -47,9 +45,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
 
   // Keep-alive timer
   Timer? _keepAliveTimer;
-
-  // Debugging info
-  final Map<String, dynamic> _lastConnectionInfo = {};
 
   // FTP metadata storage (UI path -> meta)
   final Map<String, FtpMeta> _metaMap = {};
@@ -99,20 +94,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
     host: _host,
     port: _port,
   ).toString();
-
-  // Method to get connection diagnostic info
-  Map<String, dynamic> getConnectionDiagnostics() {
-    return {
-      'host': _host,
-      'port': _port,
-      'username': _username,
-      'passwordProvided': _password.isNotEmpty,
-      'connected': _connected,
-      'currentPath': _currentPath,
-      'lastError': _connectionError,
-      'lastConnectionInfo': _lastConnectionInfo,
-    };
-  }
 
   @override
   Future<ConnectionResult> connect({
@@ -196,7 +177,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
       _password = login.password;
       _usePassiveMode = workingPassiveMode;
       _connected = true;
-      _currentPath = '/';
 
       // Start keep-alive timer
       if (_security == FtpSecurity.none) _startKeepAlive();
@@ -206,7 +186,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
       await pendingClient?.disconnect();
       debugPrint('FTPService: Connection error: $e');
       _connected = false;
-      _connectionError = 'Failed to connect to FTP server: $e';
       return ConnectionResult(
         success: false,
         errorMessage: 'Failed to connect to FTP server: $e',
@@ -226,7 +205,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
     final client = _ftpClient;
     _ftpClient = null;
     _connected = false;
-    _connectionError = null;
     if (client != null) {
       try {
         await client.disconnect();
@@ -264,7 +242,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
       await client.setPassiveMode(_usePassiveMode);
     } catch (e) {
       await client.disconnect().catchError((Object _) {});
-      _connectionError = 'Failed to reconnect to FTP server: $e';
       rethrow;
     }
     if (session != _session || _ftpClient == null) {
@@ -274,7 +251,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
     _ftpClient = client;
     _transferFileSystem = FtpTransferFileSystem(client);
     _connected = true;
-    _connectionError = null;
     if (_security == FtpSecurity.none) _startKeepAlive();
   }
 
@@ -311,7 +287,6 @@ class FTPService implements NetworkServiceBase, SftpFileAccess {
             "FTPService: Keep-alive NOOP failed: $e. Connection lost.",
           );
           _connected = false;
-          _connectionError = "Connection lost: Keep-alive failed.";
           timer.cancel();
         });
       } else {
@@ -729,14 +704,4 @@ class FtpMeta {
     required this.modified,
     required this.isDirectory,
   });
-}
-
-// Helper class for dynamic loading
-class Class {
-  Class();
-
-  dynamic get ftpConnect => throw Exception(
-    'FTP functionality requires the ftpconnect package. '
-    'Please ensure it is properly installed and configured in pubspec.yaml.',
-  );
 }

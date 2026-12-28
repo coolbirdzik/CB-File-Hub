@@ -24,9 +24,6 @@ class FileTemplateService {
     debugPrint('[FileTemplateService] Detected brands: $_detectedBrands');
   }
 
-  /// Returns the set of detected brand IDs (e.g. {'microsoft', 'libre', 'wps'}).
-  Set<String> get detectedBrands => Set.unmodifiable(_detectedBrands);
-
   Future<Set<String>> _detectInstalledBrands() async {
     if (Platform.isAndroid) {
       return ExternalAppHelper.getInstalledBrands();
@@ -47,16 +44,6 @@ class FileTemplateService {
       if (t.brand == FileTemplateBrand.generic) return true;
       return _detectedBrands.contains(_brandToId(t.brand));
     }).toList();
-  }
-
-  /// Returns templates grouped by category for display.
-  Map<FileTemplateCategory, List<FileTemplate>> getGroupedTemplates() {
-    final templates = getAvailableTemplates();
-    final grouped = <FileTemplateCategory, List<FileTemplate>>{};
-    for (final t in templates) {
-      grouped.putIfAbsent(t.category, () => []).add(t);
-    }
-    return grouped;
   }
 
   /// Creates an empty file from a template in the given directory.

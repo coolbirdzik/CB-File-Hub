@@ -74,12 +74,6 @@ class VideoLibraryNavigationBloc
     await VideoLibraryCacheService.instance.invalidateLibrary(libraryId);
   }
 
-  /// Clear all cached library files from memory and disk.
-  static Future<void> clearAllCache() async {
-    _memoryCache.clear();
-    await VideoLibraryCacheService.instance.clearAll();
-  }
-
   // ── Event handlers ──────────────────────────────────────────────
 
   Future<void> _onLoad(

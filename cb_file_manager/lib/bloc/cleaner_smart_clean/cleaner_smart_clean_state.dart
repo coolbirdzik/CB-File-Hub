@@ -150,11 +150,6 @@ class CleanerSmartCleanGroup extends Equatable {
     return names;
   }
 
-  CleanerSmartCleanGroup withoutPaths(Set<String> paths) {
-    if (paths.isEmpty) return this;
-    return withoutKeys(paths.map(CleanerPaths.key).toSet());
-  }
-
   /// [withoutPaths] for paths already turned into [CleanerPaths.key]s, so
   /// callers filtering several groups build the set once.
   CleanerSmartCleanGroup withoutKeys(Set<String> keys) {

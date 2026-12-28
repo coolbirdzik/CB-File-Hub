@@ -1293,12 +1293,6 @@ class TrashManager {
     }
   }
 
-  /// Move multiple files to trash
-  Future<int> moveMultipleToTrash(List<String> filePaths) async {
-    final succeeded = await moveMultipleToTrashBatched(filePaths);
-    return succeeded.length;
-  }
-
   /// Restore a file from trash
   Future<bool> restoreFromTrash(String trashFileName) async {
     // For items in our internal trash
@@ -1478,48 +1472,6 @@ class TrashManager {
     }
 
     return success;
-  }
-
-  /// Get the list of files in trash with their metadata
-  /// Combines both internal trash items and system trash items on Windows
-  Future<List<TrashItem>> getTrashItems() async {
-    // Run internal trash and Windows Recycle Bin queries in parallel
-    final results = await Future.wait([
-      _getInternalTrashItems(),
-      if (Platform.isWindows)
-        getWindowsRecycleBinItems()
-      else
-        Future.value(<SystemTrashItem>[]),
-    ]);
-
-    final List<TrashItem> allTrashItems = List.from(
-      results[0] as List<TrashItem>,
-    );
-
-    // Convert SystemTrashItems to TrashItems
-    if (Platform.isWindows) {
-      final recycleBinItems = results[1] as List<SystemTrashItem>;
-      for (final item in recycleBinItems) {
-        allTrashItems.add(
-          TrashItem(
-            trashFileName: item.recycleBinPath,
-            originalPath: item.originalPath,
-            actualFilePath: item
-                .recycleBinPath, // For system trash, use the recycle bin path
-            size: item.size,
-            trashedDate: item.trashedDate,
-            isSystemTrashItem: true,
-            displayName: item.name,
-            isFolder: item.isFolder,
-          ),
-        );
-      }
-    }
-
-    // Sort by date trashed (newest first)
-    allTrashItems.sort((a, b) => b.trashedDate.compareTo(a.trashedDate));
-
-    return allTrashItems;
   }
 
   /// Streamed variant of [getTrashItems] for the trash bin UI.
@@ -1704,18 +1656,6 @@ class TrashManager {
       debugPrint('Error getting internal trash items: $e');
       return [];
     }
-  }
-
-  /// Check if trash is empty
-  Future<bool> isTrashEmpty() async {
-    final items = await getTrashItems();
-    return items.isEmpty;
-  }
-
-  /// Get the total size of all files in trash
-  Future<int> getTrashSize() async {
-    final items = await getTrashItems();
-    return items.fold<int>(0, (sum, item) => sum + item.size);
   }
 }
 

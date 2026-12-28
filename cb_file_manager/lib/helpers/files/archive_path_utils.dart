@@ -11,11 +11,6 @@ class ArchiveBrowseLocation {
     required this.archiveFile,
     required this.innerPath,
   });
-
-  bool get isAtArchiveRoot => innerPath.isEmpty;
-
-  String get virtualPath =>
-      ArchivePathUtils.build(archiveFile: archiveFile, innerPath: innerPath);
 }
 
 /// Breadcrumb segment for archive address bars.
@@ -62,20 +57,6 @@ class ArchivePathUtils {
       params['inner'] = inner;
     }
     return '$_prefix?${Uri(queryParameters: params).query}';
-  }
-
-  static String buildChildPath({
-    required ArchiveBrowseLocation location,
-    required String entryName,
-    required bool isDirectory,
-  }) {
-    final childInner = location.innerPath.isEmpty
-        ? entryName
-        : '${location.innerPath}/$entryName';
-    return build(
-      archiveFile: location.archiveFile,
-      innerPath: isDirectory ? childInner : childInner,
-    );
   }
 
   static String? parentBrowsePath(String path) {

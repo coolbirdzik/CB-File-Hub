@@ -36,8 +36,6 @@ class ExternalTabDropController {
   int Function(Offset position)? _insertIndexAt;
   Rect? _stripBounds;
 
-  Rect? get stripBounds => _stripBounds;
-
   void attach(int Function(Offset position) insertIndexAt) {
     _insertIndexAt = insertIndexAt;
   }

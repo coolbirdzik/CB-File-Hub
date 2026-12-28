@@ -230,19 +230,6 @@ class JunkItem {
     'originalPath': originalPath,
     'isUserSelected': isUserSelected,
   };
-
-  static JunkItem fromJson(Map<String, dynamic> json) => JunkItem(
-    path: json['path'] as String,
-    sizeBytes: json['sizeBytes'] as int,
-    lastModified: json['lastModified'] is int
-        ? DateTime.fromMillisecondsSinceEpoch(json['lastModified'] as int)
-        : null,
-    categoryId: json['categoryId'] as String,
-    isContainerOnly: json['isContainerOnly'] as bool? ?? false,
-    isRecycleBinItem: json['isRecycleBinItem'] as bool? ?? false,
-    originalPath: json['originalPath'] as String?,
-    isUserSelected: json['isUserSelected'] as bool? ?? false,
-  );
 }
 
 /// Free / total / used info for a single drive.

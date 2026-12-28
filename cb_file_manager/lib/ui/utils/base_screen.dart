@@ -32,28 +32,6 @@ class BaseScreen extends StatefulWidget {
   final bool resizeToAvoidBottomInset;
   final bool showAppBar;
 
-  /// Static key for accessing drawer from anywhere - for backward compatibility only
-  /// THIS SHOULD NOT BE USED IN NEW CODE - it's only here for legacy support
-  static final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>(
-    debugLabel: 'legacyGlobalScaffoldKey',
-  );
-
-  /// Static reference to the most recently active BaseScreen state
-  /// This is used for backward compatibility
-  static _BaseScreenState? _mostRecentState;
-
-  /// Function to open the drawer from anywhere in the app
-  static void openDrawer() {
-    // Try to use the most recent state first
-    if (_mostRecentState != null && _mostRecentState!.mounted) {
-      _mostRecentState!._scaffoldKey.currentState?.openDrawer();
-      return;
-    }
-
-    // Fall back to the legacy key if no recent state available
-    scaffoldKey.currentState?.openDrawer();
-  }
-
   const BaseScreen({
     super.key,
     required this.title,
@@ -85,8 +63,6 @@ class _BaseScreenState extends State<BaseScreen> {
   @override
   void initState() {
     super.initState();
-    // Register as the most recent state
-    BaseScreen._mostRecentState = this;
     // Load drawer preferences
     _loadDrawerPreferences();
     _attachPipListener();

@@ -6,7 +6,6 @@ abstract class AppLocalizations {
 
   String get cutInPlace;
   String get cutChooseOtherFolder;
-  String get cutInPlaceHint;
 
   String get vpMute;
   String get vpUnmute;
@@ -35,7 +34,6 @@ abstract class AppLocalizations {
   String get cutRange;
   String get cutSegments;
   String get cutRemoveSegment;
-  String get cutDraftHint;
   String get cutSeparate;
   String get cutMerge;
   String get cutOriginalFormat;
@@ -68,7 +66,6 @@ abstract class AppLocalizations {
   String get aiSubtitleTranslating;
   String get aiSubtitleNoProcessed;
   String get aiSubtitleComplete;
-  String get aiSubtitleProgress;
   String aiSubtitleProcessedUntil(String processed, String total);
   String aiSubtitleProcessingRange(String start, String end);
 
@@ -123,9 +120,6 @@ abstract class AppLocalizations {
   String aiSubtitleExportFailed(String error);
   String get aiSubtitleModelsSection;
   String get aiSubtitleLanguagesSection;
-  String get aiModelTierFast;
-  String get aiModelTierBalanced;
-  String get aiModelTierAccurate;
   String get aiSubtitleMissing;
   String get aiSubtitleLoading;
   String get aiSubtitleProcessing;
@@ -196,9 +190,7 @@ abstract class AppLocalizations {
   String get sshImportLimit;
   String get sshImportReadFailed;
   String get sshImportSaveFailed;
-  String sshImportSummary(int hosts, int keys, int duplicates);
   String get torrents;
-  String get torrentAddMagnet;
   String get torrentCopyMagnet;
   String get torrentDuplicateTitle;
   String get torrentDuplicateHint;
@@ -215,7 +207,6 @@ abstract class AppLocalizations {
   String get torrentStorageInPlace;
   String get torrentChangeFolder;
   String torrentStorageMode(String mode);
-  String get torrentSubtitle;
   String get torrentStorage;
   String get torrentStorageHint;
   String get torrentMoveConfirmTitle;
@@ -461,9 +452,6 @@ abstract class AppLocalizations {
   String get homeVideosSubtitle;
   String get homePinnedEmpty;
 
-  // App title
-  String get appTitle;
-
   // Common actions
   String get ok;
   String get cancel;
@@ -490,7 +478,6 @@ abstract class AppLocalizations {
   // File operations
   String get copy;
   String get cut;
-  String get move;
   String get rename;
   String get newFolder;
   String get properties;
@@ -505,7 +492,6 @@ abstract class AppLocalizations {
   String get setCoolBirdAsDefaultForArchivesSuccess;
   String get setCoolBirdAsDefaultForArchivesFailed;
   String get openFolder;
-  String get openFile;
   String get viewImage;
   String get open;
   String get pasteHere;
@@ -513,7 +499,6 @@ abstract class AppLocalizations {
   String get manageTags;
   String get moveToTrash;
   String get errorAccessingDirectory;
-  String errorAccessingDirectoryWithError(String error);
   String accessDeniedAdminMessage(String path);
   String directoryDoesNotExist(String path);
 
@@ -557,7 +542,6 @@ abstract class AppLocalizations {
   String get viewModeList;
   String get viewModeGrid;
   String get viewModeDetails;
-  String get viewModeGridPreview;
   String get viewModeColumns;
   String get viewModeTree;
   String get viewModeTiles;
@@ -588,7 +572,6 @@ abstract class AppLocalizations {
   String get archiveExtractHere;
   String get archiveExtractTo;
   String get archiveExtractToTitle;
-  String get archiveExtractAll;
   String get archiveExtracting;
   String get archiveExtractComplete;
   String archiveExtractFailed(String error);
@@ -649,26 +632,15 @@ abstract class AppLocalizations {
   String get columnChooserAlwaysShown;
   String get columnChooserHide;
 
-  // Column visibility dialog
-  String get columnVisibilityInstructions;
-
-  // List field visibility
-  String get listFieldVisibilityTitle;
-  String get listFieldVisibilityInstructions;
-
   // Metadata format strings
   String dimensionsFormat(int width, int height);
   String itemCountFormat(int count);
 
   // Grid size dialog
   String gridSizeLabel(int count);
-  String get gridSizeInstructions;
 
   // More options menu
   String get selectMultipleFiles;
-  String get selectMultipleTags;
-  String get viewImageGallery;
-  String get viewVideoGallery;
 
   // Navigation
   String get home;
@@ -678,19 +650,10 @@ abstract class AppLocalizations {
   String get parentFolder;
 
   // Video Hub
-  String get videoHub;
-  String get manageYourVideos;
   String get videos;
-  String get videoActions;
   String get allVideos;
-  String get browseAllYourVideos;
-  String get videosFolder;
-  String get openFileManager;
-  String get videoStatistics;
-  String get totalVideos;
 
   String get internalStorage;
-  String get storagePrefix;
   String get rootFolder;
 
   // File types
@@ -770,13 +733,7 @@ abstract class AppLocalizations {
   String get theme;
   String get darkMode;
   String get lightMode;
-  String get systemMode;
   String get selectLanguage;
-  String get selectTheme;
-  String get selectThumbnailPosition;
-  String get systemThemeDescription;
-  String get lightThemeDescription;
-  String get darkThemeDescription;
   String get themeOnboardingTitle;
   String get themeOnboardingDescription;
   String get themeOnboardingLightLabel;
@@ -814,10 +771,6 @@ abstract class AppLocalizations {
   String get languageOnboardingDescription;
 
   // Messages
-  String get fileDeleteConfirmation;
-  String get folderDeleteConfirmation;
-  String get fileDeleteSuccess;
-  String get folderDeleteSuccess;
   String get operationFailed;
   String get failedToCreateAlbum;
   String get failedToUpdateAlbum;
@@ -832,8 +785,6 @@ abstract class AppLocalizations {
   String get copyTags;
   String exitTagScope(String parent);
   String childTagHint(String parent);
-  String addingUnderTag(String parent);
-  String get tagInputHelp;
   String get tagSuggestionsLabel;
   String childTagCount(int count);
   String deleteTagConfirmation(String tag);
@@ -843,21 +794,14 @@ abstract class AppLocalizations {
   String chooseTagColor(String tag);
   String tagColorUpdated(String tag);
   String get allTags;
-  String get filesWithTag;
-  String get tagsInDirectory;
-  String get aboutTags;
-  String get aboutTagsTitle;
   String get aboutTagsDescription;
-  String get aboutTagsScreenDescription;
   String get deleteTag;
   String get deleteAlbum;
 
   // Tag Management Screen
   String get tagManagementTitle;
-  String get debugTags;
   String get searchTags;
   String get searchTagsHint;
-  String get createNewTag;
   String get newTagTooltip;
   String get errorLoadingTags;
   String get noTagsFoundMessage;
@@ -865,21 +809,16 @@ abstract class AppLocalizations {
   String get createNewTagButton;
   String noMatchingTagsMessage(String searchTags);
   String get clearSearch;
-  String get tagManagementHeader;
   String get tagsCreated;
-  String get tagManagementDescription;
   String get sortTags;
   String get sortByAlphabet;
   String get sortByPopular;
-  String get listViewMode;
   String get gridViewMode;
   String get treeViewMode;
   String get previousPage;
   String get nextPage;
-  String get page;
   String get firstPage;
   String get lastPage;
-  String get clickToViewFiles;
   String get changeTagColor;
   String get deleteTagFromAllFiles;
   String get openInNewTab;
@@ -902,20 +841,14 @@ abstract class AppLocalizations {
   String get newTagTitle;
   String get enterTagName;
   String get tagName;
-  String get enterNewTagName;
   String tagAlreadyExists(String tagName);
   String tagCreatedSuccessfully(String tagName);
-  String get errorCreatingTag;
   String get tagsSavedSuccessfully;
   String get selectTagToRemove;
   String get selectFilesToRemoveTags;
   String get doubleClickToRename;
   String get openingFolder;
   String get folderNotFound;
-  String get refreshTags;
-  String tagsRefreshed(int count);
-  String get tagManagementInfoTitle;
-  String get tagManagementInfoDescription;
   String removeTagsFromFilesTitle(int count);
   String get loadingTags;
   String get noCommonTagsAcrossSelectedFiles;
@@ -927,16 +860,10 @@ abstract class AppLocalizations {
   // Sorting
   String get sort;
   String get sortByName;
-  String get sortByPopularity;
   String get sortByRecent;
-  String get sortBySize;
-  String get viewModeFeatureComingSoon;
-  String get cannotCreateFileInThisLocation;
 
   // Bulk Selection
-  String get bulkSelect;
   String get selectAllTags;
-  String selectAllOnAllPages(int totalCount);
   String get deselectAllTags;
   String tagsSelected(int count);
   String bulkDeleteConfirmationTitle();
@@ -946,54 +873,29 @@ abstract class AppLocalizations {
 
   // Gallery
   String get imageGallery;
-  String get deviceMediaOnDevice;
   String get deviceMediaLimited;
   String get deviceMediaPermission;
   String get deviceMediaManageAccess;
   String get videoGallery;
 
   // Gallery Hub
-  String get galleryHub;
-  String get managePhotosAndAlbums;
   String get images;
-  String get galleryActions;
   String get quickAccess;
   String get thisPC;
-  String get browseAllYourPictures;
-  String get browseAllYourPhotos;
-  String get organizeInAlbums;
-  String get picturesFolder;
-  String get photosFromCamera;
-  String get downloadedFiles;
-  String get downloadedImages;
-  String get featuredAlbums;
-  String get personalized;
-  String get configureFeaturedAlbums;
-  String get noFeaturedAlbums;
-  String get createSomeAlbumsToSeeThemFeaturedHere;
-  String get removeFromFeatured;
-  String get galleryStatistics;
-  String get totalImages;
   String get albums;
   String get allImages;
-  String get camera;
   String get downloads;
   String get recent;
   String get folders;
 
   // Storage locations
   String get local;
-  String get networks;
 
   // File operations related to networks
   String get download;
-  String get downloadFile;
   String get selectDownloadLocation;
   String get selectFolder;
   String get browse;
-  String get upload;
-  String get uploadFile;
-  String get selectFileToUpload;
   String get create;
   String get folderName;
 
@@ -1002,32 +904,22 @@ abstract class AppLocalizations {
   String get databaseStorage;
   String get useDatabaseStorage;
   String get databaseStorageEnabled;
-  String
-  get objectBoxStorage; // Kept for backward compatibility if needed, or remove if unused
   String get jsonStorage;
   String get databaseDescription;
 
   // Cloud sync
   String get cloudSync;
-  String get enableCloudSync;
   String get cloudSyncDescription;
   String get syncToCloud;
   String get syncFromCloud;
-  String get cloudSyncEnabled;
-  String get cloudSyncDisabled;
   String get syncToCloudSuccess;
-  String get syncToCloudFailed;
   String get syncFromCloudSuccess;
-  String get syncFromCloudFailed;
-  String get enableDatabaseForCloud;
   String get backupAndSync;
   String get chooseCloudSyncFolder;
   String get cloudBackupNotFound;
-  String get cloudProvider;
   String get cloudProviderNotConfigured;
   String get localSyncFolder;
   String get localSyncFolderDescription;
-  String get openingBrowserToSignIn;
   String connectedAsAccount(String account);
   String cloudBackupsStoredIn(String folder);
   String get chooseBackupToRestore;
@@ -1056,12 +948,9 @@ abstract class AppLocalizations {
   String get taggedFiles;
   String get popularTags;
   String get recentTags;
-  String get selectedTags;
-  String get tagSuggestions;
   String batchAddTags(int count);
   String get applyingChanges;
   String tagsUpdated(int count, int added, int removed);
-  String get advancedDatabaseSettings;
   String get noTagsFound;
   String get refreshStatistics;
 
@@ -1073,39 +962,15 @@ abstract class AppLocalizations {
   String get noDataFound;
 
   // Import/Export
-  String get importExportDatabase;
   String get backupRestoreDescription;
-  String get exportDatabase;
-  String get exportSettings;
-  String get importDatabase;
-  String get importSettings;
-  String get exportDescription;
-  String get importDescription;
-  String get completeBackup;
-  String get completeRestore;
-  String get exportAllData;
-  String get importAllData;
 
   String get resetSettings;
 
   // Export/Import messages
   String get exportSuccess;
-  String get exportFailed;
   String get importSuccess;
-  String get importFailed;
-  String get importCancelled;
-  String get errorExporting;
   String get errorImporting;
-  String get backupAndRestore;
   String get backupRestoreHint;
-  String get exportSqlite;
-  String get exportSqliteDesc;
-  String get exportJson;
-  String get exportJsonDesc;
-  String get importBackup;
-  String get importBackupDesc;
-  String get exporting;
-  String get importing;
   String get sharedPreferences;
   String get sharedPreferencesDesc;
   String get clearSharedPreferencesConfirm;
@@ -1114,14 +979,8 @@ abstract class AppLocalizations {
   String get sharedPreferencesCleared;
   String get deletedKey;
   String get copied;
-  String tagsImported(int count);
-  String settingsRestored(int count);
-  String get saveBackup;
-  String get exportPreferencesAsJson;
   String get exportBackupZip;
-  String get exportBackupZipDesc;
   String get importBackupZip;
-  String get importBackupZipDesc;
   String get backupSettingsPart;
   String get backupTagsPart;
   String get continueText;
@@ -1134,7 +993,6 @@ abstract class AppLocalizations {
   String get clearAll;
 
   // Video thumbnails
-  String get videoThumbnails;
   String get thumbnailMode;
   String get videoThumbnailViewportOnly;
   String get videoThumbnailViewportOnlyDescription;
@@ -1143,10 +1001,7 @@ abstract class AppLocalizations {
   String get thumbnailModeFastDescription;
   String get thumbnailModeCustomDescription;
   String get thumbnailPosition;
-  String get percentOfVideo;
   String get thumbnailDescription;
-  String get generatingAtPosition;
-  String get generatingFast;
   String get maxConcurrency;
   String get maxConcurrencyDescription;
   String get useSystemDefaultForVideo;
@@ -1163,7 +1018,6 @@ abstract class AppLocalizations {
   String get videoKeyboardSeekStep;
   String get videoKeyboardSeekStepDescription;
   String videoSeekSeconds(int seconds);
-  String get seekSpeedDescription;
   String get seekSpeedSlow;
   String get seekSpeedMedium;
   String get seekSpeedFast;
@@ -1183,12 +1037,6 @@ abstract class AppLocalizations {
   String get videoDecodingCpuDescription;
   String get videoDecodingReopenHint;
   String get videoDecodingFellBackToCpu;
-  String get thumbnailCache;
-  String get thumbnailCacheDescription;
-  String get clearThumbnailCache;
-  String get clearing;
-  String get thumbnailCleared;
-  String get errorClearingThumbnail;
 
   // New tab
   String get newTab;
@@ -1204,10 +1052,6 @@ abstract class AppLocalizations {
   String get drives;
   String get system;
 
-  // Settings data
-  String get settingsData;
-  String get viewManageSettings;
-
   // File details
   String get fileSize;
   String get fileLocation;
@@ -1216,7 +1060,6 @@ abstract class AppLocalizations {
   String get fileName;
   String get filePath;
   String get fileType;
-  String get fileLastModified;
   String get fileAccessed;
   String get propertiesOverview;
   String get propertiesDetails;
@@ -1229,7 +1072,6 @@ abstract class AppLocalizations {
   String get propertiesChecksumHint;
   String get propertiesChecksumChanged;
   String get propertiesChecksumCopied;
-  String get loadingVideo;
   String get errorLoadingImage;
   String errorLoadingImageWithError(String error);
   String get failedToDisplayImage;
@@ -1237,8 +1079,6 @@ abstract class AppLocalizations {
   String get urlLoadingNotImplemented;
   String get duration;
   String get resolution;
-  String get createCopy;
-  String get deleteFile;
 
   // Folder thumbnails
   String get folderThumbnail;
@@ -1260,16 +1100,8 @@ abstract class AppLocalizations {
   String get share;
   String get playVideo;
   String get videoInfo;
-  String get deleteVideo;
   String get loadingThumbnails;
-  String get deleteVideosConfirm; // "Xóa {count} video?"
-  String get deleteConfirmationMessage; // "Bạn có chắc chắn..."
-  String videosSelected(int count); // "{count} video đã chọn"
-  String videosDeleted(int count); // "Đã xóa {count} video"
-  String searchingFor(String query); // "Tìm kiếm: {query}"
-  String get errorDisplayingVideoInfo;
   String get searchVideos; // "Tìm kiếm video"
-  String get enterVideoName; // "Nhập tên video..."
 
   // Selection and grid
   String? get selectMultiple; // "Chọn nhiều file"
@@ -1283,7 +1115,6 @@ abstract class AppLocalizations {
   // Rename dialogs
   String get renameFileTitle;
   String get renameFolderTitle;
-  String currentNameLabel(String name);
   String get newNameLabel;
   String get renameShortcutHint;
   String get renameNameRequired;
@@ -1306,7 +1137,6 @@ abstract class AppLocalizations {
   String movedToTrash(String name);
   String moveItemsToTrashConfirmation(int count, String itemType);
   String moveToTrashConfirmMessage(String name);
-  String get moveItemsToTrashDescription;
   String get clearFilter;
   String filteredBy(String filter);
   String noFilesMatchFilter(String filter);
@@ -1316,36 +1146,27 @@ abstract class AppLocalizations {
   String get emptyingTrash;
   String get emptyTrashConfirm;
   String get emptyTrashButton;
-  String permanentlyDeleteItemsTitle(int count);
-  String get confirmPermanentlyDeleteThese;
   String itemRestoredSuccess(String name);
   String failedToRestore(String name);
   String errorRestoringItemWithError(String error);
   String itemPermanentlyDeleted(String name);
   String failedToDelete(String name);
   String failedToDeleteFilesCount(int count);
-  String failedToDeleteItemsCount(int count);
   String errorDeletingItemWithError(String error);
   String get trashEmptiedSuccess;
   String get failedToEmptyTrash;
   String errorEmptyingTrashWithError(String error);
-  String itemsRestoredSuccess(int count);
-  String itemsRestoredWithFailures(int success, int failed);
   String itemsPermanentlyDeletedCount(int count);
   String itemsDeletedWithFailures(int success, int failed);
   String errorRestoringItemsWithError(String error);
   String errorDeletingItemsWithError(String error);
-  String errorDeletingFilesWithError(String error);
   String errorOpeningRecycleBinWithError(String error);
-  String get restoreSelected;
   String get deleteSelected;
   String get selectItems;
   String get openRecycleBin;
-  String get emptyTrashTooltip;
   String get trashIsEmpty;
   String get itemsDeletedWillAppearHere;
   String originalLocation(String path);
-  String deletedAt(String date, String size);
   String get systemLabel;
   String errorLoadingTrashItemsWithError(String error);
   String get restoreTooltip;
@@ -1373,7 +1194,6 @@ abstract class AppLocalizations {
   String get driveGroupRemovable;
   String get driveGroupNetwork;
   String get driveGroupOther;
-  String get driveTapToBrowse;
   String get driveRestrictedAccess;
   String get driveEject;
   String get driveEjectConfirmTitle;
@@ -1382,7 +1202,6 @@ abstract class AppLocalizations {
   String driveEjectFailed(String error);
   String get driveRename;
   String get driveRenameTitle;
-  String get driveRenameHint;
   String get driveRenameSuccess;
   String driveRenameFailed(String error);
   String get driveFormatConfirmTitle;
@@ -1424,8 +1243,6 @@ abstract class AppLocalizations {
   String get exitApplicationConfirm;
   String itemsSelected(int count);
   String itemsCount(int count);
-  String get noActiveTab;
-  String get masonryLayoutName;
   String get undo;
   String errorWithMessage(String message);
   String get referencedFile;
@@ -1438,24 +1255,15 @@ abstract class AppLocalizations {
   String get copyPath;
   String get copiedPathToClipboard;
   String get unableToOpenWithExternalApp;
-  String failedToDisplayImageInformation(String error);
   String removedFromAlbum(int count);
   String get addingFilesInBackground;
   String addedFilesProgress(int added, int total);
   String get filesAddedSuccessfully;
 
-  // File picker dialogs
-  String get chooseBackupLocation;
-  String get chooseRestoreLocation;
-  String get saveSettingsExport;
-  String get saveDatabaseExport;
-  String get selectBackupFolder;
-
   // About app
   String get aboutApp;
   String get appDescription;
   String get version;
-  String get developer;
 
   // Empty state
   String get emptyFolder;
@@ -1466,27 +1274,14 @@ abstract class AppLocalizations {
   // Search errors
   String noFilesFoundTag(Map<String, String> args);
   String noFilesFoundTagGlobal(Map<String, String> args);
-  String noFilesFoundTags(Map<String, String> args);
-  String noFilesFoundTagsGlobal(Map<String, String> args);
   String noFilesFoundQuery(Map<String, String> args);
-  String errorSearchTag(Map<String, String> args);
-  String errorSearchTagGlobal(Map<String, String> args);
-  String errorSearchTags(Map<String, String> args);
-  String errorSearchTagsGlobal(Map<String, String> args);
 
   // Search status
-  String searchingTag(Map<String, String> args);
-  String searchingTagGlobal(Map<String, String> args);
-  String searchingTags(Map<String, String> args);
-  String searchingTagsGlobal(Map<String, String> args);
   String get searchOrEnterPath;
   String get pleaseCreateTabFirst;
 
   String get viewMode;
   String get masonryLayout;
-
-  // Tag list state
-  String get tagListRefreshing;
 
   // Search UI
   String get searchTips;
@@ -1502,8 +1297,6 @@ abstract class AppLocalizations {
   String get globalSearch;
   String get searchByNameOrTag;
   String get searchInSubfolders;
-  String get featureNotImplemented;
-  String get searchInAllFolders;
   String get searchInCurrentFolder;
   String get searchShortcuts;
   String get regexMode;
@@ -1530,7 +1323,6 @@ abstract class AppLocalizations {
   // Permissions
   String get grantPermissionsToContinue;
   String get permissionsDescription;
-  String get storagePermissionRequiredMessage;
   String get storagePhotosPermission;
   String get storagePhotosDescription;
   String get allFilesAccessPermission;
@@ -1552,35 +1344,11 @@ abstract class AppLocalizations {
   String get grantPermission;
 
   // Home screen
-  String get welcomeToFileManager;
-  String get welcomeDescription;
-  String get quickActions;
   String get browseFiles;
-  String get browseFilesDescription;
-  String get manageMedia;
-  String get manageMediaDescription;
-  String get tagFiles;
-  String get tagFilesDescription;
-  String get networkAccess;
-  String get networkAccessDescription;
-  String get keyFeatures;
-  String get fileManagement;
-  String get fileManagementDescription;
-  String get smartTagging;
-  String get smartTaggingDescription;
-  String get mediaGallery;
-  String get mediaGalleryDescription;
-  String get networkSupport;
-  String get networkSupportDescription;
 
   // Settings screen
   String get interface;
-  String get selectInterfaceTheme;
-  String get chooseInterface;
-  String get interfaceDescription;
   String get showFileTags;
-  String get showFileTagsDescription;
-  String get showFileTagsToggle;
   String get showFileTagsToggleDescription;
   String get fileThumbnailFit;
   String get fileThumbnailFitDescription;
@@ -1604,46 +1372,21 @@ abstract class AppLocalizations {
   String get tagThumbnails;
   String get tagThumbnailsDescription;
   String get clearTagThumbnails;
-  String get tagThumbnailsCleared;
   String get documentsRoot;
   String get cacheFolder;
-  String get networkThumbnails;
-  String get videoThumbnailsCache;
-  String get tempFiles;
-  String get videoLibraryCache;
-  String get clearVideoLibraryCache;
-  String get videoLibraryCacheCleared;
   String get notInitialized;
   String get refreshCacheInfo;
   String get cacheInfoUpdated;
-  String get clearVideoThumbnailsCache;
-  String get clearVideoThumbnailsDescription;
-  String get clearNetworkThumbnailsCache;
-  String get clearNetworkThumbnailsDescription;
-  String get clearTempFilesCache;
-  String get clearTempFilesDescription;
   String get clearAllCache;
-  String get clearAllCacheDescription;
-  String get videoCacheCleared;
-  String get networkCacheCleared;
-  String get tempFilesCleared;
-  String get allCacheCleared;
-  String get errorClearingCache;
   String get processing;
   String get deletingFiles;
-  String get deletingItems;
-  String get movingItemsToTrash;
   String get done;
-  String get regenerateThumbnailsWithNewPosition;
   String get thumbnailPositionUpdated;
   String get fileTagsEnabled;
   String get fileTagsDisabled;
 
   // System screen router
   String get unknownSystemPath;
-  String get ftpConnectionRequired;
-  String get ftpConnectionDescription;
-  String get goToFtpConnections;
   String get cannotOpenNetworkPath;
   String get goBack;
   String get tagPrefix;
@@ -1688,11 +1431,9 @@ abstract class AppLocalizations {
   String get readyToScan;
   String get clickRefreshToScan;
   String get startScan;
-  String get foundDevices;
   String get scanning;
   String get scanComplete;
   String get smbVersion;
-  String get netbios;
 
   // Network - additional
   String get selectAll;
@@ -1705,7 +1446,6 @@ abstract class AppLocalizations {
   String serviceTypeConnection(String serviceName);
   String get noServicesAvailable;
   String get webdavConnections;
-  String errorOpeningTab(String tabName, String error);
   String connectToServiceServer(String serviceName);
   String get serviceType;
   String get host;
@@ -1751,10 +1491,6 @@ abstract class AppLocalizations {
   String get retry;
   String get networkErrorPersistsHint;
   String get pleaseEnterHost;
-  String get pleaseEnterPort;
-  String get pleaseEnterValidPort;
-  String get connectionMode;
-  String get passive;
   String get active;
   String get port;
   String get basePath;
@@ -1765,13 +1501,11 @@ abstract class AppLocalizations {
   String get about;
 
   // Tab manager
-  String get newTabButton;
   String get openNewTabToStart;
   String get tabManager;
   String get openTabs;
   String get noTabsOpen;
   String get closeAllTabs;
-  String get activeTab;
   String get closeTab;
   String get reopenClosedTab;
   String get closeOtherTabs;
@@ -1798,18 +1532,9 @@ abstract class AppLocalizations {
 
   // Home screen
   String get welcomeTitle;
-  String get welcomeSubtitle;
-  String get quickActionsTip;
-  String get quickActionsHome;
-  String get startHere;
   String get newTabAction;
-  String get newTabActionDesc;
   String get tagsAction;
-  String get tagsActionDesc;
-  String get imageGalleryTab;
-  String get videoGalleryTab;
   String get drivesTab;
-  String get browseTab;
   String get documentsTab;
   String get homeTab;
 
@@ -1819,17 +1544,10 @@ abstract class AppLocalizations {
   // Video player screenshot
   String get takeScreenshot;
   String get screenshotSaved;
-  String get screenshotSavedAt;
   String get screenshotFailed;
-  String get screenshotSavedToFolder;
-  String get openScreenshotFolder;
-  String get viewScreenshot;
-  String get screenshotNotAvailable;
-  String get screenshotNotAvailableMessage;
   String get screenshotFileNotFound;
   String get screenshotCannotOpenTab;
   String get screenshotErrorOpeningFolder;
-  String get closeAction;
   String get pipOverlayEnabled;
   String get pipAndroidEnableFailed;
   String pipError(String error);
@@ -1839,9 +1557,7 @@ abstract class AppLocalizations {
 
   // Video library
   String get videoLibrary;
-  String get videoLibraries;
   String get createVideoLibrary;
-  String get editVideoLibrary;
   String get deleteVideoLibrary;
   String get addVideoSource;
   String get removeVideoSource;
@@ -1853,27 +1569,19 @@ abstract class AppLocalizations {
   String get removeImageSource;
   String get imageSources;
   String get noImageSources;
-  String get filterByTags;
-  String get clearTagFilter;
-  String get recentVideos;
   String get videoHubTitle;
   String get videoHubWelcome;
-  String get manageVideoLibraries;
-  String get videoCount;
-  String get scanForVideos;
   String get rescanLibrary;
   String deleteVideoLibraryConfirmation(String name);
   String get libraryDeletedSuccessfully;
   String get sourceAdded;
   String get sourceRemoved;
-  String get selectVideoSource;
   String get videoLibrarySettings;
   String get manageVideoSources;
   String get videoExtensions;
   String get includeSubdirectories;
   String get noVideosInLibrary;
   String get libraryCreatedSuccessfully;
-  String videoLibraryCount(int count);
   String get libraryCover;
   String get changeCoverImage;
   String get removeCoverImage;
@@ -1887,7 +1595,6 @@ abstract class AppLocalizations {
   String openFileTypeFile(String fileType);
   String streamDownloadPrompt(String fileType);
   String get downloadingFile;
-  String get fileDownloadedSuccess;
   String get errorDownloadingFile;
   String get errorTitle;
   String get mediaPlaybackError;
@@ -1903,45 +1610,27 @@ abstract class AppLocalizations {
   String get folderPropertySizeDirectChildren;
   String get networkServiceNotAvailable;
   String get folderNameLabel;
-  String get fileNameLabel;
   String errorCreatingFile(String error);
-  String get noFileSelectedForBenchmarking;
-  String benchmarkError(String error);
-  String benchmarkFailed(String error);
   String get saveTagToLocalDatabaseFailed;
   String saveTagFailed(String error);
-  String debugTagsSeeded(int savedCount, int requestedCount);
-  String debugTagsSeedFailed(String error);
-  String get debugTagsCleared;
-  String debugTagsClearFailed(String error);
-  String addFolderToAlbumFailed(String error);
-  String addFilesToAlbumFailed(String error);
   String loadRulesFailed(String error);
   String openTerminalFailed(String error);
   String startCleanupFailed(String error);
   String startFormatFailed(String error);
-  String foundResultsWithTag(int count, String tag);
 
   // AI Agent
   String get aiSearchAgent;
   String get aiSearchAgentDescription;
-  String get aiProvider;
-  String get aiProviders;
   String get addProvider;
   String get aiProviderKind;
   String get aiProviderCustom;
   String get editProvider;
   String get deleteProvider;
-  String get providerPreset;
-  String get selectProviderPreset;
   String get providerName;
   String get apiType;
-  String get authMode;
   String get defaultModel;
   String get apiKey;
-  String get codexOauth;
   String get endpointUrl;
-  String get modelName;
   String get openAiCompatible;
   String get anthropic;
   String get temperature;
@@ -1952,14 +1641,7 @@ abstract class AppLocalizations {
   String get testConnection;
   String get connectionSuccess;
   String get aiConnectionFailed;
-  String get enableAiSearch;
-  String get defaultSearchScope;
-  String get maxContentReadSize;
-  String get providerEnabled;
-  String get providerDisabled;
-  String get providerPriority;
   String get advancedSettings;
-  String get testingConnection;
   String get codexOauthDescription;
   String get codexCredentialUnavailable;
   String get codexCredentialMissing;
@@ -1970,21 +1652,13 @@ abstract class AppLocalizations {
   String get noProviders;
 
   // AI Chat
-  String get aiChat;
   String get askAiToFindFiles;
   String get sendMessage;
-  String get clearChat;
-  String get searchScope;
   String get currentFolder;
-  String get recursiveSearch;
-  String get aiTaggedFiles;
-  String get allDrives;
   String get findingFiles;
   String get noResultsFound;
   String get aiSearchResults;
   String get retryMessage;
-  String get providerFallback;
-  String get allProvidersFailed;
   String get setupAiProvider;
   String get noProviderConfigured;
   String get aiProviderSettings;
@@ -2003,17 +1677,11 @@ abstract class AppLocalizations {
   String get localModelBackgroundHint;
   String localModelDownloading(String modelName);
   String localModelReady(String modelName);
-  String get relevanceScore;
-  String get aiExplanation;
-  String get aiSearchMode;
-  String get switchToAiSearch;
-  String get switchToNormalSearch;
   String get aiChatTab;
   String get suggestRecentPhotos;
   String get suggestLargeVideos;
   String get suggestTaggedFiles;
   String get fetchModels;
-  String get fetchingModels;
   String get loadingModels;
   String get noModelsFound;
   String get noModelConfigured;
@@ -2027,16 +1695,12 @@ abstract class AppLocalizations {
 
   // CB Agent rebrand
   String get cbAgent;
-  String get cbAgentTitle;
-  String get cbAgentSubtitle;
 
   // Disk Cleaner (CB Agent skill)
   String get cbAgentCleanerTitle;
   String get diskCleanerNotAvailable;
   String get diskCleanerScanTitle;
   String get diskCleanerScanRunning;
-  String get diskCleanerScanDone;
-  String get diskCleanerCleanTitle;
   String get diskCleanerCleanDone;
   String get diskCleanerAskAgent;
   String get diskCleanerSuggestAndSelect;
@@ -2047,8 +1711,6 @@ abstract class AppLocalizations {
   String get diskCleanerStopAiReview;
   String get diskCleanerAiReviewOptions;
   String diskCleanerAiReviewProgress(int percent);
-  String get diskCleanerDashboardTitle;
-  String get diskCleanerDashboardHint;
   String get diskCleanerDashboardHeavyFolders;
   String get diskCleanerDashboardLargeFiles;
   String get diskCleanerDashboardOldUnused;
@@ -2079,7 +1741,6 @@ abstract class AppLocalizations {
   String get diskCleanerAgentKeep;
   String get diskCleanerMoveToRecycleBin;
   String get diskCleanerPermanentDelete;
-  String get diskCleanerSelectCategories;
   String get diskCleanerSelectDrives;
   String get diskCleanerScanAgain;
   String get diskCleanerCachedResultStatus;
@@ -2102,14 +1763,10 @@ abstract class AppLocalizations {
   String get diskCleanerIncrementalScanTitle;
   String diskCleanerIncrementalScanProgress(int count);
   String get diskCleanerFullScanFallback;
-  String get diskCleanerOldLargeTitle;
-  String get diskCleanerOldLargeSubtitle;
   String get diskCleanerOldLargeAll;
   String get diskCleanerOldLargeFiles;
   String get diskCleanerOldLargeFolders;
   String diskCleanerOldLargeLastActivity(String date);
-  String get diskCleanerOldLargeReviewOnly;
-  String get diskCleanerOldLargeEmpty;
   String get diskCleanerPreparingFiles;
   String get diskCleanerCleaning;
   String diskCleanerQueuedCleanups(int count);
@@ -2118,8 +1775,6 @@ abstract class AppLocalizations {
   String get diskCleanerDeletingJunkHint;
   String get diskCleanerPermanentDeleteLabel;
   String get diskCleanerRecycleBinLabel;
-  String get diskCleanerDeletingItems;
-  String get diskCleanerReviewMode;
   String get diskCleanerBackToResults;
   String get diskCleanerReviewByAgent;
   String get diskCleanerPermanentlyDeleting;
@@ -2157,9 +1812,6 @@ abstract class AppLocalizations {
   String get diskCleanerDeletingLabel;
   String get diskCleanerRemaining;
   String diskCleanerDriveFree(String label, String size);
-  String diskCleanerFilesCount(int count);
-  String diskCleanerDirsCount(int count);
-  String get diskCleanerStarting;
   String diskCleanerDriveSummary(String path, String size, int count);
   String get diskCleanerGrowthTitle;
   String diskCleanerGrowthFilter(int count);
@@ -2179,7 +1831,6 @@ abstract class AppLocalizations {
   String diskCleanerJunkSummary(String size);
   String get diskCleanerContinue;
   String get diskCleanerAiPanelUnavailable;
-  String get diskCleanerAskAgentAboutThis;
   String get diskCleanerAiDeleteAnalysisIntro;
   String get diskCleanerAiLabelPath;
   String get diskCleanerAiLabelType;
@@ -2195,7 +1846,6 @@ abstract class AppLocalizations {
   String diskCleanerCleanupFailedMsg(String error);
   String diskCleanerPermanentDeleteFailedMsg(String error);
   String diskCleanerAgentFoundJunk(int count, String size);
-  String diskCleanerAndMoreItems(int count);
   String diskCleanerSelectedBytes(String size, String total);
   String diskCleanerReviewModeSelected(String size);
   String diskCleanerDeletePermanentlyButton(String size);
@@ -2224,7 +1874,6 @@ abstract class AppLocalizations {
   String diskCleanerTimeWeeksAgo(int weeks);
   String diskCleanerTimeMonthsAgo(int months);
   String get diskCleanerQuickCleanHint;
-  String get diskCleanerQuickCleanButton;
   String get diskCleanerQuickCleanNothing;
   String get diskCleanerQuickCleanRecycleNote;
   String get diskCleanerQuickCleanSafetyNote;
@@ -2396,36 +2045,20 @@ abstract class AppLocalizations {
   String get cleanerAppsSortLastOpened;
   String get cleanerAppsSortInstalledNewest;
   String get cleanerAppsLargeThresholdLabel;
-  String get cleanerAppsStaleThresholdLabel;
   String cleanerAppsDays(int days);
-  String get cleanerAppsSummaryFootprint;
   String get cleanerAppsSummaryAttention;
-  String get cleanerAppsSummaryLarge;
-  String get cleanerAppsSummaryStale;
   String get cleanerAppsSummaryCleanable;
-  String cleanerAppsThresholdAtLeast(String size);
-  String cleanerAppsNotSeenForDays(int days);
-  String get cleanerAppsReviewableCache;
   String cleanerAppsShowingCount(int count);
   String get cleanerAppsNoResults;
   String get cleanerAppsUnknown;
-  String cleanerAppsLastOpened(String date);
   String cleanerAppsNotOpenedForDays(int days);
-  String get cleanerAppsUsageUnknownCompact;
   String get cleanerAppsAttentionBadge;
   String get cleanerAppsViewOptions;
-  String cleanerAppsUsageEvidence(String source, String confidence);
-  String cleanerAppsPossibleSize(String size);
-  String cleanerAppsCleanableAmount(String size);
-  String get cleanerAppsDetails;
-  String get cleanerAppsUsageEvidenceLabel;
   String get cleanerAppsSelectApp;
   String get cleanerAppsConfirmedFootprint;
-  String get cleanerAppsPossibleFootprint;
   String get cleanerAppsStorageBreakdown;
   String get cleanerAppsNoStorageDetails;
   String get cleanerAppsSharedFolders;
-  String get cleanerAppsSharedFoldersDescription;
   String get cleanerAppsOpenFolder;
   String get cleanerAppsViewFiles;
   String get cleanerAppsFilesDescription;
@@ -2447,8 +2080,6 @@ abstract class AppLocalizations {
   String get cleanerAppsAskAgent;
   String cleanerAppsVersion(String version);
   String cleanerAppsInstalledOrUpdated(String date);
-  String get cleanerAppsSourceWin32;
-  String get cleanerAppsSourceStore;
   String get cleanerAppsMeasurementMeasured;
   String get cleanerAppsMeasurementEstimated;
   String get cleanerAppsMeasurementPartial;
@@ -2456,10 +2087,6 @@ abstract class AppLocalizations {
   String get cleanerAppsAttributionConfirmed;
   String get cleanerAppsAttributionPossible;
   String get cleanerAppsAttributionShared;
-  String get cleanerAppsUsageUserAssist;
-  String get cleanerAppsUsagePrefetch;
-  String get cleanerAppsConfidenceHigh;
-  String get cleanerAppsConfidenceMedium;
   String get cleanerAppsStorageInstall;
   String get cleanerAppsStorageLocalData;
   String get cleanerAppsStorageRoamingData;
@@ -2534,7 +2161,6 @@ abstract class AppLocalizations {
     String size,
     String destination,
   );
-  String cleanerLeftoversCleaned(String size, String destination);
   String get cleanerLeftoversSelectAll;
   String get cleanerLeftoversColumnFolder;
   String get cleanerLeftoversColumnChanged;
@@ -2553,24 +2179,19 @@ abstract class AppLocalizations {
 
   // Local AI Advisor
   String get localAiAdvisor;
-  String get localAiAdvisorDescription;
   String get huggingFaceToken;
   String get huggingFaceTokenHint;
   String get pasteToken;
   String get tokenSaved;
   String get clearToken;
-  String get browseModels;
   String get installedModels;
   String get noModelsInstalled;
   String get installModel;
   String get uninstallModel;
   String get selectActiveModel;
-  String get modelInstalling;
-  String get modelInstalled;
   String get modelUninstalled;
   String get downloadProgress;
   String get noTokenSet;
-  String get setTokenFirst;
   String get openLocation;
   String get localAiIncompatibleArtifact;
   String get localAiReinstallCompatible;
@@ -2655,7 +2276,6 @@ abstract class AppLocalizations {
   String get invalidVideoLibraryId;
   String get vpAdvancedControls;
   String get vpAudioTracks;
-  String get vpAudioTracksStub;
   String get vpSubtitles;
   String get vpPlaybackSpeed;
   String vpPlaybackSpeedValue(String speed);
@@ -2907,29 +2527,6 @@ abstract class AppLocalizations {
   String get albumDescriptionTooLong;
   String get albumDynamicSmart;
   String get albumDynamicSmartDesc;
-  String get albumAddingFilesToAlbum;
-  String get albumSearchAndSelect;
-  String get albumSearchForImages;
-  String albumSelectedOfTotal(int selected, int total);
-  String get albumDeselectAllCaps;
-  String get albumLoadingImages;
-  String get albumNoImagesFound;
-  String get albumTryDifferentSearch;
-  String albumAddNImages(int count);
-  String get albumAddFolderToAlbum;
-  String get albumAddAllFromFolder;
-  String albumFolderName(String name);
-  String get albumIncludeSubfolders;
-  String get albumAddFolderButton;
-  String get albumAddingFolder;
-  String albumImagesCountShort(int count);
-  String get albumNoImagesShort;
-  String get albumCounting;
-  String get albumGoUp;
-  String get albumSelectFolderTitle;
-  String get albumNoFoldersFound;
-  String albumCurrentFolder(String name);
-  String get albumAddThisFolder;
   String ivShareFailed(String error);
   String get ivPrintSent;
   String get ivPrintFailed;
@@ -3043,12 +2640,6 @@ abstract class AppLocalizations {
   String dbRangeOfTotal(int start, int end, int total);
   String get dbRowsPerPage;
   String dbPageOf(int page, int total);
-  String get faNoData;
-  String get faShowInHub;
-  String get faAutoSelect;
-  String get faAutoSelectDesc;
-  String get faMax;
-  String get faManual;
   String get laNoTokenInClipboard;
   String get laRemoveModelConfirm;
   String laOpenLocationFailed(String error);
@@ -3073,15 +2664,6 @@ abstract class AppLocalizations {
   String get tagNoChildren;
   String get tagAddParentHint;
   String get tagAddChildHint;
-  String get tagQuickPicks;
-  String get tagQuickPicksDesc;
-  String get tagBrowseTreeDesc;
-  String get tagSearchTitle;
-  String get tagSearchInputLabel;
-  String get tagSearchInputHint;
-  String get tagSearchGlobal;
-  String get tagSearchGlobalDesc;
-  String get tagSearchNoTags;
   String get newMenu;
   String get customizeMenu;
   String get fileCreateFailedDetail;
@@ -3092,7 +2674,6 @@ abstract class AppLocalizations {
   String get dndLocalOnly;
   String get dndDestinationMissing;
   String get dndMoveFailed;
-  String get toggleView;
   String get folderNameLabelShort;
   String get vfPickFrame;
   String get vfExtractFailed;
@@ -3103,7 +2684,6 @@ abstract class AppLocalizations {
   String get vfUseFrame;
   String get cfCsvSpreadsheet;
   String get cfNoTemplates;
-  String cfNoResultsFor(String query);
   String cfExtension(String ext);
   String cfCreatesFile(String ext);
   String mpDriveSystem(String letter);
@@ -3432,7 +3012,6 @@ abstract class AppLocalizations {
   String subtitleQueueStateBlocked(String model);
   String get subtitleQueueStateOtherWindow;
   String get subtitleQueuePauseWhileWatching;
-  String get subtitleQueuePauseWhileWatchingHint;
   String get subtitleQueueScanAll;
   String get subtitleQueueAddVideos;
   String get subtitleQueueRetryFailed;
@@ -3467,7 +3046,6 @@ abstract class AppLocalizations {
   String get subtitleRuleAddLibrary;
   String get subtitleRuleNoSources;
   String get subtitleRuleIncludeSubfolders;
-  String get subtitleRuleFilters;
   String get subtitleRuleExtensions;
   String get subtitleRuleExtensionsHint;
   String get subtitleRuleNamePattern;
@@ -3476,7 +3054,6 @@ abstract class AppLocalizations {
   String get subtitleRuleScanNow;
   String subtitleRuleDeleteConfirm(String name);
   String get subtitleRuleEmpty;
-  String subtitleRuleSourceCount(int count);
   String get subtitleRuleModelMissing;
   String get subtitleRuleAutoDetect;
   String get subtitleRuleFollowApp;
@@ -3512,7 +3089,6 @@ abstract class AppLocalizations {
   String get subtitleQueueErrorDetails;
   String get subtitleQueueTechnicalDetails;
   String get subtitleQueueResources;
-  String get subtitleQueueDisk;
   String subtitleQueueAutoLimit(int count);
   String get subtitleQueueSpeed;
   String get subtitleQueueSpeedTooltip;
