@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cb_file_manager/helpers/media/folder_thumbnail_service.dart';
-import 'package:cb_file_manager/helpers/media/photo_thumbnail_helper.dart';
 import 'package:cb_file_manager/helpers/media/video_thumbnail_helper.dart';
 import 'package:cb_file_manager/helpers/network/network_thumbnail_helper.dart';
 import 'package:cb_file_manager/services/directory_listing_cache_service.dart';
@@ -63,17 +62,6 @@ class TabCacheReleaseHelper {
       } catch (e) {
         AppLogger.perf(
           '[TabActivity] listing cache invalidate failed for $path: $e',
-        );
-      }
-    }
-
-    // Drop photo thumbnail memory cache for the tab's current path.
-    if (hasPath) {
-      try {
-        await PhotoThumbnailHelper.evictForPaths(<String>[path]);
-      } catch (e) {
-        AppLogger.perf(
-          '[TabActivity] photo thumbnail evict failed for $path: $e',
         );
       }
     }

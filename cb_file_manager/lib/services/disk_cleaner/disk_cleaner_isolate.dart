@@ -56,7 +56,6 @@ class CleanerScanHandle {
   Stream<ScanProgress> get progress => _progress.stream;
   Future<ScanReport> get future => _done.future;
   bool get isCancelled => _cancelled;
-  List<String> get drivesScanned => List.unmodifiable(_drives);
 
   /// Cancels the scan. Subscribers receive an empty [ScanReport].
   void cancel() {

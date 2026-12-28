@@ -109,10 +109,6 @@ class TabActivityManager extends ChangeNotifier {
     }
   }
 
-  /// The currently active inactive threshold.
-  /// [Duration.zero] disables auto-suspend.
-  Duration get inactiveThreshold => _inactiveThreshold;
-
   /// Whether auto-suspend is enabled (threshold > 0).
   bool get isAutoSuspendEnabled => _inactiveThreshold > Duration.zero;
 
@@ -160,17 +156,9 @@ class TabActivityManager extends ChangeNotifier {
     _inactiveListeners.add(listener);
   }
 
-  void removeInactiveListener(TabInactiveListener listener) {
-    _inactiveListeners.remove(listener);
-  }
-
   /// Register a callback fired when a tab is closed (any state).
   void addClosedListener(TabClosedListener listener) {
     _closedListeners.add(listener);
-  }
-
-  void removeClosedListener(TabClosedListener listener) {
-    _closedListeners.remove(listener);
   }
 
   /// Start the periodic background timer that evaluates inactivity.
@@ -328,14 +316,6 @@ class TabActivityManager extends ChangeNotifier {
     }
   }
 
-  /// Update the cached path associated with the tab without changing activity.
-  void updateTabPath(String tabId, String? path) {
-    final r = _records[tabId];
-    if (r == null) return;
-    if (r.lastKnownPath == path) return;
-    r.lastKnownPath = path;
-  }
-
   /// Notify that a tab was closed. Releases tracking and fires close listeners.
   void onTabClosed(String tabId) {
     if (_disposed) return;
@@ -396,14 +376,6 @@ class TabActivityManager extends ChangeNotifier {
     if (!r.needsReload) return false;
     r.needsReload = false;
     return true;
-  }
-
-  /// Manually mark a tab as needing reload. Mainly for tests.
-  @visibleForTesting
-  void debugMarkNeedsReload(String tabId) {
-    final r = _records[tabId];
-    if (r == null) return;
-    r.needsReload = true;
   }
 
   /// Evaluate all tracked tabs and transition idle ones to inactive.

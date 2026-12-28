@@ -15,7 +15,6 @@ import 'package:cb_file_manager/helpers/core/user_preferences.dart';
 import 'package:cb_file_manager/helpers/core/app_path_helper.dart';
 import 'package:cb_file_manager/ui/utils/scroll_velocity_notifier.dart';
 import 'package:cb_file_manager/ui/widgets/thumbnail_listing_gate.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:win32/win32.dart' as win32;
 
 import 'fc_native_video_thumbnail.dart';
@@ -352,19 +351,10 @@ class VideoThumbnailHelper {
   static final StreamController<ThumbnailGenerationStatus>
   _generationStatusController =
       StreamController<ThumbnailGenerationStatus>.broadcast();
-  static Stream<ThumbnailGenerationStatus> get onGenerationStatus =>
-      _generationStatusController.stream;
 
   // Method to notify listeners that cache has changed
   static void _notifyCacheChanged() {
     _cacheChangedController.add(null);
-  }
-
-  /// Dispose resources
-  static void dispose() {
-    _cacheChangedController.close();
-    _thumbnailReadyController.close();
-    _generationStatusController.close();
   }
 
   // Track which paths have been logged to avoid spamming logs
@@ -710,12 +700,6 @@ class VideoThumbnailHelper {
   static ThumbnailMode _thumbnailMode = ThumbnailMode.custom;
   static int _maxConcurrency = 8;
 
-  /// Get current thumbnail mode
-  static ThumbnailMode get currentMode => _thumbnailMode;
-
-  /// Get current max concurrency setting
-  static int get maxConcurrency => _maxConcurrency;
-
   // Add method to refresh percentage from preferences
   static Future<void> refreshThumbnailPercentage() async {
     try {
@@ -827,10 +811,6 @@ class VideoThumbnailHelper {
 
   /// Thời điểm dọn dẹp cache cuối cùng
   static DateTime _lastMemoryCacheCleanup = DateTime.now();
-
-  /// A tracker to remember which items have had loading attempts
-  /// This prevents items from being forgotten after scrolling
-  static final Set<String> _attemptedPaths = {};
 
   // Add a static flag to check if processing should continue
   static bool _shouldStopProcessing = false;
@@ -1955,79 +1935,6 @@ class VideoThumbnailHelper {
     return result;
   }
 
-  static Future<Uint8List?> generateThumbnailData(
-    String videoPath, {
-    bool isPriority = false,
-    bool forceRegenerate = false,
-  }) async {
-    if (!_cacheInitialized) {
-      if (_initializing) {
-        await _initCompleter.future;
-      } else {
-        await initializeCache();
-      }
-    }
-
-    if (!isSupportedVideoFormat(videoPath)) {
-      debugPrint('VideoThumbnail: Unsupported video format: $videoPath');
-      return null;
-    }
-
-    try {
-      final thumbnailPath = await generateThumbnail(
-        videoPath,
-        isPriority: isPriority,
-        forceRegenerate: forceRegenerate,
-      );
-
-      if (thumbnailPath != null) {
-        try {
-          final File thumbnailFile = File(thumbnailPath);
-          if (await thumbnailFile.exists()) {
-            final bytes = await thumbnailFile.readAsBytes();
-            if (bytes.isNotEmpty) {
-              return bytes;
-            } else {
-              debugPrint(
-                'VideoThumbnail: Thumbnail file is empty: $thumbnailPath',
-              );
-              await removeFromCache(videoPath);
-              try {
-                await thumbnailFile.delete();
-              } catch (_) {}
-              return null;
-            }
-          } else {
-            debugPrint(
-              'VideoThumbnail: Thumbnail file path obtained but file does not exist: $thumbnailPath',
-            );
-            await removeFromCache(videoPath);
-            return null;
-          }
-        } catch (e) {
-          debugPrint(
-            'VideoThumbnail: Error reading thumbnail file $thumbnailPath: $e',
-          );
-          await removeFromCache(videoPath);
-          try {
-            final file = File(thumbnailPath);
-            if (await file.exists()) await file.delete();
-          } catch (_) {}
-          return null;
-        }
-      } else {
-        return null;
-      }
-    } catch (e, stackTrace) {
-      debugPrint(
-        'VideoThumbnail: Error in generateThumbnailData for $videoPath: $e',
-      );
-      debugPrint('VideoThumbnail: Stack trace: $stackTrace');
-    }
-
-    return null;
-  }
-
   /// Memory-only lookup for the first frame of a recycled thumbnail widget.
   /// No filesystem access: the image's error handler handles a removed cache
   /// file, while [getFromCache] remains the validating asynchronous lookup.
@@ -2164,122 +2071,6 @@ class VideoThumbnailHelper {
     }
   }
 
-  static Widget buildVideoThumbnail({
-    required String videoPath,
-    Widget Function()? fallbackBuilder,
-    double width = 200,
-    double height = 150,
-    BoxFit fit = BoxFit.cover,
-    bool isPriority = false,
-    bool forceRegenerate = false,
-    Key? key,
-    void Function(String?)? onThumbnailGenerated,
-  }) {
-    defaultFallback() => Container(
-      color: Colors.grey[300],
-      child: const Center(
-        child: Icon(PhosphorIconsLight.filmStrip, size: 40, color: Colors.grey),
-      ),
-    );
-
-    final requestedSize =
-        (max(width, height).isFinite && max(width, height) > 0)
-        ? max(width, height).toInt()
-        : null;
-
-    return FutureBuilder<String?>(
-      key: key ?? ValueKey('thumb_$videoPath'),
-      future: generateThumbnail(
-        videoPath,
-        isPriority: isPriority,
-        forceRegenerate: forceRegenerate,
-        thumbnailSize: requestedSize,
-        quality: isPriority ? 85 : 60,
-      ),
-      builder: (context, snapshot) {
-        Widget content;
-        final thumbnailPath = snapshot.data;
-
-        // Notify the parent when a thumbnail is generated
-        if (thumbnailPath != null && onThumbnailGenerated != null) {
-          // Use a microtask to avoid calling during build
-          scheduleMicrotask(() => onThumbnailGenerated(thumbnailPath));
-        }
-
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            thumbnailPath == null) {
-          content = fallbackBuilder?.call() ?? defaultFallback();
-        } else if (snapshot.hasError) {
-          _log(
-            'VideoThumbnail FutureBuilder error for $videoPath: ${snapshot.error}',
-          );
-          content = fallbackBuilder?.call() ?? defaultFallback();
-        } else if (thumbnailPath != null) {
-          // Decode at physical pixels so HiDPI screens get a sharp image.
-          final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
-          final int? cWidth = (width.isFinite && width > 0)
-              ? (width * dpr).round()
-              : null;
-          final int? cHeight = (height.isFinite && height > 0)
-              ? (height * dpr).round()
-              : null;
-          content = Image(
-            image: ResizeImage(
-              FileImage(File(thumbnailPath)),
-              width: cWidth,
-              height: cHeight,
-            ),
-            key: ValueKey(thumbnailPath),
-            width: width,
-            height: height,
-            fit: fit,
-            filterQuality: FilterQuality.high,
-            gaplessPlayback: true,
-            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-              if (wasSynchronouslyLoaded) return child;
-              return AnimatedOpacity(
-                opacity: frame == null ? 0 : 1,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOut,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    child,
-                    // Add video play icon overlay
-                    const Center(
-                      child: Icon(
-                        PhosphorIconsLight.playCircle,
-                        color: Colors.white,
-                        size: 32,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-            errorBuilder: (context, error, stackTrace) {
-              _log('Error loading thumbnail image file $thumbnailPath: $error');
-              final cacheKey = _cacheKeyForPath(videoPath);
-              _fileCache.remove(cacheKey);
-              _inMemoryPathCache.remove(cacheKey);
-              unawaited(() async {
-                try {
-                  final file = File(thumbnailPath);
-                  if (await file.exists()) await file.delete();
-                } catch (_) {}
-              }());
-              return fallbackBuilder?.call() ?? defaultFallback();
-            },
-          );
-        } else {
-          content = fallbackBuilder?.call() ?? defaultFallback();
-        }
-
-        return content;
-      },
-    );
-  }
-
   static Future<void> clearCache() async {
     _log('VideoThumbnail: Clearing cache...', forceShow: true);
 
@@ -2291,10 +2082,6 @@ class VideoThumbnailHelper {
       // Clear in-memory caches first
       _fileCache.clear();
       _inMemoryPathCache.clear();
-
-      // Don't clear _attemptedPaths here, we want to regenerate all thumbnails
-      // including those that previously failed
-      _attemptedPaths.clear();
 
       // Cancel all pending thumbnail requests first
       final pendingRequests = List<_ThumbnailRequest>.from(_pendingQueue);
@@ -2442,78 +2229,6 @@ class VideoThumbnailHelper {
     _log('VideoThumbnail: Cache trimming complete.');
   }
 
-  /// Proactively generate thumbnails for ALL video files in a directory
-  /// Priority is based on list position - top items get highest priority
-  /// This ensures thumbnails are generated even for off-screen items
-  static Future<void> proactiveGenerateAll(
-    List<String> videoPaths, {
-    required String directoryPath,
-  }) async {
-    if (!_cacheInitialized) {
-      await initializeCache();
-    }
-
-    if (videoPaths.isEmpty) return;
-    if (_userPrefs.videoThumbnailViewportOnly.value) return;
-
-    _log(
-      'VideoThumbnail: Proactively generating ${videoPaths.length} thumbnails for $directoryPath',
-    );
-
-    // Clear pending queue to prioritize new directory (the focused folder's
-    // fill stays; dropped requests are completed so no caller hangs).
-    _cancelPendingWhere((request) => !request.fill);
-
-    // Add ALL videos to queue with decreasing priority based on position
-    // Priority decreases by 1 for each position, ensuring top items are processed first
-    for (var i = 0; i < videoPaths.length; i++) {
-      final path = videoPaths[i];
-      if (_userPrefs.videoThumbnailViewportOnly.value) break;
-
-      // Check if we're still in the same directory
-      if (_currentDirectory != directoryPath) {
-        _log(
-          'VideoThumbnail: Directory changed, stopping proactive generation',
-        );
-        break;
-      }
-
-      // Calculate priority: first 20 items get visible priority,
-      // next 40 get prefetch priority, rest get default priority
-      // Within each group, earlier items get higher priority
-      int priority;
-      if (i < 20) {
-        priority = _visiblePriority - i; // 100, 99, 98, ...
-      } else if (i < 60) {
-        priority = _prefetchPriority + (60 - i); // Decreasing from 60 to 21
-      } else {
-        priority = _defaultPriority; // 0 for all others
-      }
-
-      // Skip if already cached
-      final cached = await getFromCache(path);
-      if (cached != null) {
-        continue;
-      }
-
-      _requestThumbnail(
-        path,
-        priority: priority,
-        quality: thumbnailQuality,
-        thumbnailSize: maxThumbnailSize,
-      );
-
-      // Small yield every 10 items to prevent blocking
-      if (i % 10 == 9) {
-        await Future.delayed(Duration.zero);
-      }
-    }
-
-    _log(
-      'VideoThumbnail: Queued ${_pendingQueue.length} thumbnails for generation',
-    );
-  }
-
   /// Tối ưu việc tải nhiều thumbnail cùng một lúc với hàng đợi ưu tiên
   static Future<void> optimizedBatchPreload(
     List<String> videoPaths, {
@@ -2592,17 +2307,6 @@ class VideoThumbnailHelper {
     _cancelPendingWhere((request) => !request.fill);
   }
 
-  /// Flag to mark a thumbnail as attempted for generation
-  /// This prevents the need to retry generating already failed thumbnails
-  static void markAttempted(String videoPath) {
-    _attemptedPaths.add(_cacheKeyForPath(videoPath));
-  }
-
-  /// Check if a thumbnail generation was already attempted
-  static bool wasAttempted(String videoPath) {
-    return _attemptedPaths.contains(_cacheKeyForPath(videoPath));
-  }
-
   /// Check if a video path is already queued (pending or processing)
   /// Used by widgets to avoid re-requesting with a different priority
   /// which would disrupt the sort-order based generation sequence
@@ -2610,32 +2314,6 @@ class VideoThumbnailHelper {
     final cacheKey = _cacheKeyForPath(videoPath);
     return _pendingQueue.any((req) => req.videoPath == cacheKey) ||
         _processingQueue.any((req) => req.videoPath == cacheKey);
-  }
-
-  /// Restart thumbnail generation for items that come back into viewport
-  static Future<String?> restartThumbnailRequest(String videoPath) async {
-    final cacheKey = _cacheKeyForPath(videoPath);
-    // Remove from attempted paths to allow regeneration
-    _attemptedPaths.remove(cacheKey);
-
-    // First try cache
-    final cached = await getFromCache(videoPath);
-    if (cached != null) {
-      return cached;
-    }
-
-    // Request with high priority
-    return _requestThumbnail(videoPath, priority: _visiblePriority);
-  }
-
-  /// Force regenerate a thumbnail even if it's already in cache
-  /// Useful when a thumbnail was attempted but failed and needs to be retried
-  static Future<String?> forceRegenerateThumbnail(String videoPath) async {
-    return generateThumbnail(
-      videoPath,
-      forceRegenerate: true,
-      isPriority: true,
-    );
   }
 
   /// Regenerate thumbnails for all video files in the specified directory
@@ -2692,11 +2370,6 @@ class VideoThumbnailHelper {
         'VideoThumbnail: Found ${videoPaths.length} video files to regenerate thumbnails',
         forceShow: true,
       );
-
-      // Clear the attempted paths to force regeneration
-      for (final videoPath in videoPaths) {
-        _attemptedPaths.remove(videoPath);
-      }
 
       // Use the optimized batch preload with explicit forceRegenerate flag
       // First process the first 10 visible files with higher priority
@@ -2767,12 +2440,6 @@ class VideoThumbnailHelper {
     });
   }
 
-  /// Check if thumbnail processing should stop
-  /// This can be called from other classes to check if they should stop processing
-  static bool shouldStopProcessing() {
-    return _shouldStopProcessing;
-  }
-
   /// Tìm thumbnail trong cache hoặc tạo mới nếu cần
   static Future<String?> getThumbnail(
     String videoPath, {
@@ -2840,17 +2507,6 @@ class VideoThumbnailHelper {
       quality: quality,
       thumbnailSize: thumbnailSize,
     );
-  }
-
-  /// Get the cache directory path where thumbnails are stored
-  static Future<String?> getCacheDirectoryPath() async {
-    try {
-      final dir = await AppPathHelper.getVideoCacheDir();
-      return dir.path;
-    } catch (e) {
-      debugPrint('VideoThumbnail: Error getting cache directory path: $e');
-      return null;
-    }
   }
 }
 

@@ -2,11 +2,9 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'package:cb_file_manager/helpers/core/user_preferences.dart';
 import 'package:cb_file_manager/ui/components/common/browser_like_keyboard_shortcuts.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_focus_gate.dart';
-import 'package:cb_file_manager/ui/utils/grid_zoom_constraints.dart';
 import 'package:cb_file_manager/ui/widgets/ctrl_scroll_zoom.dart';
 
 /// A wrapper widget that provides the full set of common file-view interactions
@@ -199,29 +197,5 @@ class _FileViewShellState extends State<FileViewShell> {
         ),
       ),
     );
-  }
-}
-
-/// Convenience helper that computes the next grid zoom level given a delta,
-/// clamps it to valid bounds, and returns the result.
-///
-/// Screens should call this inside their [onGridZoomDelta] callback:
-/// ```dart
-/// void _handleGridZoomDelta(int delta) {
-///   final next = FileViewShell.clampGridZoom(context, _gridZoomLevel, delta);
-///   if (next == _gridZoomLevel) return;
-///   setState(() => _gridZoomLevel = next);
-///   UserPreferences.instance.setTrashGridZoomLevel(next);
-/// }
-/// ```
-extension FileViewShellHelpers on FileViewShell {
-  static int clampGridZoom(BuildContext context, int current, int delta) {
-    final maxZoom = GridZoomConstraints.maxGridSizeForContext(
-      context,
-      mode: GridSizeMode.referenceWidth,
-    );
-    return (current + delta)
-        .clamp(UserPreferences.minGridZoomLevel, maxZoom)
-        .toInt();
   }
 }

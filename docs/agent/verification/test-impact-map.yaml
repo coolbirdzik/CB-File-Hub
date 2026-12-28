@@ -232,7 +232,6 @@ features:
     paths:
       - cb_file_manager/lib/services/archive/
       - cb_file_manager/lib/ui/controllers/archive_operations_handler.dart
-      - cb_file_manager/lib/ui/dialogs/archive_browser_dialog.dart
       - cb_file_manager/lib/ui/widgets/archive_preview.dart
     focused_tests:
       - "flutter test test/services/archive/archive_service_test.dart"

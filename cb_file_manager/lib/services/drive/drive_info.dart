@@ -97,35 +97,6 @@ class DriveInfo {
     }
   }
 
-  String get kindLabel {
-    switch (kind) {
-      case DriveKind.fixed:
-        return 'Local Disk';
-      case DriveKind.removable:
-        return 'Removable';
-      case DriveKind.network:
-        return 'Network';
-      case DriveKind.optical:
-        return 'Optical';
-      case DriveKind.ram:
-        return 'RAM Disk';
-      case DriveKind.internal:
-        return 'Internal storage';
-      case DriveKind.unknown:
-        return 'Storage';
-      case DriveKind.wsl:
-        return 'Linux (WSL)';
-    }
-  }
-
-  String get subtitle {
-    final parts = <String>[];
-    if (filesystem.isNotEmpty) parts.add(filesystem);
-    parts.add(kindLabel);
-    if (requiresAdmin) parts.add('Restricted');
-    return parts.join(' · ');
-  }
-
   bool get isWindowsVolume => RegExp(r'^[a-zA-Z]:[\\/]?$').hasMatch(path);
 
   DriveInfo copyWith({

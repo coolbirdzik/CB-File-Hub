@@ -25,9 +25,6 @@ class DatabaseManager implements IDatabaseProvider {
 
   // User preferences for checking if ObjectBox is enabled
 
-  // Flag to track if cloud sync is enabled
-  bool _cloudSyncEnabled = false;
-
   // Flag to track if the manager is initialized
   bool _isInitialized = false;
 
@@ -96,7 +93,6 @@ class DatabaseManager implements IDatabaseProvider {
   }
 
   /// Check if the manager is initialized
-  @override
   bool isInitialized() {
     return _isInitialized;
   }
@@ -334,37 +330,6 @@ class DatabaseManager implements IDatabaseProvider {
     return _provider.getFileTagsRawCount();
   }
 
-  /// Set whether cloud sync is enabled
-  @override
-  void setCloudSyncEnabled(bool enabled) {
-    _cloudSyncEnabled = enabled;
-    if (_isInitialized) {
-      _provider.setCloudSyncEnabled(enabled);
-    }
-  }
-
-  /// Check if cloud sync is enabled
-  @override
-  bool isCloudSyncEnabled() {
-    return _cloudSyncEnabled;
-  }
-
-  /// Sync data to the cloud
-  @override
-  Future<bool> syncToCloud() async {
-    await _ensureInitialized();
-    if (!_cloudSyncEnabled) return false;
-    return _provider.syncToCloud();
-  }
-
-  /// Sync data from the cloud
-  @override
-  Future<bool> syncFromCloud() async {
-    await _ensureInitialized();
-    if (!_cloudSyncEnabled) return false;
-    return _provider.syncFromCloud();
-  }
-
   /// Export database data to a JSON file
   Future<String?> exportDatabase({String? customPath}) async {
     try {
@@ -529,12 +494,6 @@ class DatabaseManager implements IDatabaseProvider {
   }
 
   @override
-  Future<String?> getTagThumbnail(String normalizedTag) async {
-    await _ensureInitialized();
-    return _provider.getTagThumbnail(normalizedTag);
-  }
-
-  @override
   Future<bool> deleteTagThumbnail(String normalizedTag) async {
     await _ensureInitialized();
     return _provider.deleteTagThumbnail(normalizedTag);
@@ -572,18 +531,6 @@ class DatabaseManager implements IDatabaseProvider {
   }
 
   @override
-  Future<List<String>> getChildTags(String parentNormalizedTag) async {
-    await _ensureInitialized();
-    return _provider.getChildTags(parentNormalizedTag);
-  }
-
-  @override
-  Future<List<String>> getParentTags(String childNormalizedTag) async {
-    await _ensureInitialized();
-    return _provider.getParentTags(childNormalizedTag);
-  }
-
-  @override
   Future<Map<String, List<String>>> getAllTagHierarchy() async {
     await _ensureInitialized();
     return _provider.getAllTagHierarchy();
@@ -606,107 +553,6 @@ class DatabaseManager implements IDatabaseProvider {
     }
 
     throw StateError('Active database provider does not expose SQLite access');
-  }
-
-  /// Export both database (tags) and preferences to a single SQLite .db file.
-  /// Returns the file path on success, null on failure.
-  /// The exported .db contains: file_tags + a preferences table.
-  Future<String?> exportAsSqlite({
-    required Map<String, Object?> preferences,
-    String? customPath,
-  }) async {
-    try {
-      await _ensureInitialized();
-
-      // Get path of running DB
-      String dbPath;
-      if (_provider is SqliteDatabaseProvider) {
-        dbPath = SqliteDatabaseProvider.getDatabasePathSync();
-      } else {
-        return null;
-      }
-
-      if (dbPath.isEmpty) {
-        return null;
-      }
-
-      // Determine destination path
-      String destPath;
-      if (customPath != null) {
-        destPath = customPath;
-      } else {
-        final directory = await getApplicationDocumentsDirectory();
-        final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-        destPath = path.join(
-          directory.path,
-          'cb_file_hub_backup_$timestamp.db',
-        );
-      }
-
-      // Copy the live DB file to destination
-      final sourceFile = File(dbPath);
-      await sourceFile.copy(destPath);
-
-      // Open destination DB and write preferences table
-      final dbFactory = _provider is SqliteDatabaseProvider
-          ? (_provider as SqliteDatabaseProvider).getDatabaseFactory()
-          : null;
-
-      if (dbFactory != null) {
-        final backupDb = await dbFactory.openDatabase(
-          destPath,
-          options: OpenDatabaseOptions(),
-        );
-
-        // Create preferences table if not exists
-        await backupDb.execute('''
-          CREATE TABLE IF NOT EXISTS preferences (
-            key TEXT PRIMARY KEY,
-            type TEXT NOT NULL,
-            value TEXT
-          )
-        ''');
-
-        // Upsert each preference
-        for (final entry in preferences.entries) {
-          final key = entry.key;
-          final value = entry.value;
-          String? typeStr;
-          String? serialized;
-
-          if (value == null) {
-            typeStr = 'null';
-            serialized = null;
-          } else if (value is String) {
-            typeStr = 'String';
-            serialized = value;
-          } else if (value is int) {
-            typeStr = 'int';
-            serialized = value.toString();
-          } else if (value is double) {
-            typeStr = 'double';
-            serialized = value.toString();
-          } else if (value is bool) {
-            typeStr = 'bool';
-            serialized = value.toString();
-          } else if (value is List) {
-            typeStr = 'List';
-            serialized = value.join('\x00'); // null-byte separator
-          }
-
-          await backupDb.execute(
-            'INSERT OR REPLACE INTO preferences (key, type, value) VALUES (?, ?, ?)',
-            [key, typeStr, serialized],
-          );
-        }
-
-        await backupDb.close();
-      }
-
-      return destPath;
-    } catch (_) {
-      return null;
-    }
   }
 
   /// Auto-detect file type and import.

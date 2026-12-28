@@ -1255,13 +1255,6 @@ class _Runtime extends LocalAiChatRuntime
   }
 
   @override
-  Future<String> sendMessage({
-    required InstalledLocalModel model,
-    required String message,
-    String? systemPrompt,
-    int maxTokens = 4096,
-  }) => throw UnimplementedError();
-  @override
   Stream<String> sendMessageStream({
     required InstalledLocalModel model,
     required String message,

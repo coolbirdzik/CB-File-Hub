@@ -40,8 +40,6 @@ class FtpFileInfo implements FileSystemEntity {
   @override
   bool get isAbsolute => path.startsWith('/');
 
-  String get basename => name;
-
   @override
   FileSystemEntity get absolute => this; // Already absolute in FTP context
 

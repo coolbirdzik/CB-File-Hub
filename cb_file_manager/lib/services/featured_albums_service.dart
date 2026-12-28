@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
-import 'package:cb_file_manager/services/album_service.dart';
-import 'package:cb_file_manager/models/objectbox/album.dart';
 import '../utils/app_logger.dart';
 
 class FeaturedAlbumsService {
@@ -57,42 +55,6 @@ class FeaturedAlbumsService {
     }
   }
 
-  /// Get featured albums based on current configuration
-  Future<List<Album>> getFeaturedAlbums() async {
-    try {
-      final config = await loadConfig();
-      final allAlbums = await AlbumService.instance.getAllAlbums();
-
-      List<Album> featuredAlbums = [];
-
-      // Add albums by IDs if they exist
-      for (final albumId in config.featuredAlbumIds) {
-        final album = allAlbums.firstWhere(
-          (a) => a.id == albumId,
-          orElse: () => Album(name: '', description: ''),
-        );
-        if (album.name.isNotEmpty) {
-          featuredAlbums.add(album);
-        }
-      }
-
-      // If auto-select is enabled and we have fewer than max albums
-      if (config.autoSelectRecent &&
-          featuredAlbums.length < config.maxFeaturedAlbums) {
-        final recentAlbums = allAlbums
-            .where((album) => !config.featuredAlbumIds.contains(album.id))
-            .take(config.maxFeaturedAlbums - featuredAlbums.length)
-            .toList();
-        featuredAlbums.addAll(recentAlbums);
-      }
-
-      return featuredAlbums.take(config.maxFeaturedAlbums).toList();
-    } catch (e) {
-      AppLogger.error('Error getting featured albums', error: e);
-      return [];
-    }
-  }
-
   /// Add an album to featured list
   Future<bool> addToFeatured(int albumId) async {
     try {
@@ -105,28 +67,6 @@ class FeaturedAlbumsService {
     } catch (e) {
       AppLogger.error('Error adding album to featured', error: e);
       return false;
-    }
-  }
-
-  /// Remove an album from featured list
-  Future<bool> removeFromFeatured(int albumId) async {
-    try {
-      final config = await loadConfig();
-      config.featuredAlbumIds.remove(albumId);
-      return await saveConfig(config);
-    } catch (e) {
-      AppLogger.error('Error removing album from featured', error: e);
-      return false;
-    }
-  }
-
-  /// Toggle featured status of an album
-  Future<bool> toggleFeatured(int albumId) async {
-    final config = await loadConfig();
-    if (config.featuredAlbumIds.contains(albumId)) {
-      return await removeFromFeatured(albumId);
-    } else {
-      return await addToFeatured(albumId);
     }
   }
 }

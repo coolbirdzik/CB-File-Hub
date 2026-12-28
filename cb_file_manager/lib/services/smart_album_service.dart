@@ -140,18 +140,6 @@ class SmartAlbumService {
     await _write(data);
   }
 
-  Future<void> addScanRoots(int albumId, List<String> directories) async {
-    final current = await getScanRoots(albumId);
-    final updated = {...current, ...directories}.toList();
-    await setScanRoots(albumId, updated);
-  }
-
-  Future<void> removeScanRoots(int albumId, List<String> directories) async {
-    final current = await getScanRoots(albumId);
-    final updated = current.where((d) => !directories.contains(d)).toList();
-    await setScanRoots(albumId, updated);
-  }
-
   // Cache scanned file paths and last scan timestamp per album.
   // Reads from in-memory cache first (instant), falls back to disk JSON cache.
   Future<List<String>> getCachedFiles(int albumId) async {

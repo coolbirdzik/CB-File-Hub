@@ -1,12 +1,7 @@
-import 'package:cb_file_manager/models/database/sqlite_database_provider.dart';
-
 /// Interface for database providers
 abstract class IDatabaseProvider {
   /// Initialize the database
   Future<void> initialize();
-
-  /// Check if database is initialized
-  bool isInitialized();
 
   /// Get the last database error message, if any
   String? getLastErrorMessage();
@@ -69,18 +64,6 @@ abstract class IDatabaseProvider {
   /// Delete a preference
   Future<bool> deletePreference(String key);
 
-  /// Set if cloud sync is enabled
-  void setCloudSyncEnabled(bool enabled);
-
-  /// Check if cloud sync is enabled
-  bool isCloudSyncEnabled();
-
-  /// Sync data to the cloud
-  Future<bool> syncToCloud();
-
-  /// Sync data from the cloud
-  Future<bool> syncFromCloud();
-
   /// Get all user preferences as raw data
   Future<List<Map<String, dynamic>>> getAllPreferencesRaw();
 
@@ -116,9 +99,6 @@ abstract class IDatabaseProvider {
   /// Set thumbnail path for a tag (by normalized tag name)
   Future<bool> setTagThumbnail(String normalizedTag, String thumbnailPath);
 
-  /// Get thumbnail path for a tag (by normalized tag name)
-  Future<String?> getTagThumbnail(String normalizedTag);
-
   /// Delete thumbnail for a tag
   Future<bool> deleteTagThumbnail(String normalizedTag);
 
@@ -141,29 +121,9 @@ abstract class IDatabaseProvider {
     String childNormalizedTag,
   );
 
-  /// Get all child tags of a parent tag
-  Future<List<String>> getChildTags(String parentNormalizedTag);
-
-  /// Get all parent tags of a child tag
-  Future<List<String>> getParentTags(String childNormalizedTag);
-
   /// Get the full hierarchy as a map of parent → [children]
   Future<Map<String, List<String>>> getAllTagHierarchy();
 
   /// Remove all hierarchy relationships involving a tag (as parent or child)
   Future<bool> removeAllHierarchyForTag(String normalizedTag);
 }
-
-/// Factory for creating database providers
-class DatabaseProviderFactory {
-  /// Create a database provider instance based on type
-  static IDatabaseProvider create(DatabaseType type) {
-    switch (type) {
-      case DatabaseType.sqlite:
-        return SqliteDatabaseProvider();
-    }
-  }
-}
-
-/// Enum for database types
-enum DatabaseType { sqlite }

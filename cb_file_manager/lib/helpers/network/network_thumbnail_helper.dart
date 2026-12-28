@@ -1001,25 +1001,9 @@ class NetworkThumbnailHelper {
     _lastCleanup = null;
   }
 
-  /// Clear cache and force regenerate thumbnails for debugging
-  static Future<void> clearCacheAndForceRegenerate() async {
-    // debugPrint('NetworkThumbnailHelper: Force clearing cache and regenerating thumbnails...');
-    final instance = NetworkThumbnailHelper();
-    await instance.clearCache();
-    // debugPrint('NetworkThumbnailHelper: Cache cleared, thumbnails will be regenerated on next request');
-  }
-
   /// Reset failed attempts tracking (useful when network connection changes)
   static void resetFailedAttempts() {
     _failedAttempts.clear();
-  }
-
-  /// Get cache directory path for debugging
-  Future<String?> getCacheDirectoryPath() async {
-    if (_cacheDirectory == null) {
-      await _initializeCacheDirectory();
-    }
-    return _cacheDirectory?.path;
   }
 
   /// Get cache statistics
@@ -1056,12 +1040,6 @@ class NetworkThumbnailHelper {
       debugPrint('Error getting cache stats: $e');
       return {'error': e.toString()};
     }
-  }
-
-  /// Force cache cleanup
-  Future<void> forceCacheCleanup() async {
-    _lastCleanup = null; // Reset to force cleanup
-    await _performCacheCleanup();
   }
 
   // NOTE: Restored helper methods that were removed during refactor ----------------

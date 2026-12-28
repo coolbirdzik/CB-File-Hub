@@ -31,8 +31,6 @@ class _ListingEntry {
     required this.stats,
     required this.savedAt,
   });
-
-  int get itemCount => filePaths.length + folderPaths.length;
 }
 
 /// In-memory LRU cache for folder directory listings.
@@ -174,13 +172,6 @@ class DirectoryListingCacheService {
     _cache.clear();
     _lruOrder.clear();
   }
-
-  int get entryCount => _cache.length;
-
-  int get totalCachedItems =>
-      _cache.values.fold<int>(0, (sum, entry) => sum + entry.itemCount);
-
-  String get debugPaths => _cache.keys.join('\n  ');
 
   static String _normalize(String path) {
     return path.replaceAll(RegExp(r'[/\\]+$'), '');

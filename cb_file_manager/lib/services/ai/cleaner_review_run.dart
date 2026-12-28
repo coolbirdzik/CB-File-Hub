@@ -375,9 +375,6 @@ class CleanerReviewRun {
     return context;
   }
 
-  String promptFor(CleanerReviewGroup group, {bool repair = false}) =>
-      promptForBatch([group], repair: repair);
-
   String promptForBatch(
     List<CleanerReviewGroup> groups, {
     bool repair = false,
@@ -660,14 +657,4 @@ class CleanerReviewRun {
     (_, FullDiskScanCoverageIssueReason.scanInProgress) =>
       'scan regions still in progress',
   };
-
-  void requireComplete() {
-    requireActiveContext();
-    if (!review.isComplete) {
-      throw StateError(
-        'Cleaner review incomplete '
-        '(${review.reviewed}/${review.total} reviewed).',
-      );
-    }
-  }
 }

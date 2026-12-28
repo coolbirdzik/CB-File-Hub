@@ -101,26 +101,6 @@ class SkeletonHelper {
     );
   }
 
-  /// Create a video thumbnail skeleton
-  /// Optimized for video preview loading states
-  ///
-  /// Parameters:
-  /// - [width]: Width of the video thumbnail
-  /// - [height]: Height of the video thumbnail
-  /// - [borderRadius]: Custom border radius (default: 8px)
-  static Widget videoThumbnail({
-    double? width,
-    double? height,
-    BorderRadius? borderRadius,
-  }) {
-    return Skeleton(
-      type: SkeletonType.videoThumbnail,
-      width: width,
-      height: height,
-      borderRadius: borderRadius,
-    );
-  }
-
   /// Create a responsive skeleton that adapts to view mode
   /// Automatically switches between grid and list layouts
   /// Wraps in Card on desktop for list view
@@ -153,40 +133,5 @@ class SkeletonHelper {
               wrapInCardOnDesktop: wrapInCardOnDesktop,
             );
     }
-  }
-
-  /// Create a media gallery skeleton (for images/videos)
-  /// Adapts to grid or list view mode
-  ///
-  /// Parameters:
-  /// - [isGrid]: Whether to show grid or list layout
-  /// - [crossAxisCount]: Number of columns for grid view (default: 3)
-  /// - [itemCount]: Number of skeleton items to show (default: 12)
-  static Widget mediaGallery({
-    required bool isGrid,
-    int crossAxisCount = 3,
-    int itemCount = 12,
-  }) {
-    return responsive(
-      isGridView: isGrid,
-      isAlbum: false,
-      crossAxisCount: crossAxisCount,
-      itemCount: itemCount,
-      wrapInCardOnDesktop: true,
-    );
-  }
-
-  /// Create a masonry skeleton for Pinterest-style layouts
-  /// Shows varying heights for a more dynamic appearance
-  ///
-  /// Parameters:
-  /// - [crossAxisCount]: Number of columns in masonry grid (default: 3)
-  /// - [itemCount]: Number of skeleton items to show (default: 12)
-  static Widget masonry({int crossAxisCount = 3, int itemCount = 12}) {
-    return Skeleton(
-      type: SkeletonType.masonry,
-      crossAxisCount: crossAxisCount,
-      itemCount: itemCount,
-    );
   }
 }

@@ -41,20 +41,6 @@ class EditorStorageAnalyzer {
        now = now ?? DateTime.now,
        isProcessAlive = isProcessAlive ?? defaultProcessAlive;
 
-  /// The current user's folders, or null on an unsupported platform.
-  static EditorStorageEnvironment? currentEnvironment() {
-    final env = Platform.environment;
-    final os = Platform.operatingSystem;
-    final home = Platform.isWindows ? env['USERPROFILE'] : env['HOME'];
-    if (home == null || home.isEmpty) return null;
-    if (os != 'macos' && os != 'linux' && os != 'windows') return null;
-    return EditorStorageEnvironment(
-      operatingSystem: os,
-      home: home,
-      appData: env['APPDATA'],
-    );
-  }
-
   static bool defaultProcessAlive(int pid) {
     try {
       if (Platform.isLinux) return Directory('/proc/$pid').existsSync();

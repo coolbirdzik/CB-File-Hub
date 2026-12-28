@@ -428,16 +428,6 @@ class _FakeChatRuntime implements LocalAiChatRuntime {
   const _FakeChatRuntime(this.chunks);
 
   @override
-  Future<String> sendMessage({
-    required InstalledLocalModel model,
-    required String message,
-    String? systemPrompt,
-    int maxTokens = 4096,
-  }) async {
-    return chunks.join();
-  }
-
-  @override
   Stream<String> sendMessageStream({
     required InstalledLocalModel model,
     required String message,
@@ -457,14 +447,6 @@ class _ReleasingChatRuntime extends LocalAiChatRuntime
 
   @override
   Future<void> releaseModelFiles() async => releaseCount++;
-
-  @override
-  Future<String> sendMessage({
-    required InstalledLocalModel model,
-    required String message,
-    String? systemPrompt,
-    int maxTokens = 4096,
-  }) async => '';
 
   @override
   Stream<String> sendMessageStream({

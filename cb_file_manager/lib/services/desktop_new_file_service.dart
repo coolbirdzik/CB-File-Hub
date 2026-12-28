@@ -148,10 +148,6 @@ class DesktopNewFileService {
     }
   }
 
-  void invalidateShellNewCache() {
-    _shellNewEntriesFuture = null;
-  }
-
   Future<String?> createItem({
     required String directoryPath,
     required DesktopNewFileItem item,

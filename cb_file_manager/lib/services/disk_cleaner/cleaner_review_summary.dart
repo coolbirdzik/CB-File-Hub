@@ -68,8 +68,6 @@ class CleanerReviewSummary {
     }
   }
 
-  bool get vi => languageCode == 'vi';
-
   /// Picks the text for the active language; unknown codes fall back to English.
   String _t(String en, String vi, String tr, String zh) =>
       switch (languageCode) {

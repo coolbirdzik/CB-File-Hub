@@ -15,18 +15,6 @@ class VideoLibraryFile {
     this.orderIndex = 0,
   }) : addedAt = addedAt ?? DateTime.now();
 
-  factory VideoLibraryFile.fromDatabaseMap(Map<String, Object?> map) {
-    return VideoLibraryFile(
-      videoLibraryId: map['video_library_id'] as int? ?? 0,
-      filePath: map['file_path'] as String? ?? '',
-      addedAt: DateTime.fromMillisecondsSinceEpoch(
-        map['added_at'] as int? ?? 0,
-      ),
-      caption: map['caption'] as String?,
-      orderIndex: map['order_index'] as int? ?? 0,
-    )..id = map['id'] as int? ?? 0;
-  }
-
   Map<String, Object?> toDatabaseMap() {
     return <String, Object?>{
       'id': id == 0 ? null : id,

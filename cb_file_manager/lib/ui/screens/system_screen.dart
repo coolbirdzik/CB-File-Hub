@@ -3,7 +3,6 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cb_file_manager/ui/tab_manager/core/tab_manager.dart';
-import 'package:cb_file_manager/ui/tab_manager/core/tab_data.dart';
 import '../../bloc/selection/selection.dart';
 import '../components/common/screen_scaffold.dart';
 import '../components/common/file_view_shell.dart';
@@ -158,29 +157,5 @@ class SystemScreen extends StatelessWidget {
           : null,
       body: Container(color: Colors.transparent, child: child),
     );
-  }
-
-  /// Factory method to create a system screen tab
-  /// This can be used to programmatically add a system screen tab to the tab manager
-  static void openInTab(
-    BuildContext context, {
-    required String systemId,
-    required String title,
-    required IconData icon,
-  }) {
-    // Check if a tab with this systemId already exists
-    final tabBloc = BlocProvider.of<TabManagerBloc>(context);
-    final existingTab = tabBloc.state.tabs.firstWhere(
-      (tab) => tab.path == systemId,
-      orElse: () => TabData(id: '', name: '', path: ''),
-    );
-
-    if (existingTab.id.isNotEmpty) {
-      // If tab exists, switch to it
-      tabBloc.add(SwitchToTab(existingTab.id));
-    } else {
-      // Otherwise, create a new tab
-      tabBloc.add(AddTab(path: systemId, name: title, switchToTab: true));
-    }
   }
 }

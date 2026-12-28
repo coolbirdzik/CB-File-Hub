@@ -75,21 +75,6 @@ class VideoLibraryConfig {
     return fileExtensions.split(',').map((entry) => entry.trim()).toList();
   }
 
-  set fileExtensionsList(List<String> extensions) {
-    fileExtensions = extensions.join(',');
-  }
-
-  List<String> get excludePatternsList {
-    if (excludePatterns.isEmpty) {
-      return <String>[];
-    }
-    return excludePatterns.split(',').map((entry) => entry.trim()).toList();
-  }
-
-  set excludePatternsList(List<String> patterns) {
-    excludePatterns = patterns.join(',');
-  }
-
   List<String> get directoriesList {
     if (directories.isEmpty) {
       return <String>[];
@@ -99,11 +84,6 @@ class VideoLibraryConfig {
 
   set directoriesList(List<String> values) {
     directories = values.join(',');
-  }
-
-  void updateScanStats(int foundFileCount) {
-    lastScanTime = DateTime.now();
-    fileCount = foundFileCount;
   }
 
   VideoLibraryConfig copyWith({

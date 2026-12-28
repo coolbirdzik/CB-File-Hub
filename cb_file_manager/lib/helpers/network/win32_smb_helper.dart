@@ -11,7 +11,6 @@ import 'package:image/image.dart' as img;
 
 import '../media/fc_native_video_thumbnail.dart';
 import '../media/video_thumbnail_helper.dart';
-import 'network_file_cache_service.dart';
 import '../core/app_path_helper.dart';
 
 /// Helper class for working with SMB files via Win32 API
@@ -27,9 +26,6 @@ class Win32SmbHelper {
 
   // Cache for thumbnails
   final Map<String, Uint8List> _thumbnailCache = {};
-
-  // Cache service for network files
-  final NetworkFileCacheService _cacheService = NetworkFileCacheService();
 
   // Active operations tracking (concurrency limit constant was unused)
   final Set<String> _activeOperations = {};
@@ -668,110 +664,6 @@ class Win32SmbHelper {
     }
   }
 
-  /// Stream a file from SMB with efficient buffering
-  /// Returns a `Stream<List<int>>` for the file data
-  Stream<List<int>> streamFile(String uncPath) async* {
-    if (!_isWindows) {
-      throw UnsupportedError('Win32 SMB streaming only supported on Windows');
-    }
-
-    final uncPathPtr = uncPath.toNativeUtf16();
-    final opened = CreateFile(
-      PCWSTR(uncPathPtr),
-      GENERIC_READ,
-      FILE_SHARE_READ,
-      null,
-      OPEN_EXISTING,
-      FILE_FLAG_SEQUENTIAL_SCAN,
-      null,
-    );
-    final hFile = opened.value;
-
-    if (!hFile.isValid) {
-      final error = opened.error;
-      debugPrint('Failed to open file for streaming: $uncPath, error: $error');
-      malloc.free(uncPathPtr);
-      throw Exception('Could not open file: error $error');
-    }
-
-    malloc.free(uncPathPtr);
-
-    try {
-      const bufferSize = 256 * 1024; // 256KB chunks for better throughput
-      final buffer = calloc<Uint8>(bufferSize);
-      final bytesReadPtr = calloc<Uint32>();
-
-      try {
-        while (true) {
-          final readResult = ReadFile(
-            hFile,
-            buffer,
-            bufferSize,
-            bytesReadPtr,
-            nullptr,
-          );
-          if (!readResult.value) {
-            final error = readResult.error;
-            if (error != ERROR_SUCCESS) {
-              debugPrint('Error reading file: error $error');
-              throw Exception('Error reading file: $error');
-            }
-            break;
-          }
-
-          final bytesRead = bytesReadPtr.value;
-          if (bytesRead == 0) break; // End of file
-
-          // Convert native buffer to Dart list
-          final chunk = Uint8List.fromList(buffer.asTypedList(bytesRead));
-          yield chunk;
-        }
-      } finally {
-        calloc.free(buffer);
-        calloc.free(bytesReadPtr);
-      }
-    } finally {
-      CloseHandle(hFile);
-    }
-  }
-
-  /// Creates a buffered stream that caches data as it is read
-  /// This allows for progressive loading and seeking in videos
-  Stream<List<int>> createBufferedStream(String uncPath) {
-    if (!_isWindows) {
-      throw UnsupportedError('Win32 SMB streaming only supported on Windows');
-    }
-
-    // Get the base stream
-    final baseStream = streamFile(uncPath);
-
-    // Create a controller for our buffered stream
-    final controller = StreamController<List<int>>();
-
-    // Use the cache service to buffer data as we go
-    _cacheService.bufferStreamAndForward(uncPath, baseStream, controller);
-
-    return controller.stream;
-  }
-
-  /// Clear thumbnail cache
-  void clearThumbnailCache() {
-    _thumbnailCache.clear();
-  }
-
-  /// Get temporary file cache size
-  int get tempFileCacheSize => _tempFileCache.length;
-
-  /// Get the temporary directory path where cache files are stored
-  String? get tempDirectoryPath {
-    try {
-      return AppPathHelper.rootPath ?? Directory.systemTemp.path;
-    } catch (e) {
-      debugPrint('Error getting temp directory path: $e');
-      return null;
-    }
-  }
-
   /// Clear temporary file cache
   Future<void> clearTempFileCache() async {
     // Delete all temp files tracked in cache map
@@ -803,12 +695,6 @@ class Win32SmbHelper {
     } catch (e) {
       debugPrint('Error cleaning temp_files directory: $e');
     }
-  }
-
-  /// Clean up resources
-  Future<void> dispose() async {
-    await clearTempFileCache();
-    clearThumbnailCache();
   }
 }
 

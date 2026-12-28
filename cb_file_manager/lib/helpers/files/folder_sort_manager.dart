@@ -181,39 +181,6 @@ class FolderSortManager {
     }
   }
 
-  Future<bool> clearFolderSortOption(String folderPath) async {
-    try {
-      final config = await _readConfig(folderPath);
-      final database = await _getDatabase();
-      await database.rawUpdate(
-        '''
-        UPDATE $_tableName
-        SET sort_option = NULL, updated_at = ?
-        WHERE path = ?
-        ''',
-        <Object?>[_now(), _normalizePath(folderPath)],
-      );
-      config.remove(_sortOptionKey);
-      _folderConfigCache[_normalizePath(folderPath)] = config;
-      return true;
-    } catch (e) {
-      debugPrint('Error clearing folder sort option: $e');
-      return false;
-    }
-  }
-
-  Future<int?> getFolderGridZoomLevel(String folderPath) async {
-    try {
-      return await _getConfigInt(
-        folderPath: folderPath,
-        key: _gridZoomLevelKey,
-      );
-    } catch (e) {
-      debugPrint('Unexpected error in getFolderGridZoomLevel: $e');
-      return null;
-    }
-  }
-
   Future<bool> saveFolderGridZoomLevel(String folderPath, int zoomLevel) async {
     try {
       return await _saveConfigValue(
@@ -225,19 +192,6 @@ class FolderSortManager {
       debugPrint('Unexpected error in saveFolderGridZoomLevel: $e');
       _cacheValue(folderPath, _gridZoomLevelKey, zoomLevel);
       return false;
-    }
-  }
-
-  Future<ColumnVisibility?> getFolderColumnVisibility(String folderPath) async {
-    try {
-      final map = await _getConfigMap(
-        folderPath: folderPath,
-        key: _columnVisibilityKey,
-      );
-      return map == null ? null : ColumnVisibility.fromMap(map);
-    } catch (e) {
-      debugPrint('Unexpected error in getFolderColumnVisibility: $e');
-      return null;
     }
   }
 
@@ -258,90 +212,6 @@ class FolderSortManager {
     }
   }
 
-  Future<bool?> getFolderShowFileTags(String folderPath) async {
-    try {
-      return await _getConfigBool(
-        folderPath: folderPath,
-        key: _showFileTagsKey,
-      );
-    } catch (e) {
-      debugPrint('Unexpected error in getFolderShowFileTags: $e');
-      return null;
-    }
-  }
-
-  Future<bool> saveFolderShowFileTags(String folderPath, bool showTags) async {
-    try {
-      return await _saveConfigValue(
-        folderPath: folderPath,
-        key: _showFileTagsKey,
-        value: showTags,
-      );
-    } catch (e) {
-      debugPrint('Unexpected error in saveFolderShowFileTags: $e');
-      _cacheValue(folderPath, _showFileTagsKey, showTags);
-      return false;
-    }
-  }
-
-  Future<bool?> getFolderPreviewPaneVisible(String folderPath) async {
-    try {
-      return await _getConfigBool(
-        folderPath: folderPath,
-        key: _previewPaneVisibleKey,
-      );
-    } catch (e) {
-      debugPrint('Unexpected error in getFolderPreviewPaneVisible: $e');
-      return null;
-    }
-  }
-
-  Future<bool> saveFolderPreviewPaneVisible(
-    String folderPath,
-    bool visible,
-  ) async {
-    try {
-      return await _saveConfigValue(
-        folderPath: folderPath,
-        key: _previewPaneVisibleKey,
-        value: visible,
-      );
-    } catch (e) {
-      debugPrint('Unexpected error in saveFolderPreviewPaneVisible: $e');
-      _cacheValue(folderPath, _previewPaneVisibleKey, visible);
-      return false;
-    }
-  }
-
-  Future<double?> getFolderPreviewPaneWidth(String folderPath) async {
-    try {
-      return await _getConfigDouble(
-        folderPath: folderPath,
-        key: _previewPaneWidthKey,
-      );
-    } catch (e) {
-      debugPrint('Unexpected error in getFolderPreviewPaneWidth: $e');
-      return null;
-    }
-  }
-
-  Future<bool> saveFolderPreviewPaneWidth(
-    String folderPath,
-    double width,
-  ) async {
-    try {
-      return await _saveConfigValue(
-        folderPath: folderPath,
-        key: _previewPaneWidthKey,
-        value: width,
-      );
-    } catch (e) {
-      debugPrint('Unexpected error in saveFolderPreviewPaneWidth: $e');
-      _cacheValue(folderPath, _previewPaneWidthKey, width);
-      return false;
-    }
-  }
-
   Future<T?> _getConfigEnumValue<T>({
     required String folderPath,
     required String key,
@@ -353,42 +223,6 @@ class FolderSortManager {
       return values[rawIndex];
     }
     return null;
-  }
-
-  Future<int?> _getConfigInt({
-    required String folderPath,
-    required String key,
-  }) async {
-    final config = await _readConfig(folderPath);
-    final rawValue = config[key];
-    return rawValue is int ? rawValue : null;
-  }
-
-  Future<bool?> _getConfigBool({
-    required String folderPath,
-    required String key,
-  }) async {
-    final config = await _readConfig(folderPath);
-    final rawValue = config[key];
-    return rawValue is bool ? rawValue : null;
-  }
-
-  Future<double?> _getConfigDouble({
-    required String folderPath,
-    required String key,
-  }) async {
-    final config = await _readConfig(folderPath);
-    final rawValue = config[key];
-    return rawValue is num ? rawValue.toDouble() : null;
-  }
-
-  Future<Map<String, dynamic>?> _getConfigMap({
-    required String folderPath,
-    required String key,
-  }) async {
-    final config = await _readConfig(folderPath);
-    final rawValue = config[key];
-    return rawValue is Map ? Map<String, dynamic>.from(rawValue) : null;
   }
 
   Future<Map<String, dynamic>> _readConfig(String folderPath) async {

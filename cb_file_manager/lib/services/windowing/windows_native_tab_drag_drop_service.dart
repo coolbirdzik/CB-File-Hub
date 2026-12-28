@@ -14,8 +14,6 @@ import 'window_startup_payload.dart';
 import 'windows_explorer_drag_drop_service.dart';
 import '../torrent/torrent_launch_request.dart';
 
-enum WindowsNativeTabDragResult { moved, detached, canceled }
-
 /// How a tab pulled out of the strip was released.
 enum TabTearOffOutcome {
   /// On empty space: the tabs get a window of their own there.
@@ -460,46 +458,6 @@ class WindowsNativeTabDragDropService {
     } catch (_) {}
   }
 
-  static Future<WindowsNativeTabDragResult> startDrag({
-    required List<WindowTabPayload> tabs,
-  }) async {
-    if (!Platform.isWindows) return WindowsNativeTabDragResult.canceled;
-    if (tabs.isEmpty) return WindowsNativeTabDragResult.canceled;
-
-    final payload = encodeTabsPayload(tabs);
-
-    try {
-      final result = await _channel.invokeMethod<String>(
-        'startNativeTabDrag',
-        payload,
-      );
-
-      switch ((result ?? '').toLowerCase()) {
-        case 'moved':
-          return WindowsNativeTabDragResult.moved;
-        case 'detached':
-          return WindowsNativeTabDragResult.detached;
-        case 'canceled':
-        default:
-          return WindowsNativeTabDragResult.canceled;
-      }
-    } on PlatformException catch (e, st) {
-      AppLogger.warning(
-        'Native tab drag is not available on this build.',
-        error: e,
-        stackTrace: st,
-      );
-      return WindowsNativeTabDragResult.canceled;
-    } catch (e, st) {
-      AppLogger.warning(
-        'Failed to start native tab drag.',
-        error: e,
-        stackTrace: st,
-      );
-      return WindowsNativeTabDragResult.canceled;
-    }
-  }
-
   static Future<void> allowForegroundWindow({int? pid}) async {
     if (!Platform.isWindows) return;
     try {
@@ -555,26 +513,6 @@ class WindowsNativeTabDragDropService {
     }
   }
 
-  static Future<bool> startWindowDragIfMouseDown() async {
-    if (!Platform.isWindows) return false;
-    try {
-      return await _channel.invokeMethod<bool>('startWindowDragIfMouseDown') ??
-          false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<void> setNativeCaptionVisible(bool visible) async {
-    if (!Platform.isWindows) return;
-    try {
-      await _channel.invokeMethod<bool>(
-        'setNativeCaptionVisible',
-        <String, dynamic>{'visible': visible},
-      );
-    } catch (_) {}
-  }
-
   static Future<void> setNativeSystemMenuVisible(bool visible) async {
     if (!Platform.isWindows) return;
     try {
@@ -582,13 +520,6 @@ class WindowsNativeTabDragDropService {
         'setNativeSystemMenuVisible',
         <String, dynamic>{'visible': visible},
       );
-    } catch (_) {}
-  }
-
-  static Future<void> fitWindowToWorkArea() async {
-    if (!Platform.isWindows) return;
-    try {
-      await _channel.invokeMethod<bool>('fitWindowToWorkArea');
     } catch (_) {}
   }
 

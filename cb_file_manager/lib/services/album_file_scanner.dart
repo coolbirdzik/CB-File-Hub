@@ -17,6 +17,10 @@ class AlbumFileScanner {
   final Map<int, int> _cachedImageCounts = {};
   final Map<int, DateTime> _lastScanTime = {};
 
+  /// Clearing an album's cache drops its token, so a scan that started earlier
+  /// can tell that its result is outdated and must not be cached.
+  final Map<int, Object> _cacheTokens = {};
+
   /// Counts every matching image in the configured source directories.
   ///
   /// [scanAlbumFiles] intentionally stops at [AlbumConfig.maxFileCount] so a
@@ -31,6 +35,16 @@ class AlbumFileScanner {
       return _cachedImageCounts[album.id]!;
     }
 
+    final token = _cacheTokens.putIfAbsent(album.id, Object.new);
+    final count = await _countImages(config);
+    if (identical(_cacheTokens[album.id], token)) {
+      _cachedImageCounts[album.id] = count;
+      _lastScanTime[album.id] = DateTime.now();
+    }
+    return count;
+  }
+
+  Future<int> _countImages(AlbumConfig config) async {
     final extensions = config.fileExtensionsList
         .map((extension) => extension.toLowerCase())
         .toSet();
@@ -58,11 +72,7 @@ class AlbumFileScanner {
           : imageExtensions.where(extensions.contains),
       excludeNameRegexes: _validPatterns(config.excludePatternsList),
     );
-    if (native != null) {
-      _cachedImageCounts[album.id] = native;
-      _lastScanTime[album.id] = DateTime.now();
-      return native;
-    }
+    if (native != null) return native;
 
     var count = 0;
     for (final dirPath in config.directoriesList) {
@@ -91,8 +101,6 @@ class AlbumFileScanner {
       }
     }
 
-    _cachedImageCounts[album.id] = count;
-    _lastScanTime[album.id] = DateTime.now();
     return count;
   }
 
@@ -106,20 +114,23 @@ class AlbumFileScanner {
       return _cachedFiles[album.id]!;
     }
 
-    final native = await _scanNatively(config);
-    if (native != null) {
-      _cachedFiles[album.id] = native;
+    final token = _cacheTokens.putIfAbsent(album.id, Object.new);
+    final files = await _scanFiles(album, config);
+    if (identical(_cacheTokens[album.id], token)) {
+      _cachedFiles[album.id] = files;
       _lastScanTime[album.id] = DateTime.now();
-      return native;
     }
+    return files;
+  }
+
+  Future<List<FileInfo>> _scanFiles(Album album, AlbumConfig config) async {
+    final native = await _scanNatively(config);
+    if (native != null) return native;
 
     // Scan in background if many directories
-    final directories = config.directoriesList;
-    if (directories.length > 3) {
-      return await _scanInBackground(album, config);
-    } else {
-      return await _scanDirectly(album, config);
-    }
+    return config.directoriesList.length > 3
+        ? _scanInBackground(album, config)
+        : _scanDirectly(config);
   }
 
   /// Patterns Dart's RegExp accepts; the Dart scanner skips the others.
@@ -172,7 +183,7 @@ class AlbumFileScanner {
   }
 
   /// Scan files directly in main thread (for small albums)
-  Future<List<FileInfo>> _scanDirectly(Album album, AlbumConfig config) async {
+  Future<List<FileInfo>> _scanDirectly(AlbumConfig config) async {
     final files = <FileInfo>[];
     final directories = config.directoriesList;
     final extensions = config.fileExtensionsList;
@@ -207,10 +218,6 @@ class AlbumFileScanner {
     // Sort files
     _sortFiles(files, config.sortBy, config.sortAscending);
 
-    // Cache results
-    _cachedFiles[album.id] = files;
-    _lastScanTime[album.id] = DateTime.now();
-
     return files;
   }
 
@@ -237,13 +244,7 @@ class AlbumFileScanner {
 
     if (result['success'] == true) {
       final filesData = result['files'] as List<Map<String, dynamic>>;
-      final files = filesData.map((data) => FileInfo.fromMap(data)).toList();
-
-      // Cache results
-      _cachedFiles[album.id] = files;
-      _lastScanTime[album.id] = DateTime.now();
-
-      return files;
+      return filesData.map((data) => FileInfo.fromMap(data)).toList();
     } else {
       throw Exception('Background scan failed: ${result['error']}');
     }
@@ -402,6 +403,7 @@ class AlbumFileScanner {
     _cachedFiles.remove(albumId);
     _cachedImageCounts.remove(albumId);
     _lastScanTime.remove(albumId);
+    _cacheTokens.remove(albumId);
   }
 
   /// Clear all cache
@@ -409,6 +411,7 @@ class AlbumFileScanner {
     _cachedFiles.clear();
     _cachedImageCounts.clear();
     _lastScanTime.clear();
+    _cacheTokens.clear();
   }
 }
 

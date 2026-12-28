@@ -384,7 +384,6 @@ class FullDiskScanHandle {
   Stream<FullDiskScanProgress> get progress => _progress.stream;
   Stream<DiskTreeNode> get treeSnapshots => _treeSnapshots.stream;
   Future<FullDiskScanResult> get future => _done.future;
-  bool get isCancelled => _cancelled;
 
   void _completeError(Object error, StackTrace stackTrace) {
     if (_cancelled || _terminal) return;

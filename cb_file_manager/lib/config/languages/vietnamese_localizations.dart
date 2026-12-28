@@ -13,9 +13,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get cutChooseOtherFolder => 'Chọn thư mục khác';
   @override
-  String get cutInPlaceHint =>
-      'Lưu kết quả ngay cạnh video gốc. Nếu trùng tên, app tự chọn số tiếp theo.';
-  @override
   String cutExportSegments(int count) => 'Xuất $count đoạn';
   @override
   String get vpMute => 'Tắt tiếng';
@@ -74,9 +71,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get cutSegments => 'Các đoạn sẽ xuất';
   @override
   String get cutRemoveSegment => 'Bỏ đoạn';
-  @override
-  String get cutDraftHint =>
-      'Mỗi đoạn được lưu riêng. Thêm đoạn tiếp theo hoặc chọn một dòng để sửa. Xuất tất cả một lần thành _1, _2, ….';
   @override
   String get cutSeparate => 'Xuất từng đoạn';
   @override
@@ -144,8 +138,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get aiSubtitleNoProcessed => 'Chưa xử lý xong đoạn phụ đề nào';
   @override
   String get aiSubtitleComplete => 'Đã xử lý đến cuối video';
-  @override
-  String get aiSubtitleProgress => 'Tiến độ xử lý phụ đề';
   @override
   String aiSubtitleProcessedUntil(String processed, String total) =>
       'Phụ đề đã xử lý đến $processed / $total';
@@ -271,12 +263,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get aiSubtitleLanguagesSection => 'Ngôn ngữ';
   @override
-  String get aiModelTierFast => 'Nhanh';
-  @override
-  String get aiModelTierBalanced => 'Cân bằng';
-  @override
-  String get aiModelTierAccurate => 'Chính xác nhất';
-  @override
   String get aiSubtitleMissing =>
       'Tải hoặc chọn model cần dùng trong phần quản lý model AI.';
   @override
@@ -392,8 +378,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get aiProviderKind => 'Loại nhà cung cấp';
   @override
   String get aiProviderCustom => 'Tùy chỉnh';
-  @override
-  String get deviceMediaOnDevice => 'Trên thiết bị';
   @override
   String get deviceMediaLimited =>
       'Chỉ hiển thị ảnh và video bạn đã cho phép truy cập.';
@@ -554,8 +538,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get torrentCopyMagnet => 'Sao chép liên kết magnet';
   @override
-  String get torrentAddMagnet => 'Thêm link magnet';
-  @override
   String get torrentDefaultApps => 'Chọn mặc định trên Windows';
   @override
   String get torrentDefaultAppsHint =>
@@ -578,8 +560,6 @@ class VietnameseLocalizations implements AppLocalizations {
         'move': 'Chuyển vào thư mục',
       }[mode] ??
       mode;
-  @override
-  String get torrentSubtitle => 'Một thư viện chung, file lưu ở nơi bạn chọn.';
   @override
   String get torrentStorage => 'Thư mục lưu file torrent';
   @override
@@ -960,9 +940,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get sshImportSaveFailed =>
       'Không lưu được vào kho thông tin xác thực. Chưa nhập mục nào; thử lại khi kho hoạt động.';
   @override
-  String sshImportSummary(int hosts, int keys, int duplicates) =>
-      'Đã nhập $hosts máy chủ và $keys key; bỏ qua $duplicates mục trùng.';
-  @override
   String get sshOpenTerminal => 'Mở terminal';
   @override
   String get sshBrowseFiles => 'Duyệt SFTP';
@@ -1161,9 +1138,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get ftpImplicitTls => 'FTPS — Implicit TLS (990)';
 
-  @override
-  String get appTitle => 'CB File Hub';
-
   // Common actions
   @override
   String get ok => 'Đồng ý';
@@ -1217,8 +1191,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get cut => 'Cắt';
   @override
-  String get move => 'Di chuyển';
-  @override
   String get rename => 'Đổi tên';
   @override
   String get newFolder => 'Thư mục mới';
@@ -1254,8 +1226,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get openFolder => 'Mở thư mục';
   @override
-  String get openFile => 'Mở tệp';
-  @override
   String get viewImage => 'Xem hình';
   @override
   String get open => 'Mở';
@@ -1270,9 +1240,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get errorAccessingDirectory => 'Lỗi khi truy cập thư mục';
-  @override
-  String errorAccessingDirectoryWithError(String error) =>
-      'Lỗi khi truy cập thư mục: $error';
   @override
   String accessDeniedAdminMessage(String path) =>
       'Truy cập bị từ chối: Cần quyền quản trị viên để truy cập $path';
@@ -1378,9 +1345,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get viewModeDetails => 'Chi tiết';
 
   @override
-  String get viewModeGridPreview => 'Lưới + Xem trước';
-
-  @override
   String get viewModeColumns => 'Cột';
 
   @override
@@ -1453,9 +1417,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get archiveExtractToTitle => 'Chọn thư mục giải nén';
-
-  @override
-  String get archiveExtractAll => 'Giải nén tất cả';
 
   @override
   String get archiveExtracting => 'Đang giải nén…';
@@ -1630,20 +1591,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get columnChooserHide => 'Ẩn cột';
 
-  // Column visibility dialog
-  @override
-  String get columnVisibilityInstructions =>
-      'Chọn các cột bạn muốn hiển thị trong chế độ xem chi tiết. Cột "Tên" luôn được hiển thị và không thể tắt. '
-      'Kéo tiêu đề cột để đổi vị trí, kéo mép cột để đổi độ rộng, nhấn vào tiêu đề để sắp xếp.';
-
-  // List field visibility
-  @override
-  String get listFieldVisibilityTitle => 'Tùy chỉnh trường hiển thị';
-
-  @override
-  String get listFieldVisibilityInstructions =>
-      'Chọn các trường bạn muốn hiển thị trong chế độ xem danh sách.';
-
   // Metadata format strings
   @override
   String dimensionsFormat(int width, int height) => '$width \u00D7 $height';
@@ -1655,22 +1602,9 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String gridSizeLabel(int count) => 'Mức kích thước item: $count';
 
-  @override
-  String get gridSizeInstructions =>
-      'Di chuyển thanh trượt để điều chỉnh kích thước item';
-
   // More options menu
   @override
   String get selectMultipleFiles => 'Chọn nhiều file';
-
-  @override
-  String get selectMultipleTags => 'Chọn nhiều thẻ';
-
-  @override
-  String get viewImageGallery => 'Xem thư viện ảnh';
-
-  @override
-  String get viewVideoGallery => 'Xem thư viện video';
 
   // Navigation
   @override
@@ -1832,20 +1766,7 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get lightMode => 'Chế độ sáng';
   @override
-  String get systemMode => 'Theo hệ thống';
-  @override
   String get selectLanguage => 'Chọn ngôn ngữ bạn muốn sử dụng';
-  @override
-  String get selectTheme => 'Chọn giao diện hiển thị cho ứng dụng';
-  @override
-  String get selectThumbnailPosition =>
-      'Chọn vị trí trích xuất hình thu nhỏ video';
-  @override
-  String get systemThemeDescription => 'Theo cài đặt giao diện của hệ thống';
-  @override
-  String get lightThemeDescription => 'Giao diện sáng cho tất cả màn hình';
-  @override
-  String get darkThemeDescription => 'Giao diện tối cho tất cả màn hình';
   @override
   String get themeOnboardingTitle => 'Chọn giao diện';
   @override
@@ -1929,16 +1850,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   // Messages
   @override
-  String get fileDeleteConfirmation =>
-      'Bạn có chắc chắn muốn xóa tệp tin này không?';
-  @override
-  String get folderDeleteConfirmation =>
-      'Bạn có chắc chắn muốn xóa thư mục này và tất cả nội dung bên trong không?';
-  @override
-  String get fileDeleteSuccess => 'Đã xóa tệp tin thành công';
-  @override
-  String get folderDeleteSuccess => 'Đã xóa thư mục thành công';
-  @override
   String get operationFailed => 'Thao tác không thành công';
   @override
   String get failedToCreateAlbum => 'Không thể tạo album';
@@ -1953,8 +1864,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get removeTag => 'Xóa thẻ';
   @override
-  String get tagListRefreshing => 'Đang làm mới danh sách thẻ...';
-  @override
   String get tagManagement => 'Quản lý thẻ đánh dấu';
   @override
   String get parentTagLabel => 'Thẻ cha';
@@ -1966,12 +1875,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String exitTagScope(String parent) => 'Thoát "$parent"';
   @override
   String childTagHint(String parent) => 'Thẻ con mới trong "$parent"...';
-  @override
-  String addingUnderTag(String parent) =>
-      'Thêm thẻ con vào "$parent". Esc để thoát thẻ cha.';
-  @override
-  String get tagInputHelp =>
-      'Gõ thẻ cha, rồi nhấn ":" hoặc → để nhập thẻ con ngay trong chip.';
   @override
   String get tagSuggestionsLabel => 'Thẻ gợi ý';
   @override
@@ -1992,22 +1895,9 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get allTags => 'Tất cả thẻ';
   @override
-  String get filesWithTag => 'Tệp có thẻ "%s"';
-  @override
-  String get tagsInDirectory => 'Thẻ trong "%s"';
-  @override
-  String get aboutTags => 'Về quản lý thẻ';
-  @override
-  String get aboutTagsTitle => 'Giới thiệu về quản lý thẻ:';
-  @override
   String get aboutTagsDescription =>
       'Thẻ giúp bạn tổ chức tệp bằng cách thêm nhãn tùy chỉnh. '
       'Bạn có thể thêm hoặc xóa thẻ khỏi các tệp, và tìm tất cả các tệp có thẻ cụ thể.';
-  @override
-  String get aboutTagsScreenDescription =>
-      '• Tất cả thẻ trong thư viện của bạn\n'
-      '• Các tệp được gắn thẻ đã chọn\n'
-      '• Tùy chọn để xóa thẻ';
   @override
   String get deleteTag => 'Xóa thẻ này khỏi tất cả tệp';
   @override
@@ -2017,13 +1907,9 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get tagManagementTitle => 'Quản lý Tags';
   @override
-  String get debugTags => 'Debug Tags';
-  @override
   String get searchTags => 'Tìm kiếm';
   @override
   String get searchTagsHint => 'Tìm kiếm thẻ...';
-  @override
-  String get createNewTag => 'Tạo thẻ mới';
   @override
   String get newTagTooltip => 'Tạo thẻ mới';
   @override
@@ -2040,20 +1926,13 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get clearSearch => 'Xóa tìm kiếm';
   @override
-  String get tagManagementHeader => 'Quản lý thẻ';
-  @override
   String get tagsCreated => 'thẻ đã tạo';
-  @override
-  String get tagManagementDescription =>
-      'Nhấn vào thẻ để xem tất cả tệp có gắn thẻ đó. Sử dụng các nút bên phải để thay đổi màu hoặc xóa thẻ.';
   @override
   String get sortTags => 'Sắp xếp thẻ';
   @override
   String get sortByAlphabet => 'Theo bảng chữ cái';
   @override
   String get sortByPopular => 'Theo phổ biến';
-  @override
-  String get listViewMode => 'Chế độ danh sách';
   @override
   String get gridViewMode => 'Chế độ lưới';
   @override
@@ -2063,13 +1942,9 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get nextPage => 'Trang sau';
   @override
-  String get page => 'Trang';
-  @override
   String get firstPage => 'Trang đầu';
   @override
   String get lastPage => 'Trang cuối';
-  @override
-  String get clickToViewFiles => 'Nhấn để xem tệp';
   @override
   String get changeTagColor => 'Thay đổi màu sắc';
   @override
@@ -2116,14 +1991,10 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get tagName => 'Tên thẻ';
   @override
-  String get enterNewTagName => 'Nhập tên thẻ mới...';
-  @override
   String tagAlreadyExists(String tagName) => 'Thẻ "$tagName" đã tồn tại';
   @override
   String tagCreatedSuccessfully(String tagName) =>
       'Đã tạo thẻ "$tagName" thành công';
-  @override
-  String get errorCreatingTag => 'Lỗi khi tạo thẻ: ';
   @override
   String get tagsSavedSuccessfully => 'Đã lưu thay đổi thẻ thành công';
   @override
@@ -2136,19 +2007,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get openingFolder => 'Opening folder: ';
   @override
   String get folderNotFound => 'Thư mục không tìm thấy: ';
-  @override
-  String get refreshTags => 'Làm mới tags';
-  @override
-  String tagsRefreshed(int count) => 'Đã làm mới tags - $count tags đã tải';
-  @override
-  String get tagManagementInfoTitle => 'Thông tin quản lý thẻ';
-  @override
-  String get tagManagementInfoDescription =>
-      'Màn hình này cho phép bạn quản lý các thẻ cho tệp và thư mục.\n\n'
-      '• Xem tất cả thẻ\n'
-      '• Tìm kiếm thẻ\n'
-      '• Sắp xếp thẻ theo tên hoặc độ phổ biến\n'
-      '• Xem các tệp được gắn thẻ';
   @override
   String removeTagsFromFilesTitle(int count) => 'Xóa thẻ khỏi $count tệp';
   @override
@@ -2175,26 +2033,16 @@ class VietnameseLocalizations implements AppLocalizations {
   // Storage locations
   @override
   String get local => 'Cục bộ';
-  @override
-  String get networks => 'Mạng';
 
   // File operations related to networks
   @override
   String get download => 'Tải xuống';
-  @override
-  String get downloadFile => 'Tải tệp xuống';
   @override
   String get selectDownloadLocation => 'Chọn vị trí lưu tệp:';
   @override
   String get selectFolder => 'Chọn thư mục';
   @override
   String get browse => 'Duyệt...';
-  @override
-  String get upload => 'Tải lên';
-  @override
-  String get uploadFile => 'Tải tệp lên';
-  @override
-  String get selectFileToUpload => 'Chọn tệp để tải lên:';
   @override
   String get create => 'Tạo';
   @override
@@ -2215,15 +2063,10 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get databaseStorageEnabled =>
       'Đang sử dụng SQLite cho lưu trữ cơ sở dữ liệu hiệu quả';
-  @override
-  String get objectBoxStorage =>
-      'Đang sử dụng SQLite cho lưu trữ cơ sở dữ liệu hiệu quả'; // Legacy
 
   // Cloud sync
   @override
   String get cloudSync => 'Đồng bộ hóa đám mây';
-  @override
-  String get enableCloudSync => 'Bật đồng bộ hóa đám mây';
   @override
   String get cloudSyncDescription => 'Đồng bộ hóa thẻ và tùy chọn lên đám mây';
   @override
@@ -2231,28 +2074,15 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get syncFromCloud => 'Đồng bộ từ đám mây';
   @override
-  String get cloudSyncEnabled => 'Thẻ và tùy chọn sẽ được đồng bộ lên đám mây';
-  @override
-  String get cloudSyncDisabled => 'Đồng bộ hóa đám mây đang tắt';
-  @override
   String get syncToCloudSuccess => 'Đã đồng bộ lên đám mây thành công';
   @override
-  String get syncToCloudFailed => 'Không thể đồng bộ lên đám mây';
-  @override
   String get syncFromCloudSuccess => 'Đã đồng bộ từ đám mây thành công';
-  @override
-  String get syncFromCloudFailed => 'Không thể đồng bộ từ đám mây';
-  @override
-  String get enableDatabaseForCloud =>
-      'Bật cơ sở dữ liệu SQLite để sử dụng đồng bộ đám mây';
   @override
   String get backupAndSync => 'Sao lưu & Đồng bộ';
   @override
   String get chooseCloudSyncFolder => 'Chọn thư mục đồng bộ';
   @override
   String get cloudBackupNotFound => 'Không tìm thấy bản sao lưu đồng bộ';
-  @override
-  String get cloudProvider => 'Dịch vụ cloud';
   @override
   String get cloudProviderNotConfigured =>
       'Bản build này chưa cấu hình OAuth client ID cho dịch vụ đó';
@@ -2261,8 +2091,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get localSyncFolderDescription =>
       'Ghi file sao lưu vào thư mục mà ứng dụng đồng bộ trên máy đang theo dõi';
-  @override
-  String get openingBrowserToSignIn => 'Đang mở trình duyệt để đăng nhập...';
   @override
   String connectedAsAccount(String account) => 'Đã kết nối: $account';
   @override
@@ -2322,8 +2150,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get recentTags => 'Thẻ gần đây';
   @override
-  String get selectedTags => 'Thẻ đã chọn:';
-  @override
   String batchAddTags(int count) => 'Thêm thẻ cho $count tệp';
   @override
   String get applyingChanges => 'Đang áp dụng thay đổi...';
@@ -2337,10 +2163,6 @@ class VietnameseLocalizations implements AppLocalizations {
     return msg;
   }
 
-  @override
-  String get tagSuggestions => 'Gợi ý thẻ';
-  @override
-  String get advancedDatabaseSettings => 'Cài đặt cơ sở dữ liệu nâng cao';
   @override
   String get noTagsFound => 'Không tìm thấy thẻ nào';
   @override
@@ -2361,69 +2183,21 @@ class VietnameseLocalizations implements AppLocalizations {
 
   // Import/Export
   @override
-  String get importExportDatabase => 'Nhập/Xuất cơ sở dữ liệu';
-  @override
   String get backupRestoreDescription =>
       'Sao lưu và khôi phục thẻ và mối quan hệ tệp tin';
   @override
-  String get exportDatabase => 'Xuất cơ sở dữ liệu';
-  @override
-  String get exportSettings => 'Xuất cài đặt';
-  @override
-  String get importDatabase => 'Nhập cơ sở dữ liệu';
-  @override
-  String get importSettings => 'Nhập cài đặt';
-  @override
   String get resetSettings => 'Đặt lại cài đặt';
-  @override
-  String get exportDescription => 'Lưu thẻ của bạn vào một tệp tin';
-  @override
-  String get importDescription => 'Khôi phục thẻ của bạn từ một tệp tin';
-  @override
-  String get completeBackup => 'Sao lưu toàn bộ';
-  @override
-  String get completeRestore => 'Khôi phục toàn bộ';
-  @override
-  String get exportAllData => 'Xuất tất cả cài đặt và dữ liệu cơ sở dữ liệu';
-  @override
-  String get importAllData => 'Nhập tất cả cài đặt và dữ liệu cơ sở dữ liệu';
 
   // Export/Import messages
   @override
   String get exportSuccess => 'Đã xuất thành công đến: ';
   @override
-  String get exportFailed => 'Xuất không thành công';
-  @override
   String get importSuccess => 'Đã nhập thành công';
-  @override
-  String get importFailed => 'Nhập không thành công hoặc đã hủy';
-  @override
-  String get importCancelled => 'Đã hủy nhập';
-  @override
-  String get errorExporting => 'Lỗi khi xuất: ';
   @override
   String get errorImporting => 'Lỗi khi nhập: ';
   @override
-  String get backupAndRestore => 'Sao lưu & Khôi phục';
-  @override
   String get backupRestoreHint =>
       'Sao lưu thẻ và cài đặt vào file .db (nhanh, mở rộng được), hoặc xuất cài đặt ra JSON (đọc được bằng văn bản).';
-  @override
-  String get exportSqlite => 'Xuất SQLite';
-  @override
-  String get exportSqliteDesc => 'Sao lưu nhanh (.db) — thẻ + cài đặt';
-  @override
-  String get exportJson => 'Xuất JSON';
-  @override
-  String get exportJsonDesc => 'Xuất cài đặt ra JSON có thể đọc được';
-  @override
-  String get importBackup => 'Nhập bản sao lưu';
-  @override
-  String get importBackupDesc => 'Tự động nhận diện file .db hoặc .json';
-  @override
-  String get exporting => 'Đang xuất...';
-  @override
-  String get importing => 'Đang nhập...';
   @override
   String get sharedPreferences => 'SharedPreferences';
   @override
@@ -2442,21 +2216,9 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get copied => 'Đã sao chép: ';
   @override
-  String tagsImported(int count) => '$count thẻ đã nhập';
-  @override
-  String settingsRestored(int count) => '$count cài đặt đã khôi phục';
-  @override
-  String get saveBackup => 'Lưu bản sao lưu';
-  @override
-  String get exportPreferencesAsJson => 'Xuất cài đặt ra JSON';
-  @override
   String get exportBackupZip => 'Xuất bản sao lưu ZIP';
   @override
-  String get exportBackupZipDesc => 'Chọn cài đặt và thẻ muốn xuất';
-  @override
   String get importBackupZip => 'Nhập bản sao lưu ZIP';
-  @override
-  String get importBackupZipDesc => 'Chọn phần muốn khôi phục';
   @override
   String get backupSettingsPart => 'Cài đặt';
   @override
@@ -2481,8 +2243,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   // Video thumbnails
   @override
-  String get videoThumbnails => 'Hình thu nhỏ video';
-  @override
   String get thumbnailMode => 'Chế độ tạo';
   @override
   String get videoThumbnailViewportOnly =>
@@ -2503,16 +2263,10 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get thumbnailPosition => 'Vị trí hình thu nhỏ:';
   @override
-  String get generatingAtPosition => 'Đang trích xuất tại';
-  @override
-  String get generatingFast => 'Chế độ nhanh';
-  @override
   String get maxConcurrency => 'Số tác vụ song song';
   @override
   String get maxConcurrencyDescription =>
       'Giá trị cao tạo thumbnail nhanh hơn nhưng tốn nhiều CPU hơn';
-  @override
-  String get percentOfVideo => 'phần trăm của video';
   @override
   String get thumbnailDescription =>
       'Đặt vị trí trong video (tính bằng phần trăm tổng thời lượng) nơi hình thu nhỏ sẽ được trích xuất';
@@ -2542,9 +2296,6 @@ class VietnameseLocalizations implements AppLocalizations {
       'Thời gian tua mỗi lần bấm phím trái/phải. Giữ phím để tua liên tục.';
   @override
   String videoSeekSeconds(int seconds) => '$seconds giây';
-  @override
-  String get seekSpeedDescription =>
-      'Tốc độ nhảy video khi giữ phím tua hoặc nhấn giữ trên thiết bị di động';
   @override
   String get seekSpeedSlow => 'Chậm';
   @override
@@ -2602,19 +2353,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get openVideoInNewWindowDisabled =>
       'Trình phát video sẽ mở trong cửa sổ hiện tại';
-  @override
-  String get thumbnailCache => 'Bộ nhớ đệm hình thu nhỏ';
-  @override
-  String get thumbnailCacheDescription =>
-      'Hình thu nhỏ video được lưu trong bộ nhớ đệm để cải thiện hiệu suất. Nếu hình thu nhỏ xuất hiện lỗi thời hoặc bạn muốn giải phóng dung lượng, bạn có thể xóa bộ nhớ đệm.';
-  @override
-  String get clearThumbnailCache => 'Xóa bộ nhớ đệm hình thu nhỏ';
-  @override
-  String get clearing => 'Đang xóa...';
-  @override
-  String get thumbnailCleared => 'Đã xóa tất cả hình thu nhỏ video';
-  @override
-  String get errorClearingThumbnail => 'Lỗi khi xóa hình thu nhỏ: ';
 
   // New tab
   @override
@@ -2640,12 +2378,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get system => 'Hệ thống';
 
-  // Settings data
-  @override
-  String get settingsData => 'Dữ liệu cài đặt';
-  @override
-  String get viewManageSettings => 'Xem và quản lý dữ liệu cài đặt';
-
   // About app
   @override
   String get aboutApp => 'Thông tin ứng dụng';
@@ -2653,8 +2385,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get appDescription => 'Trình quản lý tệp mạnh mẽ với khả năng gắn thẻ';
   @override
   String get version => 'Phiên bản: 1.0.0';
-  @override
-  String get developer => 'Phát triển bởi CB File Hub - ngtanhung41@gmail.com';
 
   // Empty state
   @override
@@ -2682,8 +2412,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get fileType => 'Loại tệp';
   @override
-  String get fileLastModified => 'Lần cuối sửa';
-  @override
   String get fileAccessed => 'Truy cập lúc';
   @override
   String get propertiesOverview => 'Tổng quan';
@@ -2710,8 +2438,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get propertiesChecksumCopied => 'Đã sao chép checksum';
   @override
-  String get loadingVideo => 'Đang tải video...';
-  @override
   String get errorLoadingImage => 'Lỗi khi tải hình ảnh';
   @override
   String errorLoadingImageWithError(String error) =>
@@ -2726,10 +2452,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get duration => 'Thời lượng';
   @override
   String get resolution => 'Độ phân giải';
-  @override
-  String get createCopy => 'Tạo bản sao';
-  @override
-  String get deleteFile => 'Xóa tệp';
 
   // Folder thumbnails
   @override
@@ -2771,26 +2493,9 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get videoInfo => 'Thông tin video';
   @override
-  String get deleteVideo => 'Xóa video';
-  @override
   String get loadingThumbnails => 'Đang tải thumbnail';
   @override
-  String get deleteVideosConfirm => 'Xóa video?';
-  @override
-  String get deleteConfirmationMessage =>
-      'Bạn có chắc chắn muốn xóa các video đã chọn? Hành động này không thể hoàn tác.';
-  @override
-  String videosSelected(int count) => '$count video đã chọn';
-  @override
-  String videosDeleted(int count) => 'Đã xóa $count video';
-  @override
-  String searchingFor(String query) => 'Tìm kiếm: "$query"';
-  @override
-  String get errorDisplayingVideoInfo => 'Không thể hiển thị thông tin video';
-  @override
   String get searchVideos => 'Tìm kiếm video';
-  @override
-  String get enterVideoName => 'Nhập tên video...';
 
   // Selection and grid
   @override
@@ -2810,44 +2515,19 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get masonryLayout => 'Bố cục Masonry (Pinterest)';
 
-  // File picker dialogs
-  @override
-  String get chooseBackupLocation => 'Chọn vị trí lưu bản sao lưu';
-  @override
-  String get chooseRestoreLocation => 'Chọn tệp sao lưu để khôi phục';
-  @override
-  String get saveSettingsExport => 'Lưu xuất cài đặt';
-  @override
-  String get saveDatabaseExport => 'Lưu xuất cơ sở dữ liệu';
-  @override
-  String get selectBackupFolder => 'Chọn thư mục sao lưu để nhập';
-
   // Sorting
   @override
   String get sort => 'Sắp xếp';
   @override
   String get sortByName => 'Sắp xếp theo tên';
   @override
-  String get sortByPopularity => 'Sắp xếp theo độ phổ biến';
-  @override
   String get sortByRecent => 'Sắp xếp theo gần đây';
   @override
-  String get sortBySize => 'Sắp xếp theo kích thước';
-  @override
   String get sortByDate => 'Sắp xếp theo ngày';
-  @override
-  String get viewModeFeatureComingSoon =>
-      'Chức năng chuyển chế độ xem sẽ được thêm sau';
-  @override
-  String get cannotCreateFileInThisLocation => 'Không thể tạo tệp ở vị trí này';
 
   // Bulk Selection
   @override
-  String get bulkSelect => 'Chọn nhiều';
-  @override
   String get selectAllTags => 'Chọn tất cả';
-  @override
-  String selectAllOnAllPages(int totalCount) => 'Chọn tất cả ($totalCount thẻ)';
   @override
   String get deselectAllTags => 'Bỏ chọn tất cả';
   @override
@@ -2870,49 +2550,8 @@ class VietnameseLocalizations implements AppLocalizations {
       'Không tìm thấy tệp nào có tag "${args['tag']}" trên toàn hệ thống';
 
   @override
-  String noFilesFoundTags(Map<String, String> args) =>
-      'Không tìm thấy tệp nào có các tag ${args['tags']}';
-
-  @override
-  String noFilesFoundTagsGlobal(Map<String, String> args) =>
-      'Không tìm thấy tệp nào có các tag ${args['tags']} trên toàn hệ thống';
-
-  @override
   String noFilesFoundQuery(Map<String, String> args) =>
       'Không tìm thấy kết quả cho "${args['query']}"';
-
-  @override
-  String errorSearchTag(Map<String, String> args) =>
-      'Lỗi khi tìm kiếm theo tag: ${args['error']}';
-
-  @override
-  String errorSearchTagGlobal(Map<String, String> args) =>
-      'Lỗi khi tìm kiếm theo tag trên toàn hệ thống: ${args['error']}';
-
-  @override
-  String errorSearchTags(Map<String, String> args) =>
-      'Lỗi khi tìm kiếm với nhiều tag: ${args['error']}';
-
-  @override
-  String errorSearchTagsGlobal(Map<String, String> args) =>
-      'Lỗi khi tìm kiếm với nhiều tag trên toàn hệ thống: ${args['error']}';
-
-  // Search status
-  @override
-  String searchingTag(Map<String, String> args) =>
-      'Đang tìm kiếm tag "${args['tag']}"...';
-
-  @override
-  String searchingTagGlobal(Map<String, String> args) =>
-      'Đang tìm kiếm tag "${args['tag']}" trên toàn hệ thống...';
-
-  @override
-  String searchingTags(Map<String, String> args) =>
-      'Đang tìm kiếm các tag ${args['tags']}...';
-
-  @override
-  String searchingTagsGlobal(Map<String, String> args) =>
-      'Đang tìm kiếm các tag ${args['tags']} trên toàn hệ thống...';
 
   // Search UI
   @override
@@ -2955,13 +2594,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get searchInSubfolders => 'Tìm trong thư mục con';
-
-  @override
-  String get featureNotImplemented => 'Tính năng sẽ được thêm sau';
-
-  @override
-  String get searchInAllFolders =>
-      'Tìm trong thư mục hiện tại và các thư mục con';
 
   @override
   String get searchInCurrentFolder => 'Chỉ tìm trong thư mục hiện tại';
@@ -3054,10 +2686,6 @@ class VietnameseLocalizations implements AppLocalizations {
       'Để sử dụng ứng dụng mượt mà, vui lòng cấp các quyền sau đây. Bạn có thể bỏ qua và cấp sau trong Cài đặt.';
 
   @override
-  String get storagePermissionRequiredMessage =>
-      'Cần cấp quyền truy cập tất cả files để xem đầy đủ nội dung thư mục. Vui lòng vào Settings > Apps > CB File Hub > Permissions và bật "All files access".';
-
-  @override
   String get storagePhotosPermission => 'Quyền lưu trữ/ảnh';
 
   @override
@@ -3122,90 +2750,16 @@ class VietnameseLocalizations implements AppLocalizations {
   String get grantPermission => 'Cấp quyền';
 
   // Home screen
-  @override
-  String get welcomeToFileManager => 'Chào mừng đến với CB File Hub';
-
-  @override
-  String get welcomeDescription => 'Trợ lý quản lý tệp mạnh mẽ của bạn';
-
-  @override
-  String get quickActions => 'Thao tác nhanh';
 
   @override
   String get browseFiles => 'Duyệt tệp';
-
-  @override
-  String get browseFilesDescription => 'Khám phá các tệp và thư mục cục bộ';
-
-  @override
-  String get manageMedia => 'Quản lý phương tiện';
-
-  @override
-  String get manageMediaDescription => 'Xem hình ảnh và video trong thư viện';
-
-  @override
-  String get tagFiles => 'Gắn thẻ tệp';
-
-  @override
-  String get tagFilesDescription => 'Tổ chức tệp bằng thẻ thông minh';
-
-  @override
-  String get networkAccess => 'Truy cập mạng';
-
-  @override
-  String get networkAccessDescription => 'Duyệt ổ đĩa và chia sẻ mạng';
-
-  @override
-  String get keyFeatures => 'Tính năng chính';
-
-  @override
-  String get fileManagement => 'Quản lý tệp';
-
-  @override
-  String get fileManagementDescription =>
-      'Duyệt và tổ chức tệp một cách dễ dàng';
-
-  @override
-  String get smartTagging => 'Gắn thẻ thông minh';
-
-  @override
-  String get smartTaggingDescription =>
-      'Gắn thẻ tệp để tìm kiếm nhanh như chớp';
-
-  @override
-  String get mediaGallery => 'Thư viện phương tiện';
-
-  @override
-  String get mediaGalleryDescription => 'Thư viện đẹp cho hình ảnh và video';
-
-  @override
-  String get networkSupport => 'Hỗ trợ mạng';
-
-  @override
-  String get networkSupportDescription => 'Truy cập liền mạch vào ổ đĩa mạng';
 
   // Settings screen
   @override
   String get interface => 'Giao diện';
 
   @override
-  String get selectInterfaceTheme => 'Chọn giao diện và màu sắc yêu thích';
-
-  @override
-  String get chooseInterface => 'Chọn giao diện';
-
-  @override
-  String get interfaceDescription => 'Nhiều màu sắc và kiểu dáng khác nhau';
-
-  @override
   String get showFileTags => 'Hiển thị tag của file';
-
-  @override
-  String get showFileTagsDescription =>
-      'Hiển thị các tag của file bên ngoài danh sách file trong tất cả các chế độ xem';
-
-  @override
-  String get showFileTagsToggle => 'Hiển thị tag của file';
 
   @override
   String get showFileTagsToggleDescription =>
@@ -3286,31 +2840,10 @@ class VietnameseLocalizations implements AppLocalizations {
   String get clearTagThumbnails => 'Xóa ảnh thu nhỏ của thẻ';
 
   @override
-  String get tagThumbnailsCleared => 'Đã xóa ảnh thu nhỏ của thẻ';
-
-  @override
   String get documentsRoot => 'Thư mục Documents';
 
   @override
   String get cacheFolder => 'Thư mục cache:';
-
-  @override
-  String get networkThumbnails => 'Thumbnail mạng:';
-
-  @override
-  String get videoThumbnailsCache => 'Thumbnail video:';
-
-  @override
-  String get tempFiles => 'File tạm:';
-
-  @override
-  String get videoLibraryCache => 'Cache thư viện video:';
-
-  @override
-  String get clearVideoLibraryCache => 'Xóa cache thư viện video';
-
-  @override
-  String get videoLibraryCacheCleared => 'Đã xóa cache thư viện video';
 
   @override
   String get notInitialized => 'Chưa khởi tạo';
@@ -3322,45 +2855,7 @@ class VietnameseLocalizations implements AppLocalizations {
   String get cacheInfoUpdated => 'Đã cập nhật thông tin cache';
 
   @override
-  String get clearVideoThumbnailsCache => 'Xóa cache video thumbnails';
-
-  @override
-  String get clearVideoThumbnailsDescription =>
-      'Xóa các thumbnail video đã tạo';
-
-  @override
-  String get clearNetworkThumbnailsCache => 'Xóa cache SMB/network thumbnails';
-
-  @override
-  String get clearNetworkThumbnailsDescription =>
-      'Xóa các thumbnail mạng đã tạo';
-
-  @override
-  String get clearTempFilesCache => 'Xóa các file tạm';
-
-  @override
-  String get clearTempFilesDescription => 'Xóa file tạm từ chia sẻ mạng';
-
-  @override
   String get clearAllCache => 'Xóa tất cả cache';
-
-  @override
-  String get clearAllCacheDescription => 'Xóa tất cả dữ liệu cache';
-
-  @override
-  String get videoCacheCleared => 'Đã xóa cache thumbnails video';
-
-  @override
-  String get networkCacheCleared => 'Đã xóa cache thumbnails mạng';
-
-  @override
-  String get tempFilesCleared => 'Đã xóa các file tạm';
-
-  @override
-  String get allCacheCleared => 'Đã xóa tất cả dữ liệu cache';
-
-  @override
-  String get errorClearingCache => 'Lỗi: ';
 
   // Clipboard actions
   @override
@@ -3375,8 +2870,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get renameFileTitle => 'Đổi tên tệp';
   @override
   String get renameFolderTitle => 'Đổi tên thư mục';
-  @override
-  String currentNameLabel(String name) => 'Tên hiện tại: $name';
   @override
   String get newNameLabel => 'Tên mới';
 
@@ -3431,9 +2924,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String moveItemsToTrashConfirmation(int count, String itemType) =>
       'Chuyển $count $itemType vào thùng rác?';
   @override
-  String get moveItemsToTrashDescription =>
-      'Các mục này sẽ được chuyển vào thùng rác. Bạn có thể khôi phục chúng sau nếu cần.';
-  @override
   String get clearFilter => 'Xóa bộ lọc';
   @override
   String filteredBy(String filter) => 'Lọc theo: $filter';
@@ -3452,11 +2942,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get emptyTrashButton => 'LÀM TRỐNG THÙNG RÁC';
   @override
-  String permanentlyDeleteItemsTitle(int count) => 'Xóa vĩnh viễn $count mục?';
-  @override
-  String get confirmPermanentlyDeleteThese =>
-      'Hành động này không thể hoàn tác. Bạn có chắc chắn muốn xóa vĩnh viễn các mục này?';
-  @override
   String itemRestoredSuccess(String name) => 'Đã khôi phục $name thành công';
   @override
   String failedToRestore(String name) => 'Không thể khôi phục $name';
@@ -3470,8 +2955,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String failedToDeleteFilesCount(int count) => 'Không thể xóa $count tệp';
   @override
-  String failedToDeleteItemsCount(int count) => 'Không thể xóa $count mục';
-  @override
   String errorDeletingItemWithError(String error) => 'Lỗi khi xóa mục: $error';
   @override
   String get trashEmptiedSuccess => 'Đã làm trống thùng rác thành công';
@@ -3480,12 +2963,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String errorEmptyingTrashWithError(String error) =>
       'Lỗi khi làm trống thùng rác: $error';
-  @override
-  String itemsRestoredSuccess(int count) =>
-      'Đã khôi phục thành công $count mục';
-  @override
-  String itemsRestoredWithFailures(int success, int failed) =>
-      'Đã khôi phục $success mục, $failed thất bại';
   @override
   String itemsPermanentlyDeletedCount(int count) =>
       'Đã xóa vĩnh viễn $count mục';
@@ -3499,13 +2976,8 @@ class VietnameseLocalizations implements AppLocalizations {
   String errorDeletingItemsWithError(String error) =>
       'Lỗi khi xóa các mục: $error';
   @override
-  String errorDeletingFilesWithError(String error) =>
-      'Lỗi khi xóa các tệp: $error';
-  @override
   String errorOpeningRecycleBinWithError(String error) =>
       'Lỗi khi mở Thùng rác: $error';
-  @override
-  String get restoreSelected => 'Khôi phục đã chọn';
   @override
   String get deleteSelected => 'Xóa đã chọn';
   @override
@@ -3513,15 +2985,11 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get openRecycleBin => 'Mở Thùng rác';
   @override
-  String get emptyTrashTooltip => 'Làm trống thùng rác';
-  @override
   String get trashIsEmpty => 'Thùng rác trống';
   @override
   String get itemsDeletedWillAppearHere => 'Các mục bạn xóa sẽ hiển thị ở đây';
   @override
   String originalLocation(String path) => 'Vị trí gốc: $path';
-  @override
-  String deletedAt(String date, String size) => 'Đã xóa: $date • $size';
   @override
   String get systemLabel => 'Hệ thống';
   @override
@@ -3576,8 +3044,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get driveGroupOther => 'Khác';
   @override
-  String get driveTapToBrowse => 'Chạm để duyệt';
-  @override
   String get driveRestrictedAccess => 'Truy cập bị hạn chế';
   @override
   String get driveEject => 'Đẩy ra';
@@ -3594,8 +3060,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get driveRename => 'Đổi tên';
   @override
   String get driveRenameTitle => 'Đổi tên volume';
-  @override
-  String get driveRenameHint => 'Nhãn volume';
   @override
   String get driveRenameSuccess => 'Đã đổi tên volume';
   @override
@@ -3693,10 +3157,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String itemsCount(int count) => '$count mục';
   @override
-  String get noActiveTab => 'Không có tab hoạt động';
-  @override
-  String get masonryLayoutName => 'Bố cục Masonry (Pinterest)';
-  @override
   String get undo => 'Hoàn tác';
   @override
   String errorWithMessage(String message) => 'Lỗi: $message';
@@ -3723,9 +3183,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get unableToOpenWithExternalApp =>
       'Không thể mở bằng ứng dụng bên ngoài';
   @override
-  String failedToDisplayImageInformation(String error) =>
-      'Không thể hiển thị thông tin ảnh: $error';
-  @override
   String removedFromAlbum(int count) =>
       'Đã gỡ $count ${count == 1 ? 'ảnh' : 'ảnh'} khỏi album';
   @override
@@ -3743,17 +3200,7 @@ class VietnameseLocalizations implements AppLocalizations {
   String get deletingFiles => 'Đang xóa tệp...';
 
   @override
-  String get deletingItems => 'Đang xóa...';
-
-  @override
-  String get movingItemsToTrash => 'Đang chuyển vào thùng rác...';
-
-  @override
   String get done => 'Xong';
-
-  @override
-  String get regenerateThumbnailsWithNewPosition =>
-      'Tạo lại thumbnail với vị trí mới';
 
   @override
   String get thumbnailPositionUpdated =>
@@ -3768,16 +3215,6 @@ class VietnameseLocalizations implements AppLocalizations {
   // System screen router
   @override
   String get unknownSystemPath => 'Đường dẫn hệ thống không xác định';
-
-  @override
-  String get ftpConnectionRequired => 'Cần kết nối FTP';
-
-  @override
-  String get ftpConnectionDescription =>
-      'Bạn cần kết nối đến máy chủ FTP trước.';
-
-  @override
-  String get goToFtpConnections => 'Đi đến kết nối FTP';
 
   @override
   String get cannotOpenNetworkPath => 'Không thể mở đường dẫn mạng';
@@ -3913,9 +3350,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get startScan => 'Bắt đầu quét';
 
   @override
-  String get foundDevices => 'Tìm thấy';
-
-  @override
   String get scanning => 'Đang quét...';
 
   @override
@@ -3923,9 +3357,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get smbVersion => 'Phiên bản SMB';
-
-  @override
-  String get netbios => 'NetBIOS';
 
   // Network - additional
   @override
@@ -3949,9 +3380,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get noServicesAvailable => 'Không có dịch vụ nào';
   @override
   String get webdavConnections => 'Kết nối WebDAV';
-  @override
-  String errorOpeningTab(String tabName, String error) =>
-      'Lỗi khi mở thẻ cho $tabName: $error';
   @override
   String connectToServiceServer(String serviceName) =>
       'Kết nối đến máy chủ $serviceName';
@@ -4050,14 +3478,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get pleaseEnterHost => 'Vui lòng nhập máy chủ';
   @override
-  String get pleaseEnterPort => 'Vui lòng nhập cổng';
-  @override
-  String get pleaseEnterValidPort => 'Vui lòng nhập số cổng hợp lệ';
-  @override
-  String get connectionMode => 'Chế độ kết nối:';
-  @override
-  String get passive => 'Thụ động';
-  @override
   String get active => 'Chủ động';
   @override
   String get port => 'Cổng';
@@ -4075,8 +3495,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get about => 'Giới thiệu';
 
   // Tab manager
-  @override
-  String get newTabButton => 'Tab mới';
 
   @override
   String get openNewTabToStart => 'Mở tab mới để bắt đầu';
@@ -4092,9 +3510,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get closeAllTabs => 'Đóng tất cả Tab';
-
-  @override
-  String get activeTab => 'Đang mở';
 
   @override
   String get closeTab => 'Đóng tab';
@@ -4147,41 +3562,13 @@ class VietnameseLocalizations implements AppLocalizations {
   String get welcomeTitle => 'Chào mừng đến với CB File Hub';
 
   @override
-  String get welcomeSubtitle => 'Trợ lý quản lý tệp mạnh mẽ của bạn';
-
-  @override
-  String get quickActionsTip =>
-      'Mẹo: Sử dụng các hành động nhanh bên dưới để bắt đầu nhanh chóng';
-
-  @override
-  String get quickActionsHome => 'Hành động nhanh';
-
-  @override
-  String get startHere => 'Bắt đầu tại đây';
-
-  @override
   String get newTabAction => 'Tab mới';
-
-  @override
-  String get newTabActionDesc => 'Mở tab trình duyệt tệp mới';
 
   @override
   String get tagsAction => 'Thẻ';
 
   @override
-  String get tagsActionDesc => 'Tổ chức với thẻ thông minh';
-
-  @override
-  String get imageGalleryTab => 'Thư viện ảnh';
-
-  @override
-  String get videoGalleryTab => 'Thư viện video';
-
-  @override
   String get drivesTab => 'Ổ đĩa';
-
-  @override
-  String get browseTab => 'Duyệt';
 
   @override
   String get documentsTab => 'Tài liệu';
@@ -4193,54 +3580,20 @@ class VietnameseLocalizations implements AppLocalizations {
   String get internalStorage => 'Bộ nhớ trong';
 
   @override
-  String get storagePrefix => 'Bộ nhớ';
-
-  @override
   String get rootFolder => 'Thư mục gốc';
 
   // Video Hub
-  @override
-  String get videoHub => 'Thư viện video';
-
-  @override
-  String get manageYourVideos => 'Quản lý video của bạn';
 
   @override
   String get videos => 'Video';
 
   @override
-  String get videoActions => 'Thao tác video';
-
-  @override
   String get allVideos => 'Tất cả video';
 
-  @override
-  String get browseAllYourVideos => 'Duyệt tất cả video của bạn';
-
-  @override
-  String get videosFolder => 'Thư mục video';
-
-  @override
-  String get openFileManager => 'Mở trình quản lý tệp';
-
-  @override
-  String get videoStatistics => 'Thống kê video';
-
-  @override
-  String get totalVideos => 'Tổng số video';
-
   // Gallery Hub
-  @override
-  String get galleryHub => 'Thư viện ảnh';
-
-  @override
-  String get managePhotosAndAlbums => 'Quản lý ảnh và album của bạn';
 
   @override
   String get images => 'Hình ảnh';
-
-  @override
-  String get galleryActions => 'Thao tác thư viện';
 
   @override
   String get quickAccess => 'Truy cập nhanh';
@@ -4249,59 +3602,10 @@ class VietnameseLocalizations implements AppLocalizations {
   String get thisPC => 'Máy tính này';
 
   @override
-  String get browseAllYourPictures => 'Duyệt tất cả hình ảnh của bạn';
-
-  @override
-  String get browseAllYourPhotos => 'Duyệt tất cả ảnh của bạn';
-
-  @override
-  String get organizeInAlbums => 'Tổ chức trong album';
-
-  @override
-  String get picturesFolder => 'Thư mục ảnh';
-
-  @override
-  String get photosFromCamera => 'Ảnh từ máy ảnh';
-
-  @override
-  String get downloadedFiles => 'Tệp đã tải xuống';
-
-  @override
-  String get downloadedImages => 'Hình ảnh đã tải xuống';
-
-  @override
-  String get featuredAlbums => 'Album nổi bật';
-
-  @override
-  String get personalized => 'Cá nhân hóa';
-
-  @override
-  String get configureFeaturedAlbums => 'Cấu hình Album nổi bật';
-
-  @override
-  String get noFeaturedAlbums => 'Không có Album nổi bật';
-
-  @override
-  String get createSomeAlbumsToSeeThemFeaturedHere =>
-      'Tạo một số album để xem chúng xuất hiện ở đây';
-
-  @override
-  String get removeFromFeatured => 'Xóa khỏi nổi bật';
-
-  @override
-  String get galleryStatistics => 'Thống kê thư viện';
-
-  @override
-  String get totalImages => 'Tổng số hình ảnh';
-
-  @override
   String get albums => 'Album';
 
   @override
   String get allImages => 'Tất cả hình ảnh';
-
-  @override
-  String get camera => 'Máy ảnh';
 
   @override
   String get downloads => 'Tải xuống';
@@ -4324,27 +3628,7 @@ class VietnameseLocalizations implements AppLocalizations {
   String get screenshotSaved => 'Đã lưu ảnh chụp màn hình';
 
   @override
-  String get screenshotSavedAt => 'Ảnh chụp màn hình đã lưu tại';
-
-  @override
   String get screenshotFailed => 'Không thể lưu ảnh chụp màn hình';
-
-  @override
-  String get screenshotSavedToFolder =>
-      'Đã lưu ảnh chụp màn hình vào thư mục Screenshots';
-
-  @override
-  String get openScreenshotFolder => 'Mở thư mục';
-
-  @override
-  String get viewScreenshot => 'Xem';
-
-  @override
-  String get screenshotNotAvailable => 'Chụp màn hình không khả dụng';
-
-  @override
-  String get screenshotNotAvailableMessage =>
-      'Chưa chụp được khung hình này. Vui lòng đợi video tải xong rồi thử lại.';
 
   @override
   String get screenshotFileNotFound => 'Không tìm thấy file ảnh';
@@ -4355,9 +3639,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get screenshotErrorOpeningFolder => 'Lỗi mở thư mục';
-
-  @override
-  String get closeAction => 'Đóng';
 
   @override
   String get pipOverlayEnabled => 'Đã bật PiP overlay trong ứng dụng';
@@ -4382,13 +3663,7 @@ class VietnameseLocalizations implements AppLocalizations {
   String get videoLibrary => 'Thư Viện Video';
 
   @override
-  String get videoLibraries => 'Thư Viện Video';
-
-  @override
   String get createVideoLibrary => 'Tạo Thư Viện Video';
-
-  @override
-  String get editVideoLibrary => 'Chỉnh Sửa Thư Viện';
 
   @override
   String get deleteVideoLibrary => 'Xóa Thư Viện Video';
@@ -4424,28 +3699,10 @@ class VietnameseLocalizations implements AppLocalizations {
   String get noImageSources => 'Chưa có nguồn ảnh nào';
 
   @override
-  String get filterByTags => 'Lọc Theo Thẻ';
-
-  @override
-  String get clearTagFilter => 'Xóa Bộ Lọc';
-
-  @override
-  String get recentVideos => 'Video Gần Đây';
-
-  @override
   String get videoHubTitle => 'Trung Tâm Video';
 
   @override
   String get videoHubWelcome => 'Quản lý thư viện video của bạn';
-
-  @override
-  String get manageVideoLibraries => 'Quản Lý Thư Viện Video';
-
-  @override
-  String get videoCount => 'Số Lượng Video';
-
-  @override
-  String get scanForVideos => 'Quét Video';
 
   @override
   String get rescanLibrary => 'Quét Lại Thư Viện';
@@ -4464,9 +3721,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get sourceRemoved => 'Đã xóa nguồn thành công';
 
   @override
-  String get selectVideoSource => 'Chọn Thư Mục Nguồn Video';
-
-  @override
   String get videoLibrarySettings => 'Cài Đặt Thư Viện Video';
 
   @override
@@ -4483,9 +3737,6 @@ class VietnameseLocalizations implements AppLocalizations {
 
   @override
   String get libraryCreatedSuccessfully => 'Đã tạo thư viện thành công';
-
-  @override
-  String videoLibraryCount(int count) => '$count thư viện';
 
   @override
   String get libraryCover => 'Ảnh Bìa Thư Viện';
@@ -4520,8 +3771,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get downloadingFile => 'Đang tải tệp...';
   @override
-  String get fileDownloadedSuccess => 'Đã tải tệp thành công';
-  @override
   String get errorDownloadingFile => 'Lỗi khi tải tệp';
   @override
   String get errorTitle => 'Lỗi';
@@ -4555,33 +3804,12 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get folderNameLabel => 'Tên thư mục';
   @override
-  String get fileNameLabel => 'Tên tệp';
-  @override
   String errorCreatingFile(String error) => 'Lỗi tạo tệp: $error';
-  @override
-  String get noFileSelectedForBenchmarking => 'Chưa chọn tệp để đo hiệu năng';
-  @override
-  String benchmarkError(String error) => 'Lỗi benchmark: $error';
-  @override
-  String benchmarkFailed(String error) => 'Benchmark thất bại: $error';
   @override
   String get saveTagToLocalDatabaseFailed =>
       'Không thể lưu thẻ vào cơ sở dữ liệu cục bộ';
   @override
   String saveTagFailed(String error) => 'Không thể lưu thẻ: $error';
-  @override
-  String debugTagsSeeded(int savedCount, int requestedCount) =>
-      'Đã tạo dữ liệu mẫu $savedCount/$requestedCount thẻ';
-  @override
-  String debugTagsSeedFailed(String error) => 'Lỗi tạo dữ liệu thẻ: $error';
-  @override
-  String get debugTagsCleared => 'Đã xóa toàn bộ thẻ';
-  @override
-  String debugTagsClearFailed(String error) => 'Lỗi xóa toàn bộ thẻ: $error';
-  @override
-  String addFolderToAlbumFailed(String error) => 'Lỗi thêm thư mục: $error';
-  @override
-  String addFilesToAlbumFailed(String error) => 'Lỗi thêm tệp: $error';
   @override
   String loadRulesFailed(String error) => 'Lỗi tải rule: $error';
   @override
@@ -4592,9 +3820,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String startFormatFailed(String error) =>
       'Không thể khởi động định dạng ổ đĩa: $error';
-  @override
-  String foundResultsWithTag(int count, String tag) =>
-      'Đã tìm thấy $count kết quả với tag "$tag"';
 
   // AI Agent
   @override
@@ -4603,35 +3828,21 @@ class VietnameseLocalizations implements AppLocalizations {
   String get aiSearchAgentDescription =>
       'Cấu hình nhà cung cấp AI để tìm kiếm tệp thông minh';
   @override
-  String get aiProvider => 'Nhà cung cấp AI';
-  @override
-  String get aiProviders => 'Nhà cung cấp AI';
-  @override
   String get addProvider => 'Thêm nhà cung cấp';
   @override
   String get editProvider => 'Sửa nhà cung cấp';
   @override
   String get deleteProvider => 'Xóa nhà cung cấp';
   @override
-  String get providerPreset => 'Mẫu nhà cung cấp';
-  @override
-  String get selectProviderPreset => 'Chọn mẫu nhà cung cấp';
-  @override
   String get providerName => 'Tên nhà cung cấp';
   @override
   String get apiType => 'Loại API';
-  @override
-  String get authMode => 'Xác thực';
   @override
   String get defaultModel => 'Mô hình mặc định';
   @override
   String get apiKey => 'Khóa API';
   @override
-  String get codexOauth => 'Codex OAuth';
-  @override
   String get endpointUrl => 'URL Endpoint';
-  @override
-  String get modelName => 'Tên mô hình';
   @override
   String get openAiCompatible => 'Tương thích OpenAI';
   @override
@@ -4653,21 +3864,7 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get aiConnectionFailed => 'Kết nối thất bại';
   @override
-  String get enableAiSearch => 'Bật tìm kiếm AI';
-  @override
-  String get defaultSearchScope => 'Phạm vi tìm kiếm mặc định';
-  @override
-  String get maxContentReadSize => 'Kích thước đọc nội dung tối đa';
-  @override
-  String get providerEnabled => 'Nhà cung cấp đã bật';
-  @override
-  String get providerDisabled => 'Nhà cung cấp đã tắt';
-  @override
-  String get providerPriority => 'Độ ưu tiên';
-  @override
   String get advancedSettings => 'Cài đặt nâng cao';
-  @override
-  String get testingConnection => 'Đang kiểm tra kết nối...';
   @override
   String get codexOauthDescription =>
       'Dùng phiên đăng nhập Codex/ChatGPT trên máy thay vì khóa API thô.';
@@ -4692,23 +3889,11 @@ class VietnameseLocalizations implements AppLocalizations {
 
   // AI Chat
   @override
-  String get aiChat => 'AI Chat';
-  @override
   String get askAiToFindFiles => 'Hỏi AI để tìm tệp...';
   @override
   String get sendMessage => 'Gửi';
   @override
-  String get clearChat => 'Xóa cuộc trò chuyện';
-  @override
-  String get searchScope => 'Phạm vi tìm kiếm';
-  @override
   String get currentFolder => 'Thư mục hiện tại';
-  @override
-  String get recursiveSearch => 'Tìm kiếm đệ quy';
-  @override
-  String get aiTaggedFiles => 'Tệp có nhãn';
-  @override
-  String get allDrives => 'Tất cả ổ đĩa';
   @override
   String get findingFiles => 'Đang tìm tệp...';
   @override
@@ -4717,10 +3902,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get aiSearchResults => 'Kết quả tìm kiếm AI';
   @override
   String get retryMessage => 'Thử lại';
-  @override
-  String get providerFallback => 'Đang thử nhà cung cấp tiếp theo...';
-  @override
-  String get allProvidersFailed => 'Tất cả nhà cung cấp AI đều thất bại';
   @override
   String get setupAiProvider => 'Cài đặt nhà cung cấp AI trong Cài đặt';
   @override
@@ -4765,16 +3946,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String localModelReady(String modelName) =>
       'Đã cài xong $modelName, sẵn sàng sử dụng';
   @override
-  String get relevanceScore => 'Độ phù hợp';
-  @override
-  String get aiExplanation => 'Giải thích AI';
-  @override
-  String get aiSearchMode => 'Tìm kiếm AI';
-  @override
-  String get switchToAiSearch => 'Chuyển sang tìm kiếm AI';
-  @override
-  String get switchToNormalSearch => 'Chuyển sang tìm kiếm thường';
-  @override
   String get aiChatTab => 'AI Chat';
   @override
   String get suggestRecentPhotos => 'Tìm ảnh gần đây';
@@ -4784,8 +3955,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get suggestTaggedFiles => 'Tệp có nhãn là...';
   @override
   String get fetchModels => 'Lấy danh sách mô hình';
-  @override
-  String get fetchingModels => 'Đang lấy danh sách mô hình...';
   @override
   String get loadingModels => 'Đang tải mô hình...';
   @override
@@ -4811,10 +3980,6 @@ class VietnameseLocalizations implements AppLocalizations {
   // CB Agent rebrand
   @override
   String get cbAgent => 'CB Agent';
-  @override
-  String get cbAgentTitle => 'CB Agent';
-  @override
-  String get cbAgentSubtitle => 'Trợ lý AI tích hợp trong CB File Hub';
 
   // Disk Cleaner (CB Agent skill)
   @override
@@ -4826,10 +3991,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get diskCleanerScanTitle => 'Quét tệp rác';
   @override
   String get diskCleanerScanRunning => 'Đang quét...';
-  @override
-  String get diskCleanerScanDone => 'Quét xong';
-  @override
-  String get diskCleanerCleanTitle => 'Dọn tệp rác';
   @override
   String get diskCleanerCleanDone => 'Dọn xong';
   @override
@@ -4866,10 +4027,6 @@ class VietnameseLocalizations implements AppLocalizations {
       'Hoàn tất bước dọn/xem lại hiện tại trước khi hỏi AI.';
   @override
   String diskCleanerAiReviewProgress(int percent) => 'AI $percent%';
-  @override
-  String get diskCleanerDashboardTitle => 'Tổng quan';
-  @override
-  String get diskCleanerDashboardHint => 'Bấm một thẻ để xem chi tiết và lọc.';
   @override
   String get diskCleanerDashboardHeavyFolders => 'Thư mục nặng';
   @override
@@ -4946,8 +4103,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerPermanentDelete => 'Xóa vĩnh viễn';
   @override
-  String get diskCleanerSelectCategories => 'Chọn danh mục';
-  @override
   String get diskCleanerSelectDrives => 'Chọn ổ đĩa';
   @override
   String get diskCleanerScanAgain => 'Quét lại';
@@ -5005,10 +4160,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get diskCleanerPermanentDeleteLabel => 'Xóa vĩnh viễn';
   @override
   String get diskCleanerRecycleBinLabel => 'Thùng rác';
-  @override
-  String get diskCleanerDeletingItems => 'Đang xóa các mục...';
-  @override
-  String get diskCleanerReviewMode => 'Chế độ xem lại';
   @override
   String get diskCleanerBackToResults => 'Quay lại kết quả';
   @override
@@ -5100,12 +4251,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String diskCleanerDriveFree(String label, String size) =>
       '$label  còn trống $size';
   @override
-  String diskCleanerFilesCount(int count) => '$count tệp';
-  @override
-  String diskCleanerDirsCount(int count) => '$count thư mục';
-  @override
-  String get diskCleanerStarting => 'Đang bắt đầu...';
-  @override
   String diskCleanerDriveSummary(String path, String size, int count) =>
       '$path  $size  •  $count tệp';
   @override
@@ -5141,12 +4286,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get diskCleanerFullScanFallback =>
       'Không thể quét phần thay đổi — đã quét lại toàn bộ ổ đĩa';
   @override
-  String get diskCleanerOldLargeTitle =>
-      'Tệp và thư mục lớn, lâu không hoạt động';
-  @override
-  String get diskCleanerOldLargeSubtitle =>
-      'Chỉ là gợi ý để xem xét. Dấu thời gian hệ thống không khẳng định mục đó không còn được dùng.';
-  @override
   String get diskCleanerOldLargeAll => 'Tất cả';
   @override
   String get diskCleanerOldLargeFiles => 'Tệp';
@@ -5155,11 +4294,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String diskCleanerOldLargeLastActivity(String date) =>
       'Gợi ý hoạt động gần nhất: $date';
-  @override
-  String get diskCleanerOldLargeReviewOnly => 'Chỉ xem xét';
-  @override
-  String get diskCleanerOldLargeEmpty =>
-      'Không tìm thấy tệp hoặc thư mục lớn nào lâu không hoạt động.';
   @override
   String diskCleanerScanningPath(String path) => 'Đang quét $path';
   @override
@@ -5172,8 +4306,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerAiPanelUnavailable =>
       'Bảng AI không khả dụng trong ngữ cảnh này';
-  @override
-  String get diskCleanerAskAgentAboutThis => 'Hỏi CB Agent về mục này';
   @override
   String get diskCleanerAiDeleteAnalysisIntro =>
       'Hãy phân tích xem tôi có nên xóa tệp hoặc thư mục này không:';
@@ -5211,8 +4343,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String diskCleanerAgentFoundJunk(int count, String size) =>
       'CB Agent tìm thấy $count mục rác ($size)';
-  @override
-  String diskCleanerAndMoreItems(int count) => '... và $count mục khác';
   @override
   String diskCleanerSelectedBytes(String size, String total) =>
       'Đã chọn: $size / $total';
@@ -5269,8 +4399,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerQuickCleanHint =>
       'Tệp tạm cũ, bộ nhớ đệm của trình duyệt và ứng dụng, báo cáo lỗi. Ứng dụng sẽ tự tạo lại khi cần.';
-  @override
-  String get diskCleanerQuickCleanButton => 'Dọn nhanh';
   @override
   String get diskCleanerQuickCleanNothing =>
       'Hiện không có mục nào an toàn để dọn';
@@ -5671,26 +4799,11 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsLargeThresholdLabel => 'Ứng dụng lớn';
   @override
-  String get cleanerAppsStaleThresholdLabel => 'Lâu chưa thấy';
-  @override
   String cleanerAppsDays(int days) => '$days ngày';
-  @override
-  String get cleanerAppsSummaryFootprint => 'Dung lượng đã xác nhận';
   @override
   String get cleanerAppsSummaryAttention => 'Nên xem lại';
   @override
-  String get cleanerAppsSummaryLarge => 'Ứng dụng lớn';
-  @override
-  String get cleanerAppsSummaryStale => 'Lâu chưa thấy mở';
-  @override
   String get cleanerAppsSummaryCleanable => 'Cache có thể dọn';
-  @override
-  String cleanerAppsThresholdAtLeast(String size) => 'Từ $size trở lên';
-  @override
-  String cleanerAppsNotSeenForDays(int days) =>
-      'Không ghi nhận lần mở trong $days ngày';
-  @override
-  String get cleanerAppsReviewableCache => 'Có thể xem lại an toàn';
   @override
   String cleanerAppsShowingCount(int count) => 'Đang hiển thị $count ứng dụng';
   @override
@@ -5698,33 +4811,16 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsUnknown => 'Không rõ';
   @override
-  String cleanerAppsLastOpened(String date) => 'Thấy mở gần nhất: $date';
-  @override
   String cleanerAppsNotOpenedForDays(int days) => '$days ngày chưa mở';
-  @override
-  String get cleanerAppsUsageUnknownCompact => 'Chưa có dữ liệu mở';
   @override
   String get cleanerAppsAttentionBadge => 'Nên xem';
   @override
   String get cleanerAppsViewOptions => 'Tùy chọn hiển thị';
   @override
-  String cleanerAppsUsageEvidence(String source, String confidence) =>
-      '$source • $confidence';
-  @override
-  String cleanerAppsPossibleSize(String size) => 'Có thể thuộc app: $size';
-  @override
-  String cleanerAppsCleanableAmount(String size) => 'Có thể dọn: $size';
-  @override
-  String get cleanerAppsDetails => 'Chi tiết ứng dụng';
-  @override
-  String get cleanerAppsUsageEvidenceLabel => 'Bằng chứng sử dụng';
-  @override
   String get cleanerAppsSelectApp =>
       'Chọn một ứng dụng để xem dung lượng lưu trữ.';
   @override
   String get cleanerAppsConfirmedFootprint => 'Đã xác nhận';
-  @override
-  String get cleanerAppsPossibleFootprint => 'Có thể thuộc app';
   @override
   String get cleanerAppsStorageBreakdown => 'Phân bổ dung lượng';
   @override
@@ -5733,9 +4829,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsSharedFolders =>
       'Thư mục lớn dùng chung / chưa xác định';
-  @override
-  String get cleanerAppsSharedFoldersDescription =>
-      'Các thư mục này không được gán cho riêng một ứng dụng và không bao giờ được chọn để dọn.';
   @override
   String get cleanerAppsOpenFolder => 'Mở thư mục';
   @override
@@ -5792,10 +4885,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String cleanerAppsInstalledOrUpdated(String date) =>
       'Đã cài hoặc cập nhật: $date';
   @override
-  String get cleanerAppsSourceWin32 => 'Ứng dụng Win32';
-  @override
-  String get cleanerAppsSourceStore => 'Ứng dụng Microsoft Store';
-  @override
   String get cleanerAppsMeasurementMeasured => 'Đã đo';
   @override
   String get cleanerAppsMeasurementEstimated => 'Windows ước tính';
@@ -5809,14 +4898,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get cleanerAppsAttributionPossible => 'Có thể thuộc app';
   @override
   String get cleanerAppsAttributionShared => 'Dùng chung';
-  @override
-  String get cleanerAppsUsageUserAssist => 'Lịch sử mở của Windows';
-  @override
-  String get cleanerAppsUsagePrefetch => 'Windows Prefetch';
-  @override
-  String get cleanerAppsConfidenceHigh => 'Độ tin cậy cao';
-  @override
-  String get cleanerAppsConfidenceMedium => 'Độ tin cậy trung bình';
   @override
   String get cleanerAppsStorageInstall => 'Thư mục cài đặt';
   @override
@@ -5980,9 +5061,6 @@ class VietnameseLocalizations implements AppLocalizations {
   ) =>
       '$count thư mục ($size) sẽ được chuyển vào $destination. Bạn có thể khôi phục lại từ đó.';
   @override
-  String cleanerLeftoversCleaned(String size, String destination) =>
-      'Đã chuyển $size vào $destination. Dung lượng chỉ được giải phóng khi bạn dọn sạch nó.';
-  @override
   String get cleanerLeftoversSelectAll => 'Chọn tất cả';
   @override
   String get cleanerLeftoversColumnFolder => 'Thư mục';
@@ -6016,9 +5094,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get localAiAdvisor => 'Trợ lý AI nội bộ';
   @override
-  String get localAiAdvisorDescription =>
-      'Gợi ý dọn dẹp trên thiết bị với mô hình Gemma 4 của bạn';
-  @override
   String get huggingFaceToken => 'Token Hugging Face';
   @override
   String get huggingFaceTokenHint =>
@@ -6030,8 +5105,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get clearToken => 'Xóa Token';
   @override
-  String get browseModels => 'Duyệt mô hình';
-  @override
   String get installedModels => 'Mô hình đã cài đặt';
   @override
   String get noModelsInstalled => 'Chưa cài đặt mô hình nào';
@@ -6042,17 +5115,11 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get selectActiveModel => 'Đặt làm mặc định';
   @override
-  String get modelInstalling => 'Đang cài đặt mô hình...';
-  @override
-  String get modelInstalled => 'Đã cài đặt mô hình thành công';
-  @override
   String get modelUninstalled => 'Đã gỡ cài đặt mô hình';
   @override
   String get downloadProgress => 'Tiến trình tải xuống';
   @override
   String get noTokenSet => 'Chưa đặt token';
-  @override
-  String get setTokenFirst => 'Đặt token Hugging Face trước';
   @override
   String get openLocation => 'Mở vị trí';
   @override
@@ -6235,9 +5302,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get vpAdvancedControls => 'Điều khiển nâng cao';
   @override
   String get vpAudioTracks => 'Rãnh âm thanh';
-  @override
-  String get vpAudioTracksStub =>
-      'Tính năng chọn rãnh âm thanh sẽ được thêm vào đây.';
   @override
   String get vpSubtitles => 'Phụ đề';
   @override
@@ -6754,54 +5818,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get albumDynamicSmartDesc =>
       'Nội dung được xác định bởi Quy tắc tự động. Không lưu tệp một cách cố định.';
   @override
-  String get albumAddingFilesToAlbum => 'Đang thêm tệp vào album...';
-  @override
-  String get albumSearchAndSelect => 'Tìm và chọn ảnh';
-  @override
-  String get albumSearchForImages => 'Tìm ảnh...';
-  @override
-  String albumSelectedOfTotal(int selected, int total) =>
-      'Đã chọn $selected / $total';
-  @override
-  String get albumDeselectAllCaps => 'Bỏ chọn tất cả';
-  @override
-  String get albumLoadingImages => 'Đang tải ảnh...';
-  @override
-  String get albumNoImagesFound => 'Không tìm thấy ảnh';
-  @override
-  String get albumTryDifferentSearch => 'Thử một từ khóa khác';
-  @override
-  String albumAddNImages(int count) => 'Thêm $count ảnh';
-  @override
-  String get albumAddFolderToAlbum => 'Thêm thư mục vào album';
-  @override
-  String get albumAddAllFromFolder =>
-      'Thêm tất cả ảnh từ thư mục này vào album?';
-  @override
-  String albumFolderName(String name) => 'Thư mục: $name';
-  @override
-  String get albumIncludeSubfolders => 'Bao gồm ảnh từ thư mục con';
-  @override
-  String get albumAddFolderButton => 'Thêm thư mục';
-  @override
-  String get albumAddingFolder => 'Đang thêm thư mục vào album...';
-  @override
-  String albumImagesCountShort(int count) => '$count ảnh';
-  @override
-  String get albumNoImagesShort => 'Không có ảnh';
-  @override
-  String get albumCounting => 'Đang đếm...';
-  @override
-  String get albumGoUp => 'Lên một cấp';
-  @override
-  String get albumSelectFolderTitle => 'Chọn thư mục';
-  @override
-  String get albumNoFoldersFound => 'Không tìm thấy thư mục';
-  @override
-  String albumCurrentFolder(String name) => 'Hiện tại: $name';
-  @override
-  String get albumAddThisFolder => 'Thêm thư mục này';
-  @override
   String ivShareFailed(String error) => 'Không thể chia sẻ ảnh: $error';
   @override
   String get ivPrintSent => 'Đã gửi ảnh tới máy in';
@@ -7040,18 +6056,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String dbPageOf(int page, int total) => 'Trang $page / $total';
   @override
-  String get faNoData => 'Không có dữ liệu';
-  @override
-  String get faShowInHub => 'Hiện album nổi bật trong Trung tâm thư viện ảnh';
-  @override
-  String get faAutoSelect => 'Tự động chọn album gần đây';
-  @override
-  String get faAutoSelectDesc => 'Tự động làm nổi bật các album gần đây nhất';
-  @override
-  String get faMax => 'Số album nổi bật tối đa';
-  @override
-  String get faManual => 'Chọn album nổi bật thủ công';
-  @override
   String get laNoTokenInClipboard => 'Không tìm thấy token trong bộ nhớ tạm';
   @override
   String get laRemoveModelConfirm => 'Gỡ mô hình này khỏi thiết bị?';
@@ -7103,25 +6107,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get tagAddChildHint => 'Thêm tag con... (phân tách bằng dấu phẩy)';
   @override
-  String get tagQuickPicks => 'Chọn nhanh';
-  @override
-  String get tagQuickPicksDesc => 'Chọn từ các tag phổ biến và dùng gần đây';
-  @override
-  String get tagBrowseTreeDesc =>
-      'Duyệt cây tag — mở rộng tag cha để chọn tag con.';
-  @override
-  String get tagSearchTitle => 'Tìm kiếm theo tag';
-  @override
-  String get tagSearchInputLabel => 'Nhập tag để tìm kiếm';
-  @override
-  String get tagSearchInputHint => 'Ví dụ: important, work, personal';
-  @override
-  String get tagSearchGlobal => 'Tìm kiếm toàn cục';
-  @override
-  String get tagSearchGlobalDesc => 'Tìm kiếm bất kỳ đâu trên thiết bị của bạn';
-  @override
-  String get tagSearchNoTags => 'Không có tag nào hiện có';
-  @override
   String get newMenu => 'Mới';
   @override
   String get customizeMenu => 'Tùy chỉnh...';
@@ -7144,8 +6129,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get dndMoveFailed => 'Di chuyển thất bại';
   @override
-  String get toggleView => 'Chuyển chế độ xem';
-  @override
   String get folderNameLabelShort => 'Tên thư mục';
   @override
   String get vfPickFrame => 'Chọn khung hình từ video';
@@ -7166,8 +6149,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get cfCsvSpreadsheet => 'Bảng tính CSV';
   @override
   String get cfNoTemplates => 'Không có mẫu nào';
-  @override
-  String cfNoResultsFor(String query) => 'Không có kết quả cho "$query"';
   @override
   String cfExtension(String ext) => 'Phần mở rộng: $ext';
   @override
@@ -7964,9 +6945,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get subtitleQueuePauseWhileWatching => 'Tạm dừng khi đang xem video';
   @override
-  String get subtitleQueuePauseWhileWatchingHint =>
-      'Nhường GPU cho trình phát; video đang làm dở sẽ tiếp tục từ chỗ đã dừng.';
-  @override
   String get subtitleQueueScanAll => 'Quét tất cả quy tắc';
   @override
   String get subtitleQueueAddVideos => 'Thêm video';
@@ -8045,8 +7023,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get subtitleRuleIncludeSubfolders => 'Gồm cả thư mục con';
   @override
-  String get subtitleRuleFilters => 'Bộ lọc';
-  @override
   String get subtitleRuleExtensions => 'Loại tệp';
   @override
   String get subtitleRuleExtensionsHint =>
@@ -8067,8 +7043,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get subtitleRuleEmpty =>
       'Chưa có quy tắc. Mỗi quy tắc chọn thư mục hoặc thư viện video và cài đặt phụ đề để tạo.';
-  @override
-  String subtitleRuleSourceCount(int count) => '$count nguồn';
   @override
   String get subtitleRuleModelMissing =>
       'Chưa cài. Hãy tải model trong cài đặt phụ đề AI trước khi chạy hàng đợi.';
@@ -8146,8 +7120,6 @@ class VietnameseLocalizations implements AppLocalizations {
   String get subtitleQueueTechnicalDetails => 'Chi tiết kỹ thuật';
   @override
   String get subtitleQueueResources => 'Tài nguyên Subtitle Queue (ASR + dịch)';
-  @override
-  String get subtitleQueueDisk => 'Ổ đĩa';
   @override
   String subtitleQueueAutoLimit(int count) => 'Tự động: $count video cùng lúc';
   @override

@@ -74,14 +74,6 @@ class CloudBackupRegistry {
   List<CloudBackupProvider> get configuredProviders =>
       providers.where((provider) => provider.isConfigured).toList();
 
-  CloudBackupProvider? byId(String? id) {
-    if (id == null) return null;
-    for (final provider in providers) {
-      if (provider.id == id) return provider;
-    }
-    return null;
-  }
-
   Future<CloudSyncRecord?> lastSync(String providerId) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('$_lastSyncKeyPrefix$providerId');

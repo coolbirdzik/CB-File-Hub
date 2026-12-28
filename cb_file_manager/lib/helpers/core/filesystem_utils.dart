@@ -22,11 +22,8 @@ import 'package:cb_file_manager/helpers/files/windows_file_operations.dart';
 import 'package:cb_file_manager/helpers/tags/file_operation_tags.dart';
 
 import 'io_extensions.dart';
-import 'text_utils.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
 import 'package:cb_file_manager/helpers/files/file_type_registry.dart';
-
-String storageRootPath = "/storage/emulated/0/";
 
 enum Sorting { type, size, date, alpha, typeDate, typeSize }
 
@@ -106,171 +103,6 @@ Future<List<FileSystemEntity>> getFoldersAndFiles(
     return [];
   }
   return sort(files, sortedBy, reverse: reverse);
-}
-
-/// keepHidden: show files that start with .
-Stream<List<FileSystemEntity>> fileStream(
-  String path, {
-  changeCurrentPath = true,
-  Sorting sortedBy = Sorting.type,
-  reverse = false,
-  recursive = false,
-  keepHidden = false,
-}) async* {
-  Directory path0 = Directory(path);
-  List<FileSystemEntity> files = []; // Use list literal
-  try {
-    // Checking if the target directory contains files inside or not!
-    // so that [StreamBuilder] won't emit the same old data if there are
-    // no elements inside that directory.
-    if (path0.listSync(recursive: recursive).isNotEmpty) {
-      if (!keepHidden) {
-        yield* path0
-            .list(recursive: recursive)
-            .transform(
-              StreamTransformer.fromHandlers(
-                handleData: (FileSystemEntity data, sink) {
-                  debugPrint("filsytem_utils -> fileStream: $data");
-                  files.add(data);
-                  sink.add(files);
-                },
-              ),
-            );
-      } else {
-        yield* path0
-            .list(recursive: recursive)
-            .transform(
-              StreamTransformer.fromHandlers(
-                handleData: (FileSystemEntity data, sink) {
-                  debugPrint("filsytem_utils -> fileStream: $data");
-                  if (data.basename().startsWith('.')) {
-                    files.add(data);
-                    sink.add(files);
-                  }
-                },
-              ),
-            );
-      }
-    } else {
-      yield [];
-    }
-  } on FileSystemException {
-    yield [];
-  }
-}
-
-/// search for files and folder in current directory & sub-directories,
-/// and return [File] or [Directory]
-///
-/// [path]: start point
-///
-/// [query]: regex or simple string
-Future<List<FileSystemEntity>> search(
-  String path,
-  String query, {
-  bool matchCase = false,
-  recursive = true,
-  bool hidden = false,
-}) async {
-  int start = DateTime.now().millisecondsSinceEpoch;
-
-  List<FileSystemEntity> entities = await getFoldersAndFiles(
-    path,
-    recursive: recursive,
-    keepHidden: hidden,
-  );
-
-  // Cải thiện cách tìm kiếm để hoạt động tốt hơn với thư mục
-  List<FileSystemEntity> results = entities.where((entity) {
-    // Lấy tên của thực thể mà không bao gồm đường dẫn
-    String name = pathlib.basename(entity.path);
-    String searchQuery = query;
-
-    // Kiểm tra nếu tên chứa truy vấn tìm kiếm
-    bool matches = TextUtils.matchesSearch(name, searchQuery);
-
-    // Log kết quả tìm kiếm để dễ debug
-    if (matches) {
-      debugPrint(
-        "Found matching entity: ${entity.path}, type: ${entity is Directory ? 'Directory' : 'File'}",
-      );
-    }
-
-    return matches;
-  }).toList();
-
-  int end = DateTime.now().millisecondsSinceEpoch;
-  debugPrint(
-    "Search completed in ${end - start} ms, found ${results.length} items (${results.whereType<Directory>().length} directories)",
-  );
-
-  return results;
-}
-
-/// search for files and folder in current directory & sub-directories,
-/// and return [File] or [Directory]
-///
-/// `path`: start point
-/// `query`: regex or simple string
-Stream<List<FileSystemEntity>> searchStream(
-  String path,
-  String query, {
-  bool matchCase = false,
-  recursive = true,
-  bool hidden = false,
-}) async* {
-  yield* fileStream(path, recursive: recursive).transform(
-    StreamTransformer.fromHandlers(
-      handleData: (data, sink) {
-        // Filtering
-        data.retainWhere(
-          (test) => TextUtils.matchesSearch(test.basename(), query),
-        );
-        sink.add(data);
-      },
-    ),
-  );
-}
-
-Future<int> getFreeSpace(String path) async {
-  MethodChannel platform = const MethodChannel('samples.flutter.dev/battery');
-  int freeSpace = await platform.invokeMethod("getFreeStorageSpace");
-  return freeSpace;
-}
-
-/// Create folder by path
-/// * i.e: `.createFolderByPath("/storage/emulated/0/", "folder name" )`
-///
-/// Supply path alone to create by already combined path, or path + filename
-/// to be combined
-Future<Directory> createFolderByPath(String path, {String? folderName}) async {
-  debugPrint("filesystem_utils->createFolderByPath: $folderName @ $path");
-  Directory directory;
-
-  directory = Directory(pathlib.join(path, folderName ?? ''));
-
-  try {
-    if (!directory.existsSync()) {
-      directory.create();
-    } else {
-      throw const FileSystemException("File already exists");
-    }
-    return directory;
-  } catch (e) {
-    throw FileSystemException(e.toString());
-  }
-}
-
-/// This function returns every [Directory] in th path
-List<Directory> splitPathToDirectories(String path) {
-  List<Directory> splittedPath = []; // Use list literal
-  Directory pathDir = Directory(path);
-  splittedPath.add(pathDir);
-  for (int i = 0; i < pathlib.split(path).length; i++) {
-    splittedPath.add(pathDir.parent);
-    pathDir = pathDir.parent;
-  }
-  return splittedPath.reversed.toList();
 }
 
 Future<List<FileSystemEntity>> sort(
@@ -715,9 +547,6 @@ class FileOperations {
   // Getter to check if clipboard has items
   bool get hasClipboardItem => _clipboardItems.isNotEmpty;
 
-  // Getter to check if clipboard operation is cut
-  bool get isClipboardItemCut => _isCut;
-
   // Alias for isClipboardItemCut for more intuitive API
   bool get isCutOperation => _isCut;
 
@@ -727,10 +556,6 @@ class FileOperations {
   // Getter for the clipboard items
   List<FileSystemEntity> get clipboardItems =>
       List.unmodifiable(_clipboardItems);
-
-  // Getter for single clipboard item (for backward compatibility)
-  FileSystemEntity? get clipboardItem =>
-      _clipboardItems.isNotEmpty ? _clipboardItems.first : null;
 
   // Set clipboard with file or folder
   void copyToClipboard(FileSystemEntity entity) {

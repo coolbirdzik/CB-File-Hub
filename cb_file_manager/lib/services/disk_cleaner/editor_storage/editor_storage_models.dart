@@ -341,11 +341,7 @@ enum EditorCleanGroupKind {
   extensionDownloads,
   logs,
   crashReports,
-  missingWorkspaces;
-
-  /// Checked when results arrive. Workspace data of deleted folders can hold
-  /// chat history, so the user opts in.
-  bool get selectedByDefault => this != missingWorkspaces;
+  missingWorkspaces,
 }
 
 /// Targets of one kind in one editor, checked or unchecked together.

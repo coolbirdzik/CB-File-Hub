@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
-import 'thumbnail_queue_manager.dart';
 
 /// A Flutter plugin to access Windows native video thumbnail generation
 /// This uses the Windows thumbnail cache system for efficient thumbnail extraction
@@ -208,92 +207,6 @@ class FcNativeVideoThumbnail {
     ];
 
     return supportedExtensions.contains(extension);
-  }
-
-  /// Generate thumbnail using original video resolution (highest quality)
-  static Future<String?> generateOriginalSizeThumbnail({
-    required String videoPath,
-    required String outputPath,
-    String format = 'png',
-    int? timeSeconds,
-    int quality = 95,
-  }) async {
-    return generateThumbnail(
-      videoPath: videoPath,
-      outputPath: outputPath,
-      width: 0, // 0 = use original resolution
-      format: format,
-      timeSeconds: timeSeconds,
-      quality: quality,
-    );
-  }
-
-  /// Generate thumbnail using percentage of original resolution
-  /// [percentage] should be between 10 and 100 (e.g., 75 = 75% of original size)
-  static Future<String?> generatePercentageThumbnail({
-    required String videoPath,
-    required String outputPath,
-    required int percentage,
-    String format = 'png',
-    int? timeSeconds,
-    int quality = 95,
-  }) async {
-    if (percentage < 10 || percentage > 100) {
-      throw ArgumentError('Percentage must be between 10 and 100');
-    }
-
-    return generateThumbnail(
-      videoPath: videoPath,
-      outputPath: outputPath,
-      width: -percentage, // Negative = use percentage
-      format: format,
-      timeSeconds: timeSeconds,
-      quality: quality,
-    );
-  }
-
-  /// Generate high-quality thumbnail optimized for HD/4K videos
-  static Future<String?> generateHDThumbnail({
-    required String videoPath,
-    required String outputPath,
-    String format = 'png',
-    int? timeSeconds,
-    int quality = 98,
-  }) async {
-    return generateThumbnail(
-      videoPath: videoPath,
-      outputPath: outputPath,
-      width: 1920, // HD width with intelligent scaling
-      format: format,
-      timeSeconds: timeSeconds,
-      quality: quality,
-    );
-  }
-
-  /// A safer method to handle isolate contexts
-  static Future<String?> safeThumbnailGenerate({
-    required String videoPath,
-    required String outputPath,
-    int width = 1024,
-    String format = 'png',
-    int? timeSeconds,
-    int quality = 95,
-  }) async {
-    // Use queue manager to prevent UI blocking
-    return ThumbnailQueueManager().requestThumbnail(
-      videoPath: videoPath,
-      outputPath: outputPath,
-      generator: () => generateThumbnail(
-        videoPath: videoPath,
-        outputPath: outputPath,
-        width: width,
-        format: format,
-        timeSeconds: timeSeconds,
-        quality: quality,
-      ),
-      priority: 10,
-      isVisible: true,
-    );
   }
 
   /// Get video duration in seconds using FFmpeg native library

@@ -90,78 +90,6 @@ class NetworkBrowsingState extends Equatable {
       transferPath = null,
       isTransferring = false;
 
-  /// Loading state
-  const NetworkBrowsingState.loading({
-    this.errorMessage,
-    this.services,
-    Map<String, NetworkServiceBase>? connections,
-    this.lastSuccessfullyConnectedPath,
-    this.currentService,
-    this.currentPath,
-    this.directories,
-    this.files,
-    this.transferProgress,
-    this.transferPath,
-    this.isTransferring = false,
-  }) : isLoading = true,
-       isLoadingMore = false,
-       isConnecting = false,
-       connections = connections ?? const {};
-
-  /// State when connection is in progress
-  const NetworkBrowsingState.connecting({
-    this.errorMessage,
-    this.services,
-    Map<String, NetworkServiceBase>? connections,
-    this.lastSuccessfullyConnectedPath,
-    this.currentService,
-    this.currentPath,
-    this.directories,
-    this.files,
-    this.transferProgress,
-    this.transferPath,
-    this.isTransferring = false,
-  }) : isLoading = false,
-       isLoadingMore = false,
-       isConnecting = true,
-       connections = connections ?? const {};
-
-  /// State when services are loaded
-  const NetworkBrowsingState.servicesLoaded({
-    this.services = const [],
-    Map<String, NetworkServiceBase>? connections,
-    this.lastSuccessfullyConnectedPath,
-    this.currentService,
-    this.currentPath,
-    this.directories,
-    this.files,
-    this.transferProgress,
-    this.transferPath,
-    this.isTransferring = false,
-  }) : isLoading = false,
-       isLoadingMore = false,
-       isConnecting = false,
-       errorMessage = null,
-       connections = connections ?? const {};
-
-  /// State when connected to a service
-  const NetworkBrowsingState.connected({
-    Map<String, NetworkServiceBase>? connections,
-    required this.lastSuccessfullyConnectedPath,
-    this.currentService,
-    this.currentPath,
-    this.directories,
-    this.files,
-    this.transferProgress,
-    this.transferPath,
-    this.isTransferring = false,
-  }) : isLoading = false,
-       isLoadingMore = false,
-       isConnecting = false,
-       errorMessage = null,
-       services = null,
-       connections = connections ?? const {};
-
   /// State when disconnected from a service
   const NetworkBrowsingState.disconnected({
     Map<String, NetworkServiceBase>? connections,
@@ -179,60 +107,6 @@ class NetworkBrowsingState extends Equatable {
        currentPath = null,
        directories = null,
        files = null;
-
-  /// State when a directory is loaded (supports partial loading)
-  const NetworkBrowsingState.directoryLoaded({
-    required this.currentService,
-    required this.currentPath,
-    required this.directories,
-    required this.files,
-    Map<String, NetworkServiceBase>? connections,
-    this.lastSuccessfullyConnectedPath,
-    this.transferProgress,
-    this.transferPath,
-    this.isTransferring = false,
-    this.isLoadingMore = false,
-  }) : isLoading = false,
-       isConnecting = false,
-       errorMessage = null,
-       services = null,
-       connections = connections ?? const {};
-
-  /// State when an error occurs
-  const NetworkBrowsingState.error({
-    required this.errorMessage,
-    this.services,
-    Map<String, NetworkServiceBase>? connections,
-    this.lastSuccessfullyConnectedPath,
-    this.currentService,
-    this.currentPath,
-    this.directories,
-    this.files,
-    this.transferProgress,
-    this.transferPath,
-    this.isTransferring = false,
-  }) : isLoading = false,
-       isLoadingMore = false,
-       isConnecting = false,
-       connections = connections ?? const {};
-
-  /// State when a file transfer is in progress
-  const NetworkBrowsingState.transferring({
-    required this.transferProgress,
-    required this.transferPath,
-    this.services,
-    Map<String, NetworkServiceBase>? connections,
-    this.lastSuccessfullyConnectedPath,
-    this.currentService,
-    this.currentPath,
-    this.directories,
-    this.files,
-  }) : isLoading = false,
-       isLoadingMore = false,
-       isConnecting = false,
-       errorMessage = null,
-       connections = connections ?? const {},
-       isTransferring = true;
 
   /// Helper method to create a copy of the current state with some values changed.
   /// This is often preferred over many named constructors for state updates.

@@ -493,11 +493,6 @@ class SystemScreenRouter {
     );
   }
 
-  /// Checks if a path is a system path
-  static bool isSystemPath(String path) {
-    return path.startsWith('#');
-  }
-
   /// Checks if a path is a network path
   static bool _isNetworkPath(String path) {
     // Basic check for network protocols

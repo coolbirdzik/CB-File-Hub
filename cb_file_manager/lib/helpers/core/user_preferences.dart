@@ -9,18 +9,6 @@ import 'package:cb_file_manager/ui/utils/view_mode_utils.dart';
 import 'package:cb_file_manager/helpers/files/file_browser_options.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:cb_file_manager/helpers/files/directory_picker.dart';
-import 'package:intl/intl.dart';
-import 'package:path/path.dart' as path;
-
-/// Theme mode preference options
-enum ThemePreference {
-  system, // Follow system theme
-  light, // Force light theme
-  dark, // Force dark theme
-}
 
 enum TagThumbnailFitMode { contain, cover }
 
@@ -96,10 +84,6 @@ class UserPreferences {
   DatabaseManager? _databaseManager;
   bool _useDatabaseStorage = true;
 
-  // Stream controller for theme changes
-  final StreamController<ThemeMode> _themeChangeController =
-      StreamController<ThemeMode>.broadcast();
-
   final ValueNotifier<TagThumbnailFitMode> tagThumbnailFitMode =
       ValueNotifier<TagThumbnailFitMode>(TagThumbnailFitMode.contain);
   final ValueNotifier<FileThumbnailFitMode> fileThumbnailFitMode =
@@ -119,9 +103,6 @@ class UserPreferences {
     true,
   );
 
-  // Stream that can be listened to for theme changes
-  Stream<ThemeMode> get themeChangeStream => _themeChangeController.stream;
-
   // Shared preferences keys
   static const String _viewModeKey = 'view_mode';
   static const String _fileBrowserOptionsKey = 'file_browser_options_v1';
@@ -130,10 +111,6 @@ class UserPreferences {
   static const String _sortOptionKey = 'sort_option';
   static const String _gridZoomLevelKey = 'grid_zoom_level';
   static const String _lastFolderKey = 'last_accessed_folder';
-  static const String _imageGalleryThumbnailSizeKey =
-      'image_gallery_thumbnail_size';
-  static const String _videoGalleryThumbnailSizeKey =
-      'video_gallery_thumbnail_size';
   static const String _videoPlayerVolumeKey = 'video_player_volume';
   static const String _videoPlayerMuteKey = 'video_player_mute';
   static const String _videoSeekSpeedKey = 'video_seek_speed';
@@ -144,9 +121,7 @@ class UserPreferences {
   static const int maxVideoKeyboardSeekSeconds = 30;
   static const String _videoWheelActionKey = 'video_wheel_action';
   static const String _drawerPinnedKey = 'drawer_pinned';
-  static const String _themePreferenceKey = 'theme_preference';
   static const String _keySearchTipShown = 'search_tip_shown';
-  static const String _videoThumbnailTimestampKey = 'video_thumbnail_timestamp';
   static const String _videoThumbnailPercentageKey =
       'video_thumbnail_percentage';
   static const String _useDatabaseStorageKey = 'use_database_storage';
@@ -203,16 +178,6 @@ class UserPreferences {
       20; // Smallest thumbnails (up to 20 per row, screen-size dependent)
   static const int defaultGridZoomLevel = 4; // Default (4 per row)
   static const double defaultPreviewPaneWidth = 360.0;
-
-  // Constants for thumbnail sizes
-  static const double minThumbnailSize = 2.0;
-  static const double maxThumbnailSize = 10.0;
-  static const double defaultThumbnailSize = 3.0;
-
-  // Constants for video thumbnail timestamp (in seconds)
-  static const int defaultVideoThumbnailTimestamp = 1;
-  static const int minVideoThumbnailTimestamp = 0;
-  static const int maxVideoThumbnailTimestamp = 60;
 
   // Constants for video thumbnail position (in percentage)
   static const int defaultVideoThumbnailPercentage =
@@ -342,39 +307,6 @@ class UserPreferences {
     return saved;
   }
 
-  /// Check if preferences have been initialized
-  bool isInitialized() {
-    return _initialized;
-  }
-
-  /// Backward-compatible no-op. Preferences are always stored in SQLite.
-  Future<bool> setUseDatabaseStorage(bool useDatabaseStorage) async {
-    // This is now a no-op as we enforce database usage
-    _useDatabaseStorage = true;
-    // We still save the preference for potential future flags or legacy compatibility
-    return await _savePreference<bool>(
-      _useDatabaseStorageKey,
-      _useDatabaseStorage,
-    );
-  }
-
-  /// Backward-compatible no-op. Preferences are always stored in SQLite.
-  Future<bool> setUsingDatabaseStorage(bool useDatabaseStorage) async {
-    return setUseDatabaseStorage(useDatabaseStorage);
-  }
-
-  /// Set whether cloud sync is enabled
-  Future<bool> setCloudSyncEnabled(bool enabled) async {
-    try {
-      _databaseManager ??= DatabaseManager.getInstance();
-      await _databaseManager!.initialize();
-      _databaseManager!.setCloudSyncEnabled(enabled);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Check if we're using database for storage
   bool isUsingDatabaseStorage() {
     return true;
@@ -447,69 +379,6 @@ class UserPreferences {
     return _databaseManager!.deletePreference(key);
   }
 
-  /// Get image gallery thumbnail size (as grid count - higher means smaller thumbnails)
-  Future<double> getImageGalleryThumbnailSize() async {
-    return await _getPreference<double>(
-          _imageGalleryThumbnailSizeKey,
-          defaultValue: defaultThumbnailSize,
-        ) ??
-        defaultThumbnailSize;
-  }
-
-  /// Set image gallery thumbnail size
-  Future<bool> setImageGalleryThumbnailSize(double size) async {
-    // Ensure the size is within bounds
-    double validSize = size.clamp(minThumbnailSize, maxThumbnailSize);
-    return await _savePreference<double>(
-      _imageGalleryThumbnailSizeKey,
-      validSize,
-    );
-  }
-
-  /// Get video gallery thumbnail size (as grid count - higher means smaller thumbnails)
-  Future<double> getVideoGalleryThumbnailSize() async {
-    return await _getPreference<double>(
-          _videoGalleryThumbnailSizeKey,
-          defaultValue: defaultThumbnailSize,
-        ) ??
-        defaultThumbnailSize;
-  }
-
-  /// Set video gallery thumbnail size
-  Future<bool> setVideoGalleryThumbnailSize(double size) async {
-    // Ensure the size is within bounds
-    double validSize = size.clamp(minThumbnailSize, maxThumbnailSize);
-    return await _savePreference<double>(
-      _videoGalleryThumbnailSizeKey,
-      validSize,
-    );
-  }
-
-  /// Get the last accessed folder path with validation
-  Future<String?> getLastAccessedFolder() async {
-    String? folderPath = await _getPreference<String>(_lastFolderKey);
-
-    // Add validation to ensure the folder exists before returning it
-    if (folderPath != null) {
-      try {
-        final directory = Directory(folderPath);
-        // Only return the path if the directory exists and is accessible
-        if (await directory.exists()) {
-          return folderPath;
-        } else {
-          // If directory doesn't exist, clear the preference
-          await _deletePreference(_lastFolderKey);
-          return null;
-        }
-      } catch (e) {
-        // If there's an error, clear the preference
-        await _deletePreference(_lastFolderKey);
-        return null;
-      }
-    }
-    return null;
-  }
-
   /// Save the last accessed folder path with validation
   Future<bool> setLastAccessedFolder(String folderPath) async {
     try {
@@ -522,11 +391,6 @@ class UserPreferences {
     } catch (e) {
       return false;
     }
-  }
-
-  /// Clear the last accessed folder preference
-  Future<bool> clearLastAccessedFolder() async {
-    return await _deletePreference(_lastFolderKey);
   }
 
   bool _pathsEqual(String a, String b) {
@@ -1374,63 +1238,6 @@ class UserPreferences {
     return await _savePreference<bool>(_drawerPinnedKey, isPinned);
   }
 
-  /// Get current theme preference
-  Future<ThemePreference> getThemePreference() async {
-    int themeIndex =
-        await _getPreference<int>(_themePreferenceKey, defaultValue: 0) ?? 0;
-    return ThemePreference.values[themeIndex];
-  }
-
-  /// Get ThemeMode based on theme preference
-  Future<ThemeMode> getThemeMode() async {
-    final preference = await getThemePreference();
-    switch (preference) {
-      case ThemePreference.light:
-        return ThemeMode.light;
-      case ThemePreference.dark:
-        return ThemeMode.dark;
-      case ThemePreference.system:
-        return ThemeMode.system;
-    }
-  }
-
-  /// Save theme preference and notify listeners
-  Future<bool> setThemePreference(ThemePreference preference) async {
-    bool result = await _savePreference<int>(
-      _themePreferenceKey,
-      preference.index,
-    );
-
-    if (result) {
-      // Notify listeners about the theme change
-      final themeMode = await getThemeMode();
-      _themeChangeController.add(themeMode);
-    }
-    return result;
-  }
-
-  /// Get video thumbnail timestamp preference (in seconds)
-  Future<int> getVideoThumbnailTimestamp() async {
-    return await _getPreference<int>(
-          _videoThumbnailTimestampKey,
-          defaultValue: defaultVideoThumbnailTimestamp,
-        ) ??
-        defaultVideoThumbnailTimestamp;
-  }
-
-  /// Save video thumbnail timestamp preference
-  Future<bool> setVideoThumbnailTimestamp(int seconds) async {
-    // Ensure the timestamp is within bounds
-    final validTimestamp = seconds.clamp(
-      minVideoThumbnailTimestamp,
-      maxVideoThumbnailTimestamp,
-    );
-    return await _savePreference<int>(
-      _videoThumbnailTimestampKey,
-      validTimestamp,
-    );
-  }
-
   /// Get video thumbnail position preference (as percentage of video duration)
   Future<int> getVideoThumbnailPercentage() async {
     return await _getPreference<int>(
@@ -1639,249 +1446,6 @@ class UserPreferences {
     return await _getPreference<int>(key, defaultValue: defaultValue);
   }
 
-  /// Export preferences to a JSON file with custom destination
-  Future<String?> exportPreferences({String? customPath}) async {
-    try {
-      // Get all settings
-      final settingsMap = await getAllSettings();
-      final jsonData = jsonEncode(settingsMap);
-
-      String filePath;
-
-      if (customPath != null) {
-        // Use the provided custom path
-        filePath = customPath;
-      } else {
-        // Generate a default path in app documents directory
-        final directory = await getApplicationDocumentsDirectory();
-        final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-        filePath = path.join(
-          directory.path,
-          'cb_file_hub_preferences_$timestamp.json',
-        );
-      }
-
-      // Write to file
-      final file = File(filePath);
-      await file.writeAsString(jsonData);
-
-      return filePath;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /// Import preferences from a JSON file
-  Future<bool> importPreferences() async {
-    try {
-      final picked = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
-
-      if (picked?.path != null) {
-        final file = File(picked!.path!);
-        final jsonString = await file.readAsString();
-        final Map<String, dynamic> preferencesMap = jsonDecode(jsonString);
-
-        for (final key in preferencesMap.keys) {
-          final value = preferencesMap[key];
-          if (value is int) {
-            await _preferences?.setInt(key, value);
-          } else if (value is double) {
-            await _preferences?.setDouble(key, value);
-          } else if (value is bool) {
-            await _preferences?.setBool(key, value);
-          } else if (value is String) {
-            await _preferences?.setString(key, value);
-          }
-        }
-        return true;
-      }
-      return false;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  /// Export all data (preferences and database) to a user-selected location
-  Future<String?> exportAllData() async {
-    try {
-      // Ask user to select export directory
-      String? customDir = await pickDirectoryPath(
-        dialogTitle: 'Select folder to save backup',
-      );
-
-      if (customDir == null) {
-        return null; // User cancelled
-      }
-
-      // Create a directory to store all export files
-      final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-      final exportDirName = 'cb_file_hub_export_$timestamp';
-      final exportDir = Directory(path.join(customDir, exportDirName));
-
-      // Create the directory if it doesn't exist
-      await exportDir.create();
-
-      // Export preferences
-      final Map<String, dynamic> preferencesMap = await getAllSettings();
-      final prefsJsonString = jsonEncode(preferencesMap);
-      final prefsFilePath = path.join(exportDir.path, 'preferences.json');
-      final prefsFile = File(prefsFilePath);
-      await prefsFile.writeAsString(prefsJsonString);
-
-      // Export database
-      bool databaseExported = false;
-      if (_useDatabaseStorage) {
-        _databaseManager ??= DatabaseManager.getInstance();
-        if (_databaseManager!.isInitialized()) {
-          // Get all tags in the system
-          final Map<String, List<String>> tagsData = {};
-          final uniqueTags = await _databaseManager!.getAllUniqueTags();
-
-          // For each tag, get all files with that tag
-          for (final tag in uniqueTags) {
-            final files = await _databaseManager!.findFilesByTag(tag);
-            tagsData[tag] = files;
-          }
-
-          // Create a data structure to export
-          final Map<String, dynamic> exportData = {
-            'tags': tagsData,
-            'exportDate': DateTime.now().toIso8601String(),
-            'version': '1.0',
-          };
-
-          // Convert to JSON
-          final dbJsonString = jsonEncode(exportData);
-          final dbFilePath = path.join(exportDir.path, 'database.json');
-          final dbFile = File(dbFilePath);
-          await dbFile.writeAsString(dbJsonString);
-          databaseExported = true;
-        }
-      }
-
-      // Create a manifest file
-      final manifestData = {
-        'exportDate': DateTime.now().toIso8601String(),
-        'version': '1.0',
-        'components': {'preferences': true, 'database': databaseExported},
-      };
-
-      final manifestJsonString = jsonEncode(manifestData);
-      final manifestFilePath = path.join(exportDir.path, 'manifest.json');
-      final manifestFile = File(manifestFilePath);
-      await manifestFile.writeAsString(manifestJsonString);
-
-      return exportDir.path;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /// Import all data (preferences and database) from a user-selected location
-  Future<bool> importAllData() async {
-    try {
-      // Ask user to select the export directory to import from
-      String? importDirPath = await pickDirectoryPath(
-        dialogTitle: 'Select backup folder to import',
-      );
-
-      if (importDirPath == null) {
-        return false; // User cancelled
-      }
-
-      final importDir = Directory(importDirPath);
-      if (!await importDir.exists()) {
-        return false;
-      }
-
-      // Check for manifest file
-      final manifestFile = File(path.join(importDirPath, 'manifest.json'));
-      if (!await manifestFile.exists()) {
-        // Try to look for individual files even without manifest
-      } else {
-        // Read manifest to verify contents
-        final String manifestContent = await manifestFile.readAsString();
-        jsonDecode(manifestContent);
-      }
-
-      // Try to import preferences
-      bool prefsImported = false;
-      final prefsFile = File(path.join(importDirPath, 'preferences.json'));
-      if (await prefsFile.exists()) {
-        final String prefsContent = await prefsFile.readAsString();
-        try {
-          final Map<String, dynamic> prefsData = jsonDecode(prefsContent);
-
-          // Save all preferences
-          for (final key in prefsData.keys) {
-            final dynamic value = prefsData[key];
-
-            if (value is String) {
-              await _preferences?.setString(key, value);
-            } else if (value is int) {
-              await _preferences?.setInt(key, value);
-            } else if (value is double) {
-              await _preferences?.setDouble(key, value);
-            } else if (value is bool) {
-              await _preferences?.setBool(key, value);
-            }
-            // Skip other types as SharedPreferences doesn't support them
-          }
-
-          prefsImported = true;
-        } catch (e) {
-          debugPrint('Error importing preferences: $e');
-        }
-      }
-
-      // Try to import database
-      bool dbImported = false;
-      final dbFile = File(path.join(importDirPath, 'database.json'));
-      if (await dbFile.exists()) {
-        try {
-          // Make sure database manager is initialized
-          _databaseManager ??= DatabaseManager.getInstance();
-          await _databaseManager!.initialize();
-
-          // Read database file
-          final String dbContent = await dbFile.readAsString();
-          final Map<String, dynamic> dbData = jsonDecode(dbContent);
-
-          // Check that tags exist in the data
-          if (dbData.containsKey('tags')) {
-            final Map<String, dynamic> tagsData = dbData['tags'];
-
-            // Import each tag and its associated files
-            for (final tag in tagsData.keys) {
-              final List<dynamic> files = tagsData[tag];
-
-              // Add the tag to each file
-              for (final file in files) {
-                if (file is String) {
-                  // Check if file exists before adding tag
-                  final fileExists = File(file).existsSync();
-                  if (fileExists) {
-                    await _databaseManager!.addTagToFile(file, tag);
-                  }
-                }
-              }
-            }
-            dbImported = true;
-          }
-        } catch (e) {
-          debugPrint('Error importing database: $e');
-        }
-      }
-
-      return prefsImported || dbImported;
-    } catch (e) {
-      return false;
-    }
-  }
-
   /// All settings, as saved on disk now. Re-read first: this window's cache
   /// lacks whatever other app windows saved since it started.
   Future<Map<String, dynamic>> getAllSettings() async {
@@ -1919,11 +1483,6 @@ class UserPreferences {
         await _preferences!.setStringList(entry.key, value.cast<String>());
       }
     }
-  }
-
-  /// Dispose resources
-  void dispose() {
-    _themeChangeController.close();
   }
 
   /// Get column visibility settings for details view

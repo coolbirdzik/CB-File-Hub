@@ -8,7 +8,6 @@ import '../../../services/windowing/window_startup_payload.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/helpers/core/uri_utils.dart';
-import 'package:cb_file_manager/helpers/media/photo_thumbnail_helper.dart';
 import 'package:cb_file_manager/core/service_locator.dart';
 import 'package:cb_file_manager/main.dart' show navigatorKey;
 import 'package:cb_file_manager/services/tab_activity/tab_activity_manager.dart';
@@ -465,17 +464,6 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
     TabWindowTransfer.forget(event.tabId);
     if (state.tabs.isEmpty) return;
 
-    // Evict photo thumbnails for the tab's path from the short-term memory
-    // cache so they don't linger after the user closes the tab.
-    final closingTab = state.tabs.firstWhere(
-      (t) => t.id == event.tabId,
-      orElse: () => state.tabs.first,
-    );
-    if (closingTab.id == event.tabId) {
-      // Fire-and-forget: non-critical cache maintenance.
-      PhotoThumbnailHelper.evictForPaths([closingTab.path]);
-    }
-
     final tabs = state.tabs.where((tab) => tab.id != event.tabId).toList();
     final selected = state.selectedTabIds
         .where((id) => id != event.tabId)
@@ -872,17 +860,6 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
     return tab.navigationHistory.length > 1;
   }
 
-  String? getTabPreviousPath(String tabId) {
-    final split = _resolveSplitTab(tabId);
-    if (split != null) return split.splitTab.getPreviousPath();
-
-    final tab = state.tabs.firstWhere(
-      (tab) => tab.id == tabId,
-      orElse: () => TabData(id: '', name: '', path: ''),
-    );
-    return tab.getPreviousPath();
-  }
-
   // Handle backwards navigation for a tab and return the new path
   String? backNavigationToPath(String tabId) {
     // Route to nested split-pane tab if applicable.
@@ -998,18 +975,6 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
     return null;
   }
 
-  // Get the full navigation history for a tab
-  List<String> getTabHistory(String tabId) {
-    final split = _resolveSplitTab(tabId);
-    if (split != null) return List.from(split.splitTab.navigationHistory);
-
-    final tab = state.tabs.firstWhere(
-      (tab) => tab.id == tabId,
-      orElse: () => TabData(id: '', name: '', path: ''),
-    );
-    return List.from(tab.navigationHistory);
-  }
-
   bool canTabNavigateForward(String tabId) {
     final split = _resolveSplitTab(tabId);
     if (split != null) return split.splitTab.forwardHistory.isNotEmpty;
@@ -1019,14 +984,6 @@ class TabManagerBloc extends Bloc<TabEvent, TabManagerState> {
       orElse: () => TabData(id: '', name: '', path: ''),
     );
     return tab.forwardHistory.isNotEmpty;
-  }
-
-  String? getTabNextPath(String tabId) {
-    final tab = state.tabs.firstWhere(
-      (tab) => tab.id == tabId,
-      orElse: () => TabData(id: '', name: '', path: ''),
-    );
-    return tab.forwardHistory.isNotEmpty ? tab.forwardHistory.last : null;
   }
 
   void _onUpdateTabThumbnail(
@@ -1125,12 +1082,6 @@ class TabNavigator {
         highlightedFileName: highlightedFileName,
       ),
     );
-  }
-
-  /// Closes the specified tab
-  static void closeTab(BuildContext context, String tabId) {
-    final tabBloc = BlocProvider.of<TabManagerBloc>(context);
-    tabBloc.add(CloseTab(tabId));
   }
 
   /// Helper method to extract a name from a path

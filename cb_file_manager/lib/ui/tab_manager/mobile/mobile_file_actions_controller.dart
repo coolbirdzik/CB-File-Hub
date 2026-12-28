@@ -27,14 +27,12 @@ class MobileFileActionsController {
   // Callbacks for actions
   VoidCallback? onSearchPressed;
   Function(String?)? onSearchSubmitted; // Callback when search is submitted
-  Function(bool)? onRecursiveChanged; // Callback when recursive search toggled
   Function(SortOption)? onSortOptionSelected;
   Function(ViewMode)? onViewModeToggled;
   VoidCallback? onRefresh;
   VoidCallback? onGridSizePressed;
   VoidCallback? onSelectionModeToggled;
   VoidCallback? onManageTagsPressed;
-  Function(String)? onGallerySelected;
   VoidCallback? onBack;
   VoidCallback? onForward;
   // Masonry (Pinterest-like) layout toggle

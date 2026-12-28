@@ -59,8 +59,6 @@ import '../../../utils/app_logger.dart';
 import '../../screens/settings/context_menu_layout_settings_screen.dart';
 import 'package:cb_file_manager/config/translation_helper.dart';
 
-enum ContextMenuTargetType { file, folder, multiSelection, background }
-
 class ContextMenuAction {
   final String id;
   final String label;

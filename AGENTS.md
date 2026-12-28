@@ -148,7 +148,7 @@ just mark that provider unavailable — builds never fail over them. See
 
 - **`avoid_print` is disabled** in `analysis_options.yaml` — `print()` is intentionally used in dev/debug code.
 - **`main.dart` is 900+ lines** — contains app initialization, window setup, service bootstrap, and the root widget. It is the real wiring diagram of the app.
-- **No code generation** — `build_runner` is a dev dependency (for MSIX packaging) but there is no `build.yaml` and no generated Dart code to worry about.
+- **No code generation** — there is no `build_runner`/`build.yaml` and no generated Dart code to worry about.
 - **Entry point for tests:** unit/widget tests in `cb_file_manager/test/`, E2E in `cb_file_manager/integration_test/`. E2E tooling (parallel runner, Allure adapter, dashboard) lives in `cb_file_manager/tool/`.
 
 ## Local AI runtime (llama.cpp)

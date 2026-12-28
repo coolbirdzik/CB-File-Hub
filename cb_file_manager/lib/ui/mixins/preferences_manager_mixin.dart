@@ -162,17 +162,6 @@ mixin PreferencesManagerMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  /// Save sort option setting to storage
-  Future<void> saveSortSetting(SortOption option, String currentPath) async {
-    try {
-      await UserPreferences.instance.init();
-      final folderSortManager = FolderSortManager();
-      await folderSortManager.saveFolderSortOption(currentPath, option);
-    } catch (e) {
-      debugPrint('Error saving sort option: $e');
-    }
-  }
-
   /// Save grid zoom level setting to storage
   Future<void> saveGridZoomSetting(int zoomLevel) async {
     try {
@@ -314,13 +303,6 @@ mixin PreferencesManagerMixin<T extends StatefulWidget> on State<T> {
     onPreviewPaneVisibilityChanged(isPreviewPaneVisible);
   }
 
-  /// Update preview pane width without persisting
-  void updatePreviewPaneWidth(double width) {
-    setState(() {
-      previewPaneWidth = width;
-    });
-  }
-
   /// Persist preview pane width (one width for every folder)
   Future<void> savePreviewPaneWidthSetting(double width) async {
     try {
@@ -356,19 +338,6 @@ mixin PreferencesManagerMixin<T extends StatefulWidget> on State<T> {
       );
     } catch (e) {
       debugPrint('Error saving column visibility: $e');
-    }
-  }
-
-  Future<void> saveShowFileTagsSetting(bool visible) async {
-    try {
-      await UserPreferences.instance.init();
-      await FolderSortManager().saveFolderShowFileTags(preferencePath, visible);
-      if (!mounted) return;
-      setState(() {
-        showFileTags = visible;
-      });
-    } catch (e) {
-      debugPrint('Error saving show file tags: $e');
     }
   }
 }

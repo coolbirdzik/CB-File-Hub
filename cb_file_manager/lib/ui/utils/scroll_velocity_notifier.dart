@@ -24,9 +24,6 @@ class ScrollVelocityNotifier extends ChangeNotifier {
   // Time window to consider scroll "stopped"
   static const Duration _resetDelay = Duration(milliseconds: 150);
 
-  /// Current scroll velocity in pixels per second
-  double get velocity => _velocity;
-
   /// Whether the user is currently scrolling fast
   bool get isScrollingFast => _isScrollingFast;
 
@@ -121,37 +118,4 @@ class ScrollVelocityListener extends StatelessWidget {
       child: child,
     );
   }
-}
-
-/// Mixin for widgets that need to react to scroll velocity changes
-/// Usage: `class MyWidget extends StatefulWidget with ScrollVelocityAware`
-mixin ScrollVelocityAware<T extends StatefulWidget> on State<T> {
-  bool _isScrollingFast = false;
-
-  bool get isScrollingFast => _isScrollingFast;
-
-  @override
-  void initState() {
-    super.initState();
-    ScrollVelocityNotifier.instance.addListener(_onVelocityChanged);
-  }
-
-  @override
-  void dispose() {
-    ScrollVelocityNotifier.instance.removeListener(_onVelocityChanged);
-    super.dispose();
-  }
-
-  void _onVelocityChanged() {
-    final newValue = ScrollVelocityNotifier.instance.isScrollingFast;
-    if (_isScrollingFast != newValue) {
-      setState(() {
-        _isScrollingFast = newValue;
-      });
-      onScrollVelocityChanged(newValue);
-    }
-  }
-
-  /// Override this to react to scroll velocity changes
-  void onScrollVelocityChanged(bool isScrollingFast) {}
 }

@@ -2,10 +2,6 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 class PlatformPaths {
-  static bool get isDesktop =>
-      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
-  static bool get isMobile => Platform.isAndroid || Platform.isIOS;
-
   /// Get the appropriate Pictures directory for the current platform
   static Future<String> getPicturesPath() async {
     if (Platform.isWindows) {
@@ -64,35 +60,6 @@ class PlatformPaths {
     return documentsDir.path;
   }
 
-  /// Get the appropriate Camera photos directory for the current platform
-  static Future<String> getCameraPath() async {
-    if (Platform.isWindows) {
-      // Windows: Use Pictures folder (no specific camera folder)
-      final documentsDir = await getApplicationDocumentsDirectory();
-      final picturesPath = '${documentsDir.parent.path}\\Pictures';
-      return picturesPath;
-    } else if (Platform.isMacOS) {
-      // macOS: Use Pictures folder
-      final homeDir = Platform.environment['HOME'] ?? '';
-      return '$homeDir/Pictures';
-    } else if (Platform.isLinux) {
-      // Linux: Use Pictures folder
-      final homeDir = Platform.environment['HOME'] ?? '';
-      return '$homeDir/Pictures';
-    } else if (Platform.isAndroid) {
-      // Android: Use DCIM/Camera
-      return '/storage/emulated/0/DCIM/Camera';
-    } else if (Platform.isIOS) {
-      // iOS: Use app documents directory
-      final documentsDir = await getApplicationDocumentsDirectory();
-      return documentsDir.path;
-    }
-
-    // Fallback
-    final documentsDir = await getApplicationDocumentsDirectory();
-    return documentsDir.path;
-  }
-
   /// Get the appropriate root directory for "All Images"
   static Future<String> getAllImagesPath() async {
     if (Platform.isWindows) {
@@ -120,26 +87,5 @@ class PlatformPaths {
     // Fallback
     final documentsDir = await getApplicationDocumentsDirectory();
     return documentsDir.path;
-  }
-
-  /// Get platform-specific display names
-  static String getCameraDisplayName() {
-    if (isDesktop) {
-      return 'Pictures';
-    } else {
-      return 'Camera Photos';
-    }
-  }
-
-  static String getDownloadsDisplayName() {
-    return 'Downloads';
-  }
-
-  static String getAllImagesDisplayName() {
-    if (isDesktop) {
-      return 'All Pictures';
-    } else {
-      return 'All Images';
-    }
   }
 }

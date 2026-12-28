@@ -29,14 +29,8 @@ class FtpResponse {
     }
   }
 
-  /// Returns true if the response indicates success (codes 2xx)
-  bool get isSuccess => code >= 200 && code < 300;
-
   /// Returns true if the response indicates an error (codes 4xx, 5xx)
   bool get isError => code >= 400 && code < 600;
-
-  /// Returns true if the response indicates more information is needed (codes 3xx)
-  bool get needsMoreInfo => code >= 300 && code < 400;
 
   @override
   String toString() => '$code $message';

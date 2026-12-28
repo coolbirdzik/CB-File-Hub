@@ -45,7 +45,6 @@ class SmbChunk {
   }) : timestamp = timestamp ?? DateTime.now();
 
   int get size => data.length;
-  int get endOffset => offset + size;
 }
 
 /// **Stub** implementation of an SMB chunk reader.
@@ -64,10 +63,6 @@ class SmbChunkReader {
 
   SmbChunkReader({SmbChunkReaderConfig? config})
     : config = config ?? const SmbChunkReaderConfig();
-
-  /// Indicates whether [initialize] has completed successfully.
-  bool get isInitialized => _initialized;
-  bool get isConnected => _initialized;
 
   /// Size of the currently opened file, if known.
   int? get fileSize => _fileSize;
@@ -161,23 +156,5 @@ class SmbChunkReader {
     }
   }
 
-  int get availableWorkerCount => 0;
   String? get currentPath => _currentFilePath;
-
-  /// Read multiple chunks in parallel.
-  ///
-  /// Each map in [requests] must contain `offset` and `size` keys.
-  /// This stub implementation simply issues sequential [readChunk] calls.
-  Future<List<SmbChunk>> readChunksParallel(
-    List<Map<String, int>> requests,
-  ) async {
-    final results = <SmbChunk>[];
-    for (final req in requests) {
-      final offset = req['offset'] ?? 0;
-      final size = req['size'] ?? config.chunkSize;
-      final chunk = await readChunk(offset, size);
-      if (chunk != null) results.add(chunk);
-    }
-    return results;
-  }
 }

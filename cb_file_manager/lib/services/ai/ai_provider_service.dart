@@ -70,9 +70,6 @@ class AiProviderService {
   /// Stream controller for provider health status changes.
   final _healthController = StreamController<String>.broadcast();
 
-  /// Stream emitting provider IDs whose health status changed.
-  Stream<String> get onHealthChanged => _healthController.stream;
-
   final _configController = StreamController<void>.broadcast();
 
   /// Fires after a provider is added, updated, toggled or deleted, so open

@@ -59,9 +59,6 @@ class WindowsShellProperties {
   /// Cached display text, without starting a read.
   String? peek(String path, String property) => _cache['$property\u0000$path'];
 
-  void invalidate(String path) =>
-      _cache.removeWhere((key, _) => key.endsWith('\u0000$path'));
-
   /// Every property Windows offers as a Details column (what Explorer's
   /// "Choose Details" lists), sorted by label, without the ones a built-in
   /// column already shows ([ShellProperty.builtIn]). Empty off Windows.

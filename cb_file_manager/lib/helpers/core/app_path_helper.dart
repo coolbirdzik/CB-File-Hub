@@ -106,9 +106,6 @@ class AppPathHelper {
   static Future<Directory> getTagThumbnailDir() =>
       _persistentSubDir('tag_thumbnails');
 
-  /// Ensure and return a named sub-folder inside the root directory.
-  static Future<Directory> getSubDir(String name) => _subDir(name);
-
   /// Directory for photo thumbnails
   static Future<Directory> getPhotoCacheDir() => _subDir('photo_thumbnails');
 

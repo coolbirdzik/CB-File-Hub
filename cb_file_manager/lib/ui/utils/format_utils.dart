@@ -17,30 +17,6 @@ class FormatUtils {
     return '${(bytes / pow(1024, i)).toStringAsFixed(1)} ${suffixes[i]}';
   }
 
-  /// Formats DateTime to user-friendly relative or absolute format
-  ///
-  /// Examples:
-  /// - Today: "Today 14:30"
-  /// - Yesterday: "Yesterday 09:15"
-  /// - Within week: "3 days ago"
-  /// - Older: "Dec 25, 2025"
-  ///
-  /// Note: This returns English strings. Use formatDateLocalized for i18n support.
-  static String formatDate(DateTime date) {
-    final now = DateTime.now();
-    final difference = now.difference(date);
-
-    if (difference.inDays == 0) {
-      return 'Today ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
-    } else if (difference.inDays == 1) {
-      return 'Yesterday ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
-    } else if (difference.inDays < 7) {
-      return '${difference.inDays} days ago';
-    } else {
-      return '${date.day}/${date.month}/${date.year}';
-    }
-  }
-
   /// Formats DateTime to user-friendly relative or absolute format with localization
   ///
   /// Uses DateFormat from intl package for proper localization support.
@@ -71,23 +47,6 @@ class FormatUtils {
     } else {
       // Absolute date using locale
       return DateFormat.yMd(locale.toString()).format(date);
-    }
-  }
-
-  /// Formats DateTime with time for more detailed display
-  /// Uses today/yesterday detection
-  static String formatDateWithTime(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
-    final dateToCheck = DateTime(date.year, date.month, date.day);
-
-    if (dateToCheck == today) {
-      return 'Today, ${DateFormat.jm().format(date)}';
-    } else if (dateToCheck == yesterday) {
-      return 'Yesterday, ${DateFormat.jm().format(date)}';
-    } else {
-      return DateFormat('MMM d, yyyy').format(date);
     }
   }
 

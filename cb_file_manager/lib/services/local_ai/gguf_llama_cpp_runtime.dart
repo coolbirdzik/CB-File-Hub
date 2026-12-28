@@ -296,27 +296,6 @@ class GgufLlamaCppLocalAiChatRuntime
   final WindowsProcessReaper _killOnCloseJob = WindowsProcessReaper.instance;
 
   @override
-  Future<String> sendMessage({
-    required InstalledLocalModel model,
-    required String message,
-    String? systemPrompt,
-    int maxTokens = 4096,
-  }) async {
-    final buffer = StringBuffer();
-    await for (final chunk in sendMessageStream(
-      model: model,
-      message: message,
-      systemPrompt: systemPrompt,
-      maxTokens: maxTokens,
-    )) {
-      // Skip status messages so the returned string is pure model output.
-      if (chunk.startsWith(_statusPrefix)) continue;
-      buffer.write(chunk);
-    }
-    return buffer.toString().trim();
-  }
-
-  @override
   Stream<String> sendMessageStream({
     required InstalledLocalModel model,
     required String message,

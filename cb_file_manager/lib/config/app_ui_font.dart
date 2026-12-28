@@ -35,26 +35,6 @@ class AppUiFontConfig {
   /// Short Unicode sample for the settings picker.
   static const String previewSample = 'Xin chào · Hello · ₫';
 
-  /// Resolves the engine font-family name and ensures remote fonts are loaded.
-  static String resolveFamily(AppUiFont font) {
-    switch (font) {
-      case AppUiFont.inter:
-        return 'Inter';
-      case AppUiFont.roboto:
-        return GoogleFonts.roboto().fontFamily!;
-      case AppUiFont.openSans:
-        return GoogleFonts.openSans().fontFamily!;
-      case AppUiFont.notoSans:
-        return GoogleFonts.notoSans().fontFamily!;
-      case AppUiFont.nunitoSans:
-        return GoogleFonts.nunitoSans().fontFamily!;
-      case AppUiFont.sourceSans3:
-        return GoogleFonts.sourceSans3().fontFamily!;
-      case AppUiFont.ibmPlexSans:
-        return GoogleFonts.ibmPlexSans().fontFamily!;
-    }
-  }
-
   /// Applies [font] across [theme]'s text ramps (keeps sizes/weights).
   static ThemeData applyToTheme(ThemeData theme, AppUiFont font) {
     if (font == AppUiFont.inter) return theme;

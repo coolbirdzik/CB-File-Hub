@@ -13,9 +13,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get cutChooseOtherFolder => 'Choose another folder';
   @override
-  String get cutInPlaceHint =>
-      'Save the results beside the original video. Existing filenames are skipped automatically.';
-  @override
   String cutExportSegments(int count) => 'Export $count segments';
   @override
   String get vpMute => 'Mute';
@@ -74,9 +71,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get cutSegments => 'Segments to export';
   @override
   String get cutRemoveSegment => 'Remove segment';
-  @override
-  String get cutDraftHint =>
-      'Each segment is saved separately. Add another segment, or select a row to edit it. Export all at once as _1, _2, ….';
   @override
   String get cutSeparate => 'Separate files';
   @override
@@ -145,8 +139,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get aiSubtitleNoProcessed => 'No subtitles processed yet';
   @override
   String get aiSubtitleComplete => 'Processed to end of video';
-  @override
-  String get aiSubtitleProgress => 'Subtitle processing progress';
   @override
   String aiSubtitleProcessedUntil(String processed, String total) =>
       'Subtitles processed to $processed / $total';
@@ -272,12 +264,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get aiSubtitleModelsSection => 'Models';
   @override
   String get aiSubtitleLanguagesSection => 'Languages';
-  @override
-  String get aiModelTierFast => 'Fast';
-  @override
-  String get aiModelTierBalanced => 'Balanced';
-  @override
-  String get aiModelTierAccurate => 'Most accurate';
   @override
   String get aiSubtitleMissing =>
       'Download or select the required models in AI model settings.';
@@ -435,16 +421,11 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get sshImportSaveFailed =>
       'Could not save the import to the credential vault. Nothing was imported; retry when the vault is available.';
-  @override
-  String sshImportSummary(int hosts, int keys, int duplicates) =>
-      'Imported $hosts hosts and $keys keys; skipped $duplicates duplicates.';
 
   @override
   String get aiProviderKind => 'Provider type';
   @override
   String get aiProviderCustom => 'Custom';
-  @override
-  String get deviceMediaOnDevice => 'On this device';
   @override
   String get deviceMediaLimited =>
       'Showing only the photos and videos you allowed.';
@@ -607,8 +588,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get torrentCopyMagnet => 'Copy magnet link';
   @override
-  String get torrentAddMagnet => 'Add magnet link';
-  @override
   String get torrentDefaultApps => 'Choose Windows defaults';
   @override
   String get torrentDefaultAppsHint =>
@@ -631,8 +610,6 @@ class EnglishLocalizations implements AppLocalizations {
         'move': 'Move into folder',
       }[mode] ??
       mode;
-  @override
-  String get torrentSubtitle => 'One library, wherever your files live.';
   @override
   String get torrentStorage => 'Torrent storage folder';
   @override
@@ -1176,9 +1153,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get ftpImplicitTls => 'FTPS — Implicit TLS (990)';
 
-  @override
-  String get appTitle => 'CB File Hub';
-
   // Common actions
   @override
   String get ok => 'OK';
@@ -1232,8 +1206,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get cut => 'Cut';
   @override
-  String get move => 'Move';
-  @override
   String get rename => 'Rename';
   @override
   String get newFolder => 'New Folder';
@@ -1269,8 +1241,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get openFolder => 'Open Folder';
   @override
-  String get openFile => 'Open File';
-  @override
   String get viewImage => 'View Image';
   @override
   String get open => 'Open';
@@ -1286,9 +1256,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get errorAccessingDirectory => 'Error accessing directory';
-  @override
-  String errorAccessingDirectoryWithError(String error) =>
-      'Error accessing directory: $error';
   @override
   String accessDeniedAdminMessage(String path) =>
       'Access denied: Administrator privileges required to access $path';
@@ -1395,9 +1362,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get viewModeDetails => 'Details';
 
   @override
-  String get viewModeGridPreview => 'Grid + Preview';
-
-  @override
   String get viewModeColumns => 'Columns';
 
   @override
@@ -1470,9 +1434,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get archiveExtractToTitle => 'Choose extraction folder';
-
-  @override
-  String get archiveExtractAll => 'Extract all';
 
   @override
   String get archiveExtracting => 'Extracting archive…';
@@ -1648,20 +1609,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get columnChooserHide => 'Hide column';
 
-  // Column visibility dialog
-  @override
-  String get columnVisibilityInstructions =>
-      'Select the columns you want to display in details view. The "Name" column is always displayed and cannot be disabled. '
-      'Drag a column header to move it, drag its edge to resize it, and click it to sort.';
-
-  // List field visibility
-  @override
-  String get listFieldVisibilityTitle => 'Customize List Fields';
-
-  @override
-  String get listFieldVisibilityInstructions =>
-      'Select the fields you want to display in list view.';
-
   // Metadata format strings
   @override
   String dimensionsFormat(int width, int height) => '$width \u00D7 $height';
@@ -1673,21 +1620,9 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String gridSizeLabel(int count) => 'Item size level: $count';
 
-  @override
-  String get gridSizeInstructions => 'Move the slider to adjust the item size';
-
   // More options menu
   @override
   String get selectMultipleFiles => 'Select multiple files';
-
-  @override
-  String get selectMultipleTags => 'Select multiple tags';
-
-  @override
-  String get viewImageGallery => 'View image gallery';
-
-  @override
-  String get viewVideoGallery => 'View video gallery';
 
   // Navigation
   @override
@@ -1702,8 +1637,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get parentFolder => 'Parent Folder';
   @override
   String get local => 'Local';
-  @override
-  String get networks => 'Networks';
 
   // File types
   @override
@@ -1853,20 +1786,7 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get lightMode => 'Light Mode';
   @override
-  String get systemMode => 'System Mode';
-  @override
   String get selectLanguage => 'Select the language you want to use';
-  @override
-  String get selectTheme => 'Choose the display theme for the app';
-  @override
-  String get selectThumbnailPosition =>
-      'Choose the video thumbnail extraction position';
-  @override
-  String get systemThemeDescription => 'Follow the system theme settings';
-  @override
-  String get lightThemeDescription => 'Light interface for all screens';
-  @override
-  String get darkThemeDescription => 'Dark interface for all screens';
   @override
   String get themeOnboardingTitle => 'Choose your theme';
   @override
@@ -1950,16 +1870,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   // Messages
   @override
-  String get fileDeleteConfirmation =>
-      'Are you sure you want to delete this file?';
-  @override
-  String get folderDeleteConfirmation =>
-      'Are you sure you want to delete this folder and all its contents?';
-  @override
-  String get fileDeleteSuccess => 'File deleted successfully';
-  @override
-  String get folderDeleteSuccess => 'Folder deleted successfully';
-  @override
   String get operationFailed => 'Operation failed';
   @override
   String get failedToCreateAlbum => 'Failed to create album';
@@ -1974,8 +1884,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get removeTag => 'Remove Tag';
   @override
-  String get tagListRefreshing => 'Refreshing tag list...';
-  @override
   String get tagManagement => 'Tag Management';
   @override
   String get parentTagLabel => 'Parent';
@@ -1987,12 +1895,6 @@ class EnglishLocalizations implements AppLocalizations {
   String exitTagScope(String parent) => 'Leave "$parent"';
   @override
   String childTagHint(String parent) => 'New tag inside "$parent"...';
-  @override
-  String addingUnderTag(String parent) =>
-      'Adding children to "$parent". Esc leaves this parent.';
-  @override
-  String get tagInputHelp =>
-      'Type a parent tag, then press ":" or → to enter a child inside its chip.';
   @override
   String get tagSuggestionsLabel => 'Suggested tags';
   @override
@@ -2014,22 +1916,9 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get allTags => 'All Tags';
   @override
-  String get filesWithTag => 'Files with tag "%s"';
-  @override
-  String get tagsInDirectory => 'Tags in "%s"';
-  @override
-  String get aboutTags => 'About Tag Management';
-  @override
-  String get aboutTagsTitle => 'Introduction to tag management:';
-  @override
   String get aboutTagsDescription =>
       'Tags help you organize files by adding custom labels. '
       'You can add or remove tags from files, and find all files with specific tags.';
-  @override
-  String get aboutTagsScreenDescription =>
-      '• All tags in your library\n'
-      '• Files tagged with selected tag\n'
-      '• Options to delete tags';
   @override
   String get deleteTag => 'Delete this tag from all files';
   @override
@@ -2039,13 +1928,9 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get tagManagementTitle => 'Tag Management';
   @override
-  String get debugTags => 'Debug Tags';
-  @override
   String get searchTags => 'Search';
   @override
   String get searchTagsHint => 'Search tags...';
-  @override
-  String get createNewTag => 'Create New Tag';
   @override
   String get newTagTooltip => 'Create new tag';
   @override
@@ -2063,20 +1948,13 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get clearSearch => 'Clear Search';
   @override
-  String get tagManagementHeader => 'Tag Management';
-  @override
   String get tagsCreated => 'tags created';
-  @override
-  String get tagManagementDescription =>
-      'Tap on a tag to view all files with that tag. Use the buttons on the right to change color or delete tags.';
   @override
   String get sortTags => 'Sort Tags';
   @override
   String get sortByAlphabet => 'By Alphabet';
   @override
   String get sortByPopular => 'By Popular';
-  @override
-  String get listViewMode => 'List Mode';
   @override
   String get gridViewMode => 'Grid Mode';
   @override
@@ -2086,13 +1964,9 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get nextPage => 'Next Page';
   @override
-  String get page => 'Page';
-  @override
   String get firstPage => 'First Page';
   @override
   String get lastPage => 'Last Page';
-  @override
-  String get clickToViewFiles => 'Tap to view files';
   @override
   String get changeTagColor => 'Change Tag Color';
   @override
@@ -2139,14 +2013,10 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get tagName => 'Tag name';
   @override
-  String get enterNewTagName => 'Enter new tag name...';
-  @override
   String tagAlreadyExists(String tagName) => 'Tag "$tagName" already exists';
   @override
   String tagCreatedSuccessfully(String tagName) =>
       'Tag "$tagName" created successfully';
-  @override
-  String get errorCreatingTag => 'Error creating tag: ';
   @override
   String get tagsSavedSuccessfully => 'Tags saved successfully';
   @override
@@ -2159,19 +2029,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get openingFolder => 'Opening folder: ';
   @override
   String get folderNotFound => 'Folder not found: ';
-  @override
-  String get refreshTags => 'Refresh tags';
-  @override
-  String tagsRefreshed(int count) => 'Tags refreshed - $count tags loaded';
-  @override
-  String get tagManagementInfoTitle => 'Tag management info';
-  @override
-  String get tagManagementInfoDescription =>
-      'This screen lets you manage tags for files and folders.\n\n'
-      '• View all tags\n'
-      '• Search tags\n'
-      '• Sort tags by name or popularity\n'
-      '• View files assigned to a tag';
   @override
   String removeTagsFromFilesTitle(int count) => 'Remove tags from $count files';
   @override
@@ -2211,15 +2068,10 @@ class EnglishLocalizations implements AppLocalizations {
       'Store tags and preferences in a local database';
   @override
   String get jsonStorage => 'Using JSON file for basic storage';
-  @override
-  String get objectBoxStorage =>
-      'Using SQLite for efficient local database storage'; // Legacy
 
   // Cloud sync
   @override
   String get cloudSync => 'Cloud Sync';
-  @override
-  String get enableCloudSync => 'Enable Cloud Sync';
   @override
   String get cloudSyncDescription => 'Sync tags and preferences to the cloud';
   @override
@@ -2227,29 +2079,15 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get syncFromCloud => 'Sync from Cloud';
   @override
-  String get cloudSyncEnabled =>
-      'Tags and preferences will be synced to the cloud';
-  @override
-  String get cloudSyncDisabled => 'Cloud sync is disabled';
-  @override
   String get syncToCloudSuccess => 'Synced to cloud successfully';
   @override
-  String get syncToCloudFailed => 'Failed to sync to cloud';
-  @override
   String get syncFromCloudSuccess => 'Synced from cloud successfully';
-  @override
-  String get syncFromCloudFailed => 'Failed to sync from cloud';
-  @override
-  String get enableDatabaseForCloud =>
-      'Enable SQLite database to use cloud sync';
   @override
   String get backupAndSync => 'Backup & Sync';
   @override
   String get chooseCloudSyncFolder => 'Choose sync folder';
   @override
   String get cloudBackupNotFound => 'Cloud backup was not found';
-  @override
-  String get cloudProvider => 'Cloud service';
   @override
   String get cloudProviderNotConfigured =>
       'Not available in this build (no OAuth client id was compiled in)';
@@ -2258,8 +2096,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get localSyncFolderDescription =>
       'Write the archive into a folder your desktop sync app already mirrors';
-  @override
-  String get openingBrowserToSignIn => 'Opening the browser to sign in...';
   @override
   String connectedAsAccount(String account) => 'Connected as $account';
   @override
@@ -2319,8 +2155,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get recentTags => 'Recent Tags';
   @override
-  String get selectedTags => 'Selected tags:';
-  @override
   String batchAddTags(int count) => 'Add tags to $count files';
   @override
   String get applyingChanges => 'Applying changes...';
@@ -2334,10 +2168,6 @@ class EnglishLocalizations implements AppLocalizations {
     return msg;
   }
 
-  @override
-  String get tagSuggestions => 'Tag Suggestions';
-  @override
-  String get advancedDatabaseSettings => 'Advanced Database Settings';
   @override
   String get noTagsFound => 'No tags found';
   @override
@@ -2358,69 +2188,21 @@ class EnglishLocalizations implements AppLocalizations {
 
   // Import/Export
   @override
-  String get importExportDatabase => 'Import/Export Database';
-  @override
   String get backupRestoreDescription =>
       'Backup and restore your tags and file relationships';
   @override
-  String get exportDatabase => 'Export Database';
-  @override
-  String get exportSettings => 'Export Settings';
-  @override
-  String get importDatabase => 'Import Database';
-  @override
-  String get importSettings => 'Import Settings';
-  @override
   String get resetSettings => 'Reset Settings';
-  @override
-  String get exportDescription => 'Save your tags to a file';
-  @override
-  String get importDescription => 'Restore your tags from a file';
-  @override
-  String get completeBackup => 'Complete Backup';
-  @override
-  String get completeRestore => 'Complete Restore';
-  @override
-  String get exportAllData => 'Export all settings and database data';
-  @override
-  String get importAllData => 'Import all settings and database data';
 
   // Export/Import messages
   @override
   String get exportSuccess => 'Successfully exported to: ';
   @override
-  String get exportFailed => 'Export failed';
-  @override
   String get importSuccess => 'Successfully imported';
-  @override
-  String get importFailed => 'Import failed or canceled';
-  @override
-  String get importCancelled => 'Import cancelled';
-  @override
-  String get errorExporting => 'Error exporting: ';
   @override
   String get errorImporting => 'Error importing: ';
   @override
-  String get backupAndRestore => 'Backup & Restore';
-  @override
   String get backupRestoreHint =>
       'Backup tags and preferences to a .db file (fast, scalable), or export preferences to JSON (human-readable).';
-  @override
-  String get exportSqlite => 'Export SQLite';
-  @override
-  String get exportSqliteDesc => 'Fast backup (.db) — tags + preferences';
-  @override
-  String get exportJson => 'Export JSON';
-  @override
-  String get exportJsonDesc => 'Export preferences as readable JSON';
-  @override
-  String get importBackup => 'Import Backup';
-  @override
-  String get importBackupDesc => 'Auto-detects .db or .json file';
-  @override
-  String get exporting => 'Exporting...';
-  @override
-  String get importing => 'Importing...';
   @override
   String get sharedPreferences => 'SharedPreferences';
   @override
@@ -2438,21 +2220,9 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get copied => 'Copied: ';
   @override
-  String tagsImported(int count) => '$count tags imported';
-  @override
-  String settingsRestored(int count) => '$count settings restored';
-  @override
-  String get saveBackup => 'Save backup';
-  @override
-  String get exportPreferencesAsJson => 'Export preferences as JSON';
-  @override
   String get exportBackupZip => 'Export backup as ZIP';
   @override
-  String get exportBackupZipDesc => 'Choose settings and tags to include';
-  @override
   String get importBackupZip => 'Import backup ZIP';
-  @override
-  String get importBackupZipDesc => 'Choose which parts to restore';
   @override
   String get backupSettingsPart => 'Settings';
   @override
@@ -2477,8 +2247,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   // Video thumbnails
   @override
-  String get videoThumbnails => 'Video Thumbnails';
-  @override
   String get thumbnailMode => 'Generation Mode';
   @override
   String get videoThumbnailViewportOnly => 'Load thumbnails near the viewport';
@@ -2498,16 +2266,10 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get thumbnailPosition => 'Thumbnail position:';
   @override
-  String get generatingAtPosition => 'Extracting at';
-  @override
-  String get generatingFast => 'Fast mode';
-  @override
   String get maxConcurrency => 'Max parallel tasks';
   @override
   String get maxConcurrencyDescription =>
       'Higher values generate thumbnails faster but use more CPU';
-  @override
-  String get percentOfVideo => 'percent of video';
   @override
   String get thumbnailDescription =>
       'Set the position in the video (as a percentage of total duration) where thumbnails will be extracted';
@@ -2536,9 +2298,6 @@ class EnglishLocalizations implements AppLocalizations {
       'Time skipped per Left/Right key press. Hold the key to seek continuously.';
   @override
   String videoSeekSeconds(int seconds) => '$seconds s';
-  @override
-  String get seekSpeedDescription =>
-      'How fast the video skips when holding the seek key or long-pressing on mobile';
   @override
   String get seekSpeedSlow => 'Slow';
   @override
@@ -2595,19 +2354,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get openVideoInNewWindowDisabled =>
       'The video player will open in the current window';
-  @override
-  String get thumbnailCache => 'Thumbnail Cache';
-  @override
-  String get thumbnailCacheDescription =>
-      'Video thumbnails are cached to improve performance. If thumbnails appear outdated or you want to free up space, you can clear the cache.';
-  @override
-  String get clearThumbnailCache => 'Clear Thumbnail Cache';
-  @override
-  String get clearing => 'Clearing...';
-  @override
-  String get thumbnailCleared => 'All video thumbnails cleared';
-  @override
-  String get errorClearingThumbnail => 'Error clearing thumbnails: ';
 
   // New tab
   @override
@@ -2633,12 +2379,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get system => 'System';
 
-  // Settings data
-  @override
-  String get settingsData => 'Settings Data';
-  @override
-  String get viewManageSettings => 'View and manage settings data';
-
   // About app
   @override
   String get aboutApp => 'About App';
@@ -2646,8 +2386,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get appDescription => 'An advanced file management solution';
   @override
   String get version => 'Version';
-  @override
-  String get developer => 'Developer';
 
   // Empty state
   @override
@@ -2658,18 +2396,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get noVideosFound => 'No videos found in this folder';
   @override
   String get loading => 'Loading...';
-
-  // File picker dialogs
-  @override
-  String get chooseBackupLocation => 'Choose backup location';
-  @override
-  String get chooseRestoreLocation => 'Choose Restore File';
-  @override
-  String get saveSettingsExport => 'Save Settings Export';
-  @override
-  String get saveDatabaseExport => 'Save Database Export';
-  @override
-  String get selectBackupFolder => 'Select Backup Folder';
 
   // File details
   @override
@@ -2686,8 +2412,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get filePath => 'File path';
   @override
   String get fileType => 'File type';
-  @override
-  String get fileLastModified => 'Last modified';
   @override
   String get fileAccessed => 'Accessed';
   @override
@@ -2715,8 +2439,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get propertiesChecksumCopied => 'Checksum copied to clipboard';
   @override
-  String get loadingVideo => 'Loading video...';
-  @override
   String get errorLoadingImage => 'Error loading image';
   @override
   String errorLoadingImageWithError(String error) =>
@@ -2731,10 +2453,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get duration => 'Duration';
   @override
   String get resolution => 'Resolution';
-  @override
-  String get createCopy => 'Create copy';
-  @override
-  String get deleteFile => 'Delete file';
 
   // Folder thumbnails
   @override
@@ -2775,28 +2493,9 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get videoInfo => 'Video info';
   @override
-  String get deleteVideo => 'Delete video';
-  @override
   String get loadingThumbnails => 'Loading thumbnails';
   @override
-  String get deleteVideosConfirm => 'Delete videos?';
-  @override
-  String get deleteConfirmationMessage =>
-      'Are you sure you want to delete the selected videos? This action cannot be undone.';
-  @override
-  String videosSelected(int count) =>
-      '$count video${count == 1 ? '' : 's'} selected';
-  @override
-  String videosDeleted(int count) =>
-      'Deleted $count video${count == 1 ? '' : 's'}';
-  @override
-  String searchingFor(String query) => 'Searching for: "$query"';
-  @override
-  String get errorDisplayingVideoInfo => 'Cannot display video information';
-  @override
   String get searchVideos => 'Search videos';
-  @override
-  String get enterVideoName => 'Enter video name...';
 
   // Selection and grid
   @override
@@ -2822,27 +2521,13 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get sortByName => 'Sort by name';
   @override
-  String get sortByPopularity => 'Sort by popularity';
-  @override
   String get sortByRecent => 'Sort by recent';
   @override
-  String get sortBySize => 'Sort by size';
-  @override
   String get sortByDate => 'Sort by date';
-  @override
-  String get viewModeFeatureComingSoon =>
-      'View mode switching will be added later';
-  @override
-  String get cannotCreateFileInThisLocation =>
-      'Cannot create a file in this location';
 
   // Bulk Selection
   @override
-  String get bulkSelect => 'Bulk select';
-  @override
   String get selectAllTags => 'Select all';
-  @override
-  String selectAllOnAllPages(int totalCount) => 'Select all ($totalCount tags)';
   @override
   String get deselectAllTags => 'Deselect all';
   @override
@@ -2867,49 +2552,8 @@ class EnglishLocalizations implements AppLocalizations {
       'No files found with tag "${args['tag']}" globally';
 
   @override
-  String noFilesFoundTags(Map<String, String> args) =>
-      'No files found with tags ${args['tags']}';
-
-  @override
-  String noFilesFoundTagsGlobal(Map<String, String> args) =>
-      'No files found with tags ${args['tags']} globally';
-
-  @override
   String noFilesFoundQuery(Map<String, String> args) =>
       'No results found for "${args['query']}"';
-
-  @override
-  String errorSearchTag(Map<String, String> args) =>
-      'Error searching by tag: ${args['error']}';
-
-  @override
-  String errorSearchTagGlobal(Map<String, String> args) =>
-      'Error searching by tag globally: ${args['error']}';
-
-  @override
-  String errorSearchTags(Map<String, String> args) =>
-      'Error searching by multiple tags: ${args['error']}';
-
-  @override
-  String errorSearchTagsGlobal(Map<String, String> args) =>
-      'Error searching by multiple tags globally: ${args['error']}';
-
-  // Search status
-  @override
-  String searchingTag(Map<String, String> args) =>
-      'Searching for tag "${args['tag']}"...';
-
-  @override
-  String searchingTagGlobal(Map<String, String> args) =>
-      'Searching for tag "${args['tag']}" globally...';
-
-  @override
-  String searchingTags(Map<String, String> args) =>
-      'Searching for tags ${args['tags']}...';
-
-  @override
-  String searchingTagsGlobal(Map<String, String> args) =>
-      'Searching for tags ${args['tags']} globally...';
 
   // Search UI
   @override
@@ -2950,12 +2594,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get searchInSubfolders => 'Search in subfolders';
-
-  @override
-  String get featureNotImplemented => 'This feature will be added soon';
-
-  @override
-  String get searchInAllFolders => 'Search in current folder and subfolders';
 
   @override
   String get searchInCurrentFolder => 'Search in current folder only';
@@ -3043,19 +2681,11 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get download => 'Download';
   @override
-  String get downloadFile => 'Download File';
-  @override
   String get selectDownloadLocation => 'Select location to save the file:';
   @override
   String get selectFolder => 'Select folder';
   @override
   String get browse => 'Browse...';
-  @override
-  String get upload => 'Upload File';
-  @override
-  String get uploadFile => 'Upload File';
-  @override
-  String get selectFileToUpload => 'Select file to upload:';
   @override
   String get create => 'Create';
   @override
@@ -3068,10 +2698,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get permissionsDescription =>
       'To use the app smoothly, please grant the following permissions. You can skip and grant them later in Settings.';
-
-  @override
-  String get storagePermissionRequiredMessage =>
-      'Access to all files is required to view folder contents. Please go to Settings > Apps > CB File Hub > Permissions and enable "All files access".';
 
   @override
   String get storagePhotosPermission => 'Storage/Photos Permission';
@@ -3138,90 +2764,16 @@ class EnglishLocalizations implements AppLocalizations {
   String get grantPermission => 'Grant Permission';
 
   // Home screen
-  @override
-  String get welcomeToFileManager => 'Welcome to CB File Hub';
-
-  @override
-  String get welcomeDescription => 'Your powerful file management companion';
-
-  @override
-  String get quickActions => 'Quick Actions';
 
   @override
   String get browseFiles => 'Browse Files';
-
-  @override
-  String get browseFilesDescription => 'Explore your local files and folders';
-
-  @override
-  String get manageMedia => 'Manage Media';
-
-  @override
-  String get manageMediaDescription => 'View images and videos in gallery';
-
-  @override
-  String get tagFiles => 'Tag Files';
-
-  @override
-  String get tagFilesDescription => 'Organize files with smart tags';
-
-  @override
-  String get networkAccess => 'Network Access';
-
-  @override
-  String get networkAccessDescription => 'Browse network drives and shares';
-
-  @override
-  String get keyFeatures => 'Key Features';
-
-  @override
-  String get fileManagement => 'File Management';
-
-  @override
-  String get fileManagementDescription =>
-      'Browse and organize your files with ease';
-
-  @override
-  String get smartTagging => 'Smart Tagging';
-
-  @override
-  String get smartTaggingDescription => 'Tag files for lightning-fast search';
-
-  @override
-  String get mediaGallery => 'Media Gallery';
-
-  @override
-  String get mediaGalleryDescription =>
-      'Beautiful gallery for images and videos';
-
-  @override
-  String get networkSupport => 'Network Support';
-
-  @override
-  String get networkSupportDescription => 'Seamless access to network drives';
 
   // Settings screen
   @override
   String get interface => 'Interface';
 
   @override
-  String get selectInterfaceTheme => 'Select interface and favorite colors';
-
-  @override
-  String get chooseInterface => 'Choose Interface';
-
-  @override
-  String get interfaceDescription => 'Various colors and styles';
-
-  @override
   String get showFileTags => 'Show File Tags';
-
-  @override
-  String get showFileTagsDescription =>
-      'Display file tags outside file list in all view modes';
-
-  @override
-  String get showFileTagsToggle => 'Show file tags';
 
   @override
   String get showFileTagsToggleDescription =>
@@ -3301,31 +2853,10 @@ class EnglishLocalizations implements AppLocalizations {
   String get clearTagThumbnails => 'Clear tag thumbnails';
 
   @override
-  String get tagThumbnailsCleared => 'Tag thumbnails cleared';
-
-  @override
   String get documentsRoot => 'Documents root';
 
   @override
   String get cacheFolder => 'Cache folder:';
-
-  @override
-  String get networkThumbnails => 'Network thumbnails:';
-
-  @override
-  String get videoThumbnailsCache => 'Video thumbnails:';
-
-  @override
-  String get tempFiles => 'Temp files:';
-
-  @override
-  String get videoLibraryCache => 'Video gallery cache:';
-
-  @override
-  String get clearVideoLibraryCache => 'Clear video gallery cache';
-
-  @override
-  String get videoLibraryCacheCleared => 'Video gallery cache cleared';
 
   @override
   String get notInitialized => 'Not initialized';
@@ -3337,47 +2868,7 @@ class EnglishLocalizations implements AppLocalizations {
   String get cacheInfoUpdated => 'Cache info updated';
 
   @override
-  String get clearVideoThumbnailsCache => 'Clear video thumbnails cache';
-
-  @override
-  String get clearVideoThumbnailsDescription =>
-      'Clear generated video thumbnails';
-
-  @override
-  String get clearNetworkThumbnailsCache =>
-      'Clear SMB/network thumbnails cache';
-
-  @override
-  String get clearNetworkThumbnailsDescription =>
-      'Clear generated network thumbnails';
-
-  @override
-  String get clearTempFilesCache => 'Clear temp files';
-
-  @override
-  String get clearTempFilesDescription =>
-      'Clear temp files from network shares';
-
-  @override
   String get clearAllCache => 'Clear all cache';
-
-  @override
-  String get clearAllCacheDescription => 'Clear all cache data';
-
-  @override
-  String get videoCacheCleared => 'Video thumbnails cache cleared';
-
-  @override
-  String get networkCacheCleared => 'Network thumbnails cache cleared';
-
-  @override
-  String get tempFilesCleared => 'Temp files cleared';
-
-  @override
-  String get allCacheCleared => 'All cache data cleared';
-
-  @override
-  String get errorClearingCache => 'Error: ';
 
   // Clipboard actions
   @override
@@ -3392,8 +2883,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get renameFileTitle => 'Rename File';
   @override
   String get renameFolderTitle => 'Rename Folder';
-  @override
-  String currentNameLabel(String name) => 'Current name: $name';
   @override
   String get newNameLabel => 'New name';
 
@@ -3447,9 +2936,6 @@ class EnglishLocalizations implements AppLocalizations {
   String moveItemsToTrashConfirmation(int count, String itemType) =>
       'Move $count $itemType to trash?';
   @override
-  String get moveItemsToTrashDescription =>
-      'These items will be moved to the trash bin. You can restore them later if needed.';
-  @override
   String get clearFilter => 'Clear Filter';
   @override
   String filteredBy(String filter) => 'Filtered by: $filter';
@@ -3468,12 +2954,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get emptyTrashButton => 'EMPTY TRASH';
   @override
-  String permanentlyDeleteItemsTitle(int count) =>
-      'Permanently Delete $count items?';
-  @override
-  String get confirmPermanentlyDeleteThese =>
-      'This action cannot be undone. Are you sure you want to permanently delete these items?';
-  @override
   String itemRestoredSuccess(String name) => '$name restored successfully';
   @override
   String failedToRestore(String name) => 'Failed to restore $name';
@@ -3488,9 +2968,6 @@ class EnglishLocalizations implements AppLocalizations {
   String failedToDeleteFilesCount(int count) =>
       'Failed to delete $count file${count == 1 ? '' : 's'}';
   @override
-  String failedToDeleteItemsCount(int count) =>
-      'Failed to delete $count item${count == 1 ? '' : 's'}';
-  @override
   String errorDeletingItemWithError(String error) =>
       'Error deleting item: $error';
   @override
@@ -3500,12 +2977,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String errorEmptyingTrashWithError(String error) =>
       'Error emptying trash: $error';
-  @override
-  String itemsRestoredSuccess(int count) =>
-      '$count items restored successfully';
-  @override
-  String itemsRestoredWithFailures(int success, int failed) =>
-      '$success items restored successfully, $failed failed';
   @override
   String itemsPermanentlyDeletedCount(int count) =>
       '$count items permanently deleted';
@@ -3519,13 +2990,8 @@ class EnglishLocalizations implements AppLocalizations {
   String errorDeletingItemsWithError(String error) =>
       'Error deleting items: $error';
   @override
-  String errorDeletingFilesWithError(String error) =>
-      'Error deleting files: $error';
-  @override
   String errorOpeningRecycleBinWithError(String error) =>
       'Error opening Recycle Bin: $error';
-  @override
-  String get restoreSelected => 'Restore Selected';
   @override
   String get deleteSelected => 'Delete Selected';
   @override
@@ -3533,15 +2999,11 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get openRecycleBin => 'Open Recycle Bin';
   @override
-  String get emptyTrashTooltip => 'Empty Trash';
-  @override
   String get trashIsEmpty => 'Trash is empty';
   @override
   String get itemsDeletedWillAppearHere => 'Items you delete will appear here';
   @override
   String originalLocation(String path) => 'Original location: $path';
-  @override
-  String deletedAt(String date, String size) => 'Deleted: $date • $size';
   @override
   String get systemLabel => 'System';
   @override
@@ -3596,8 +3058,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get driveGroupOther => 'Other';
   @override
-  String get driveTapToBrowse => 'Tap to browse';
-  @override
   String get driveRestrictedAccess => 'Restricted access';
   @override
   String get driveEject => 'Eject';
@@ -3614,8 +3074,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get driveRename => 'Rename';
   @override
   String get driveRenameTitle => 'Rename volume';
-  @override
-  String get driveRenameHint => 'Volume label';
   @override
   String get driveRenameSuccess => 'Volume renamed';
   @override
@@ -3713,10 +3171,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String itemsCount(int count) => '$count items';
   @override
-  String get noActiveTab => 'No active tab';
-  @override
-  String get masonryLayoutName => 'Masonry layout (Pinterest)';
-  @override
   String get undo => 'Undo';
   @override
   String errorWithMessage(String message) => 'Error: $message';
@@ -3742,9 +3196,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get unableToOpenWithExternalApp => 'Unable to open with external app';
   @override
-  String failedToDisplayImageInformation(String error) =>
-      'Failed to display image information: $error';
-  @override
   String removedFromAlbum(int count) =>
       'Removed $count ${count == 1 ? 'image' : 'images'} from album';
   @override
@@ -3762,17 +3213,7 @@ class EnglishLocalizations implements AppLocalizations {
   String get deletingFiles => 'Deleting files...';
 
   @override
-  String get deletingItems => 'Deleting items...';
-
-  @override
-  String get movingItemsToTrash => 'Moving items to trash...';
-
-  @override
   String get done => 'Done';
-
-  @override
-  String get regenerateThumbnailsWithNewPosition =>
-      'Regenerate thumbnails with new position';
 
   @override
   String get thumbnailPositionUpdated =>
@@ -3787,16 +3228,6 @@ class EnglishLocalizations implements AppLocalizations {
   // System screen router
   @override
   String get unknownSystemPath => 'Unknown system path';
-
-  @override
-  String get ftpConnectionRequired => 'FTP Connection Required';
-
-  @override
-  String get ftpConnectionDescription =>
-      'You need to connect to an FTP server first.';
-
-  @override
-  String get goToFtpConnections => 'Go to FTP Connections';
 
   @override
   String get cannotOpenNetworkPath => 'Cannot open network path';
@@ -3933,9 +3364,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get startScan => 'Start Scan';
 
   @override
-  String get foundDevices => 'Found';
-
-  @override
   String get scanning => 'Scanning...';
 
   @override
@@ -3943,9 +3371,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get smbVersion => 'SMB Version';
-
-  @override
-  String get netbios => 'NetBIOS';
 
   // Network - additional
   @override
@@ -3969,9 +3394,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get noServicesAvailable => 'No services available';
   @override
   String get webdavConnections => 'WebDAV Connections';
-  @override
-  String errorOpeningTab(String tabName, String error) =>
-      'Error opening tab for $tabName: $error';
   @override
   String connectToServiceServer(String serviceName) =>
       'Connect to $serviceName Server';
@@ -4072,14 +3494,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get pleaseEnterHost => 'Please enter a host';
   @override
-  String get pleaseEnterPort => 'Please enter a port';
-  @override
-  String get pleaseEnterValidPort => 'Please enter a valid port number';
-  @override
-  String get connectionMode => 'Connection Mode:';
-  @override
-  String get passive => 'Passive';
-  @override
   String get active => 'Active';
   @override
   String get port => 'Port';
@@ -4097,8 +3511,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get about => 'About';
 
   // Tab manager
-  @override
-  String get newTabButton => 'New Tab';
 
   @override
   String get openNewTabToStart => 'Open a new tab to get started';
@@ -4114,9 +3526,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get closeAllTabs => 'Close All Tabs';
-
-  @override
-  String get activeTab => 'Active';
 
   @override
   String get closeTab => 'Close tab';
@@ -4169,41 +3578,13 @@ class EnglishLocalizations implements AppLocalizations {
   String get welcomeTitle => 'Welcome to CB File Hub';
 
   @override
-  String get welcomeSubtitle => 'Your powerful file management companion';
-
-  @override
-  String get quickActionsTip =>
-      'Tip: Use quick actions below to get started quickly';
-
-  @override
-  String get quickActionsHome => 'Quick Actions';
-
-  @override
-  String get startHere => 'Start here';
-
-  @override
   String get newTabAction => 'New Tab';
-
-  @override
-  String get newTabActionDesc => 'Open a new file browser tab';
 
   @override
   String get tagsAction => 'Tags';
 
   @override
-  String get tagsActionDesc => 'Organize with smart tags';
-
-  @override
-  String get imageGalleryTab => 'Image Gallery';
-
-  @override
-  String get videoGalleryTab => 'Video Gallery';
-
-  @override
   String get drivesTab => 'Drives';
-
-  @override
-  String get browseTab => 'Browse';
 
   @override
   String get documentsTab => 'Documents';
@@ -4215,54 +3596,20 @@ class EnglishLocalizations implements AppLocalizations {
   String get internalStorage => 'Internal Storage';
 
   @override
-  String get storagePrefix => 'Storage';
-
-  @override
   String get rootFolder => 'Root';
 
   // Video Hub
-  @override
-  String get videoHub => 'Video Hub';
-
-  @override
-  String get manageYourVideos => 'Manage your videos';
 
   @override
   String get videos => 'Videos';
 
   @override
-  String get videoActions => 'Video Actions';
-
-  @override
   String get allVideos => 'All Videos';
 
-  @override
-  String get browseAllYourVideos => 'Browse all your videos';
-
-  @override
-  String get videosFolder => 'Videos folder';
-
-  @override
-  String get openFileManager => 'Open file manager';
-
-  @override
-  String get videoStatistics => 'Video Statistics';
-
-  @override
-  String get totalVideos => 'Total Videos';
-
   // Gallery Hub
-  @override
-  String get galleryHub => 'Gallery Hub';
-
-  @override
-  String get managePhotosAndAlbums => 'Manage your photos and albums';
 
   @override
   String get images => 'Images';
-
-  @override
-  String get galleryActions => 'Gallery Actions';
 
   @override
   String get quickAccess => 'Quick Access';
@@ -4271,59 +3618,10 @@ class EnglishLocalizations implements AppLocalizations {
   String get thisPC => 'This PC';
 
   @override
-  String get browseAllYourPictures => 'Browse all your pictures';
-
-  @override
-  String get browseAllYourPhotos => 'Browse all your photos';
-
-  @override
-  String get organizeInAlbums => 'Organize in albums';
-
-  @override
-  String get picturesFolder => 'Pictures folder';
-
-  @override
-  String get photosFromCamera => 'Photos from camera';
-
-  @override
-  String get downloadedFiles => 'Downloaded files';
-
-  @override
-  String get downloadedImages => 'Downloaded images';
-
-  @override
-  String get featuredAlbums => 'Featured Albums';
-
-  @override
-  String get personalized => 'Personalized';
-
-  @override
-  String get configureFeaturedAlbums => 'Configure Featured Albums';
-
-  @override
-  String get noFeaturedAlbums => 'No Featured Albums';
-
-  @override
-  String get createSomeAlbumsToSeeThemFeaturedHere =>
-      'Create some albums to see them featured here';
-
-  @override
-  String get removeFromFeatured => 'Remove from Featured';
-
-  @override
-  String get galleryStatistics => 'Gallery Statistics';
-
-  @override
-  String get totalImages => 'Total Images';
-
-  @override
   String get albums => 'Albums';
 
   @override
   String get allImages => 'All Images';
-
-  @override
-  String get camera => 'Camera';
 
   @override
   String get downloads => 'Downloads';
@@ -4346,27 +3644,7 @@ class EnglishLocalizations implements AppLocalizations {
   String get screenshotSaved => 'Screenshot saved';
 
   @override
-  String get screenshotSavedAt => 'Screenshot saved at';
-
-  @override
   String get screenshotFailed => 'Failed to save screenshot';
-
-  @override
-  String get screenshotSavedToFolder =>
-      'Screenshot saved to Screenshots folder';
-
-  @override
-  String get openScreenshotFolder => 'Open folder';
-
-  @override
-  String get viewScreenshot => 'View';
-
-  @override
-  String get screenshotNotAvailable => 'Screenshot not available';
-
-  @override
-  String get screenshotNotAvailableMessage =>
-      'Could not capture this frame. Please wait for the video to load and try again.';
 
   @override
   String get screenshotFileNotFound => 'Image file not found';
@@ -4377,9 +3655,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get screenshotErrorOpeningFolder => 'Error opening folder';
-
-  @override
-  String get closeAction => 'Close';
 
   @override
   String get pipOverlayEnabled => 'PiP overlay enabled';
@@ -4405,13 +3680,7 @@ class EnglishLocalizations implements AppLocalizations {
   String get videoLibrary => 'Video Library';
 
   @override
-  String get videoLibraries => 'Video Libraries';
-
-  @override
   String get createVideoLibrary => 'Create Video Library';
-
-  @override
-  String get editVideoLibrary => 'Edit Video Library';
 
   @override
   String get deleteVideoLibrary => 'Delete Video Library';
@@ -4447,28 +3716,10 @@ class EnglishLocalizations implements AppLocalizations {
   String get noImageSources => 'No image sources added yet';
 
   @override
-  String get filterByTags => 'Filter by Tags';
-
-  @override
-  String get clearTagFilter => 'Clear Filter';
-
-  @override
-  String get recentVideos => 'Recent Videos';
-
-  @override
   String get videoHubTitle => 'Video Hub';
 
   @override
   String get videoHubWelcome => 'Manage your video libraries';
-
-  @override
-  String get manageVideoLibraries => 'Manage Video Libraries';
-
-  @override
-  String get videoCount => 'Video Count';
-
-  @override
-  String get scanForVideos => 'Scan for Videos';
 
   @override
   String get rescanLibrary => 'Rescan Library';
@@ -4487,9 +3738,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get sourceRemoved => 'Source removed successfully';
 
   @override
-  String get selectVideoSource => 'Select Video Source Folder';
-
-  @override
   String get videoLibrarySettings => 'Video Library Settings';
 
   @override
@@ -4506,9 +3754,6 @@ class EnglishLocalizations implements AppLocalizations {
 
   @override
   String get libraryCreatedSuccessfully => 'Library created successfully';
-
-  @override
-  String videoLibraryCount(int count) => '$count libraries';
 
   @override
   String get libraryCover => 'Library Cover';
@@ -4543,8 +3788,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get downloadingFile => 'Downloading file...';
   @override
-  String get fileDownloadedSuccess => 'File downloaded successfully';
-  @override
   String get errorDownloadingFile => 'Error downloading file';
   @override
   String get errorTitle => 'Error';
@@ -4577,34 +3820,12 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get folderNameLabel => 'Folder Name';
   @override
-  String get fileNameLabel => 'File Name';
-  @override
   String errorCreatingFile(String error) => 'Error creating file: $error';
-  @override
-  String get noFileSelectedForBenchmarking =>
-      'No file selected for benchmarking';
-  @override
-  String benchmarkError(String error) => 'Benchmark error: $error';
-  @override
-  String benchmarkFailed(String error) => 'Benchmark failed: $error';
   @override
   String get saveTagToLocalDatabaseFailed =>
       'Failed to save tag to local database';
   @override
   String saveTagFailed(String error) => 'Failed to save tag: $error';
-  @override
-  String debugTagsSeeded(int savedCount, int requestedCount) =>
-      'Successfully seeded $savedCount/$requestedCount tags';
-  @override
-  String debugTagsSeedFailed(String error) => 'Error seeding tags: $error';
-  @override
-  String get debugTagsCleared => 'All tags cleared';
-  @override
-  String debugTagsClearFailed(String error) => 'Error clearing tags: $error';
-  @override
-  String addFolderToAlbumFailed(String error) => 'Error adding folder: $error';
-  @override
-  String addFilesToAlbumFailed(String error) => 'Error adding files: $error';
   @override
   String loadRulesFailed(String error) => 'Error loading rules: $error';
   @override
@@ -4613,9 +3834,6 @@ class EnglishLocalizations implements AppLocalizations {
   String startCleanupFailed(String error) => 'Unable to start cleanup: $error';
   @override
   String startFormatFailed(String error) => 'Unable to start format: $error';
-  @override
-  String foundResultsWithTag(int count, String tag) =>
-      'Found $count results with tag "$tag"';
 
   // AI Agent
   @override
@@ -4624,35 +3842,21 @@ class EnglishLocalizations implements AppLocalizations {
   String get aiSearchAgentDescription =>
       'Configure AI providers for intelligent file search';
   @override
-  String get aiProvider => 'AI Provider';
-  @override
-  String get aiProviders => 'AI Providers';
-  @override
   String get addProvider => 'Add Provider';
   @override
   String get editProvider => 'Edit Provider';
   @override
   String get deleteProvider => 'Delete Provider';
   @override
-  String get providerPreset => 'Provider Preset';
-  @override
-  String get selectProviderPreset => 'Select a provider preset';
-  @override
   String get providerName => 'Provider Name';
   @override
   String get apiType => 'API Type';
-  @override
-  String get authMode => 'Authentication';
   @override
   String get defaultModel => 'Default Model';
   @override
   String get apiKey => 'API Key';
   @override
-  String get codexOauth => 'Codex OAuth';
-  @override
   String get endpointUrl => 'Endpoint URL';
-  @override
-  String get modelName => 'Model Name';
   @override
   String get openAiCompatible => 'OpenAI Compatible';
   @override
@@ -4674,21 +3878,7 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get aiConnectionFailed => 'Connection failed';
   @override
-  String get enableAiSearch => 'Enable AI Search';
-  @override
-  String get defaultSearchScope => 'Default Search Scope';
-  @override
-  String get maxContentReadSize => 'Max Content Read Size';
-  @override
-  String get providerEnabled => 'Provider enabled';
-  @override
-  String get providerDisabled => 'Provider disabled';
-  @override
-  String get providerPriority => 'Priority';
-  @override
   String get advancedSettings => 'Advanced Settings';
-  @override
-  String get testingConnection => 'Testing connection...';
   @override
   String get codexOauthDescription =>
       'Use the local Codex/ChatGPT sign-in instead of a raw API key.';
@@ -4713,23 +3903,11 @@ class EnglishLocalizations implements AppLocalizations {
 
   // AI Chat
   @override
-  String get aiChat => 'AI Chat';
-  @override
   String get askAiToFindFiles => 'Ask AI to find files...';
   @override
   String get sendMessage => 'Send';
   @override
-  String get clearChat => 'Clear Chat';
-  @override
-  String get searchScope => 'Search Scope';
-  @override
   String get currentFolder => 'Current Folder';
-  @override
-  String get recursiveSearch => 'Recursive Search';
-  @override
-  String get aiTaggedFiles => 'Tagged Files';
-  @override
-  String get allDrives => 'All Drives';
   @override
   String get findingFiles => 'Finding files...';
   @override
@@ -4738,10 +3916,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get aiSearchResults => 'AI Search Results';
   @override
   String get retryMessage => 'Retry';
-  @override
-  String get providerFallback => 'Trying next provider...';
-  @override
-  String get allProvidersFailed => 'All AI providers failed';
   @override
   String get setupAiProvider => 'Set up an AI provider in Settings';
   @override
@@ -4786,16 +3960,6 @@ class EnglishLocalizations implements AppLocalizations {
   String localModelReady(String modelName) =>
       '$modelName is installed and ready';
   @override
-  String get relevanceScore => 'Relevance';
-  @override
-  String get aiExplanation => 'AI Explanation';
-  @override
-  String get aiSearchMode => 'AI Search';
-  @override
-  String get switchToAiSearch => 'Switch to AI search';
-  @override
-  String get switchToNormalSearch => 'Switch to normal search';
-  @override
   String get aiChatTab => 'AI Chat';
   @override
   String get suggestRecentPhotos => 'Find recent photos';
@@ -4805,8 +3969,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get suggestTaggedFiles => 'Files tagged as...';
   @override
   String get fetchModels => 'Fetch Models';
-  @override
-  String get fetchingModels => 'Fetching models...';
   @override
   String get loadingModels => 'Loading models...';
   @override
@@ -4831,10 +3993,6 @@ class EnglishLocalizations implements AppLocalizations {
   // CB Agent rebrand
   @override
   String get cbAgent => 'CB Agent';
-  @override
-  String get cbAgentTitle => 'CB Agent';
-  @override
-  String get cbAgentSubtitle => 'Built-in AI assistant for CB File Hub';
 
   // Disk Cleaner (CB Agent skill)
   @override
@@ -4846,10 +4004,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get diskCleanerScanTitle => 'Scan for junk files';
   @override
   String get diskCleanerScanRunning => 'Scanning...';
-  @override
-  String get diskCleanerScanDone => 'Scan complete';
-  @override
-  String get diskCleanerCleanTitle => 'Clean junk files';
   @override
   String get diskCleanerCleanDone => 'Cleanup complete';
   @override
@@ -4887,11 +4041,6 @@ class EnglishLocalizations implements AppLocalizations {
       'Finish the current cleanup review before asking AI.';
   @override
   String diskCleanerAiReviewProgress(int percent) => 'AI $percent%';
-  @override
-  String get diskCleanerDashboardTitle => 'Overview';
-  @override
-  String get diskCleanerDashboardHint =>
-      'Pick a card to see details and filter them.';
   @override
   String get diskCleanerDashboardHeavyFolders => 'Heavy folders';
   @override
@@ -4971,8 +4120,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get diskCleanerPermanentDelete => 'Permanent delete';
   @override
-  String get diskCleanerSelectCategories => 'Select categories';
-  @override
   String get diskCleanerSelectDrives => 'Select drives';
   @override
   String get diskCleanerScanAgain => 'Scan again';
@@ -5030,10 +4177,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get diskCleanerPermanentDeleteLabel => 'Permanent delete';
   @override
   String get diskCleanerRecycleBinLabel => 'Recycle Bin';
-  @override
-  String get diskCleanerDeletingItems => 'Deleting items...';
-  @override
-  String get diskCleanerReviewMode => 'Review mode';
   @override
   String get diskCleanerBackToResults => 'Back to results';
   @override
@@ -5125,12 +4268,6 @@ class EnglishLocalizations implements AppLocalizations {
   String diskCleanerDriveFree(String label, String size) =>
       '$label  $size free';
   @override
-  String diskCleanerFilesCount(int count) => '$count files';
-  @override
-  String diskCleanerDirsCount(int count) => '$count dirs';
-  @override
-  String get diskCleanerStarting => 'Starting...';
-  @override
   String diskCleanerDriveSummary(String path, String size, int count) =>
       '$path  $size  •  $count files';
   @override
@@ -5166,11 +4303,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get diskCleanerFullScanFallback =>
       'Incremental scan unavailable — full scan completed';
   @override
-  String get diskCleanerOldLargeTitle => 'Old and large items';
-  @override
-  String get diskCleanerOldLargeSubtitle =>
-      'Review hints only. Filesystem timestamps do not prove an item is unused.';
-  @override
   String get diskCleanerOldLargeAll => 'All';
   @override
   String get diskCleanerOldLargeFiles => 'Files';
@@ -5179,11 +4311,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String diskCleanerOldLargeLastActivity(String date) =>
       'Last activity hint: $date';
-  @override
-  String get diskCleanerOldLargeReviewOnly => 'Review only';
-  @override
-  String get diskCleanerOldLargeEmpty =>
-      'No old, large files or folders were found.';
   @override
   String diskCleanerScanningPath(String path) => 'Scanning $path';
   @override
@@ -5196,8 +4323,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get diskCleanerAiPanelUnavailable =>
       'AI panel not available in this context';
-  @override
-  String get diskCleanerAskAgentAboutThis => 'Ask CB Agent about this';
   @override
   String get diskCleanerAiDeleteAnalysisIntro =>
       'Please analyze whether I should delete this file or folder:';
@@ -5233,8 +4358,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String diskCleanerAgentFoundJunk(int count, String size) =>
       'CB Agent found $count junk items ($size)';
-  @override
-  String diskCleanerAndMoreItems(int count) => '... and $count more items';
   @override
   String diskCleanerSelectedBytes(String size, String total) =>
       'Selected: $size / $total';
@@ -5293,8 +4416,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get diskCleanerQuickCleanHint =>
       'Old temporary files, browser and app caches, crash reports. Apps rebuild these on demand.';
-  @override
-  String get diskCleanerQuickCleanButton => 'Quick clean';
   @override
   String get diskCleanerQuickCleanNothing => 'Nothing safe to clean right now';
   @override
@@ -5692,26 +4813,11 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsLargeThresholdLabel => 'Large app';
   @override
-  String get cleanerAppsStaleThresholdLabel => 'Not seen';
-  @override
   String cleanerAppsDays(int days) => '$days days';
-  @override
-  String get cleanerAppsSummaryFootprint => 'Confirmed footprint';
   @override
   String get cleanerAppsSummaryAttention => 'Worth reviewing';
   @override
-  String get cleanerAppsSummaryLarge => 'Large apps';
-  @override
-  String get cleanerAppsSummaryStale => 'Not seen recently';
-  @override
   String get cleanerAppsSummaryCleanable => 'Cleanable cache';
-  @override
-  String cleanerAppsThresholdAtLeast(String size) => '$size or larger';
-  @override
-  String cleanerAppsNotSeenForDays(int days) =>
-      'No recorded launch for $days days';
-  @override
-  String get cleanerAppsReviewableCache => 'Available for safe review';
   @override
   String cleanerAppsShowingCount(int count) => 'Showing $count apps';
   @override
@@ -5719,32 +4825,15 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsUnknown => 'Unknown';
   @override
-  String cleanerAppsLastOpened(String date) => 'Last seen: $date';
-  @override
   String cleanerAppsNotOpenedForDays(int days) => 'Not opened for $days days';
-  @override
-  String get cleanerAppsUsageUnknownCompact => 'No recent activity data';
   @override
   String get cleanerAppsAttentionBadge => 'Review';
   @override
   String get cleanerAppsViewOptions => 'View options';
   @override
-  String cleanerAppsUsageEvidence(String source, String confidence) =>
-      '$source • $confidence';
-  @override
-  String cleanerAppsPossibleSize(String size) => 'Possible: $size';
-  @override
-  String cleanerAppsCleanableAmount(String size) => 'Cleanable: $size';
-  @override
-  String get cleanerAppsDetails => 'App details';
-  @override
-  String get cleanerAppsUsageEvidenceLabel => 'Usage evidence';
-  @override
   String get cleanerAppsSelectApp => 'Select an app to view its storage.';
   @override
   String get cleanerAppsConfirmedFootprint => 'Confirmed';
-  @override
-  String get cleanerAppsPossibleFootprint => 'Possible';
   @override
   String get cleanerAppsStorageBreakdown => 'Storage breakdown';
   @override
@@ -5752,9 +4841,6 @@ class EnglishLocalizations implements AppLocalizations {
       'No measured storage locations are available for this app.';
   @override
   String get cleanerAppsSharedFolders => 'Shared / unattributed large folders';
-  @override
-  String get cleanerAppsSharedFoldersDescription =>
-      'These folders are not assigned to one app and are never selected for cleanup.';
   @override
   String get cleanerAppsOpenFolder => 'Open folder';
   @override
@@ -5811,10 +4897,6 @@ class EnglishLocalizations implements AppLocalizations {
   String cleanerAppsInstalledOrUpdated(String date) =>
       'Installed or updated: $date';
   @override
-  String get cleanerAppsSourceWin32 => 'Win32 app';
-  @override
-  String get cleanerAppsSourceStore => 'Microsoft Store app';
-  @override
   String get cleanerAppsMeasurementMeasured => 'Measured';
   @override
   String get cleanerAppsMeasurementEstimated => 'Windows estimate';
@@ -5828,14 +4910,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get cleanerAppsAttributionPossible => 'Possible';
   @override
   String get cleanerAppsAttributionShared => 'Shared';
-  @override
-  String get cleanerAppsUsageUserAssist => 'Windows launch history';
-  @override
-  String get cleanerAppsUsagePrefetch => 'Windows Prefetch';
-  @override
-  String get cleanerAppsConfidenceHigh => 'High confidence';
-  @override
-  String get cleanerAppsConfidenceMedium => 'Medium confidence';
   @override
   String get cleanerAppsStorageInstall => 'Installation';
   @override
@@ -5998,9 +5072,6 @@ class EnglishLocalizations implements AppLocalizations {
   ) =>
       '$count ${count == 1 ? 'folder' : 'folders'} ($size) will be moved to $destination. You can restore them from there.';
   @override
-  String cleanerLeftoversCleaned(String size, String destination) =>
-      'Moved $size to $destination. It still uses space until you empty it.';
-  @override
   String get cleanerLeftoversSelectAll => 'Select all';
   @override
   String get cleanerLeftoversColumnFolder => 'Folder';
@@ -6033,9 +5104,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get localAiAdvisor => 'Local AI Advisor';
   @override
-  String get localAiAdvisorDescription =>
-      'On-device cleanup suggestions with your own Gemma 4 model';
-  @override
   String get huggingFaceToken => 'Hugging Face Token';
   @override
   String get huggingFaceTokenHint =>
@@ -6047,8 +5115,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get clearToken => 'Clear Token';
   @override
-  String get browseModels => 'Browse Models';
-  @override
   String get installedModels => 'Installed Models';
   @override
   String get noModelsInstalled => 'No models installed yet';
@@ -6059,17 +5125,11 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get selectActiveModel => 'Set Active';
   @override
-  String get modelInstalling => 'Installing model...';
-  @override
-  String get modelInstalled => 'Model installed successfully';
-  @override
   String get modelUninstalled => 'Model uninstalled';
   @override
   String get downloadProgress => 'Download progress';
   @override
   String get noTokenSet => 'No token set';
-  @override
-  String get setTokenFirst => 'Set your Hugging Face token first';
   @override
   String get openLocation => 'Open Location';
   @override
@@ -6253,9 +5313,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get vpAdvancedControls => 'Advanced Controls';
   @override
   String get vpAudioTracks => 'Audio Tracks';
-  @override
-  String get vpAudioTracksStub =>
-      'Audio track selection will be implemented here.';
   @override
   String get vpSubtitles => 'Subtitles';
   @override
@@ -6773,54 +5830,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get albumDynamicSmartDesc =>
       'Content is defined by Auto Rules. No files are stored explicitly.';
   @override
-  String get albumAddingFilesToAlbum => 'Adding files to album...';
-  @override
-  String get albumSearchAndSelect => 'Search and Select Images';
-  @override
-  String get albumSearchForImages => 'Search for images...';
-  @override
-  String albumSelectedOfTotal(int selected, int total) =>
-      '$selected of $total selected';
-  @override
-  String get albumDeselectAllCaps => 'Deselect All';
-  @override
-  String get albumLoadingImages => 'Loading images...';
-  @override
-  String get albumNoImagesFound => 'No images found';
-  @override
-  String get albumTryDifferentSearch => 'Try a different search term';
-  @override
-  String albumAddNImages(int count) => 'Add $count image(s)';
-  @override
-  String get albumAddFolderToAlbum => 'Add Folder to Album';
-  @override
-  String get albumAddAllFromFolder =>
-      'Add all images from this folder to the album?';
-  @override
-  String albumFolderName(String name) => 'Folder: $name';
-  @override
-  String get albumIncludeSubfolders => 'Include images from subfolders';
-  @override
-  String get albumAddFolderButton => 'Add Folder';
-  @override
-  String get albumAddingFolder => 'Adding folder to album...';
-  @override
-  String albumImagesCountShort(int count) => '$count image(s)';
-  @override
-  String get albumNoImagesShort => 'No images';
-  @override
-  String get albumCounting => 'Counting...';
-  @override
-  String get albumGoUp => 'Go up';
-  @override
-  String get albumSelectFolderTitle => 'Select Folder';
-  @override
-  String get albumNoFoldersFound => 'No folders found';
-  @override
-  String albumCurrentFolder(String name) => 'Current: $name';
-  @override
-  String get albumAddThisFolder => 'Add This Folder';
-  @override
   String ivShareFailed(String error) => 'Unable to share image: $error';
   @override
   String get ivPrintSent => 'Image sent to the printer';
@@ -7055,19 +6064,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String dbPageOf(int page, int total) => 'Page $page / $total';
   @override
-  String get faNoData => 'No data available';
-  @override
-  String get faShowInHub => 'Show Featured Albums in Gallery Hub';
-  @override
-  String get faAutoSelect => 'Auto-select recent albums';
-  @override
-  String get faAutoSelectDesc =>
-      'Automatically feature your most recent albums';
-  @override
-  String get faMax => 'Max featured albums';
-  @override
-  String get faManual => 'Manually select featured albums';
-  @override
   String get laNoTokenInClipboard => 'No token found in clipboard';
   @override
   String get laRemoveModelConfirm => 'Remove this model from your device?';
@@ -7121,25 +6117,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get tagAddChildHint => 'Add child... (comma-separated)';
   @override
-  String get tagQuickPicks => 'Quick Picks';
-  @override
-  String get tagQuickPicksDesc => 'Choose from popular and recently used tags';
-  @override
-  String get tagBrowseTreeDesc =>
-      'Browse the tag tree — expand a parent to pick its children.';
-  @override
-  String get tagSearchTitle => 'Search by tag';
-  @override
-  String get tagSearchInputLabel => 'Enter a tag to search';
-  @override
-  String get tagSearchInputHint => 'Example: important, work, personal';
-  @override
-  String get tagSearchGlobal => 'Global search';
-  @override
-  String get tagSearchGlobalDesc => 'Search anywhere on your device';
-  @override
-  String get tagSearchNoTags => 'No tags available';
-  @override
   String get newMenu => 'New';
   @override
   String get customizeMenu => 'Customize...';
@@ -7162,8 +6139,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get dndMoveFailed => 'Move failed';
   @override
-  String get toggleView => 'Toggle view';
-  @override
   String get folderNameLabelShort => 'Folder name';
   @override
   String get vfPickFrame => 'Pick frame from video';
@@ -7184,8 +6159,6 @@ class EnglishLocalizations implements AppLocalizations {
   String get cfCsvSpreadsheet => 'CSV Spreadsheet';
   @override
   String get cfNoTemplates => 'No templates available';
-  @override
-  String cfNoResultsFor(String query) => 'No results for "$query"';
   @override
   String cfExtension(String ext) => 'Extension: $ext';
   @override
@@ -7984,9 +6957,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get subtitleQueuePauseWhileWatching => 'Pause while watching videos';
   @override
-  String get subtitleQueuePauseWhileWatchingHint =>
-      'Frees the GPU for the player; the interrupted video resumes where it stopped.';
-  @override
   String get subtitleQueueScanAll => 'Scan all rules';
   @override
   String get subtitleQueueAddVideos => 'Add videos';
@@ -8065,8 +7035,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get subtitleRuleIncludeSubfolders => 'Include subfolders';
   @override
-  String get subtitleRuleFilters => 'Filters';
-  @override
   String get subtitleRuleExtensions => 'File types';
   @override
   String get subtitleRuleExtensionsHint =>
@@ -8087,8 +7055,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get subtitleRuleEmpty =>
       'No rules yet. A rule chooses folders or video libraries and the subtitle settings to generate with.';
-  @override
-  String subtitleRuleSourceCount(int count) => '$count sources';
   @override
   String get subtitleRuleModelMissing =>
       'Not installed. Download it in AI subtitle settings before starting the queue.';
@@ -8170,8 +7136,6 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get subtitleQueueResources =>
       'Subtitle Queue resources (ASR + translation)';
-  @override
-  String get subtitleQueueDisk => 'Disk';
   @override
   String subtitleQueueAutoLimit(int count) => 'Auto: $count at once';
   @override

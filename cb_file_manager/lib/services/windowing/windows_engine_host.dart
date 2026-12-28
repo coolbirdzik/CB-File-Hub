@@ -135,17 +135,6 @@ abstract final class WindowsEngineHost {
     );
   }
 
-  static Future<bool> open(Map<String, String> environment) async {
-    if (!_available) throw StateError('Windows engine host not initialized');
-    return await channel.invokeMethod<bool>('create', {
-          'environment': {
-            for (final entry in environment.entries)
-              if (entry.key.startsWith('CB_')) entry.key: entry.value,
-          },
-        }) ??
-        false;
-  }
-
   /// Retains the primary engine as coordinator while other windows are open.
   static Future<void> close() async {
     _closed = true;

@@ -849,10 +849,6 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
         .length;
   }
 
-  static int countPrefixReplacements(String text) {
-    return countReplacements(text);
-  }
-
   @override
   Widget build(BuildContext context) {
     controller.chipBuilder = widget.chipBuilder;

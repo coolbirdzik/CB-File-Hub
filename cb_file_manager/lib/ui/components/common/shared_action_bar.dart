@@ -333,48 +333,6 @@ class SharedActionBar {
     );
   }
 
-  /// Builds a PopupMenuItem for grid size selection (used in popover).
-  static PopupMenuItem<int> buildGridSizeMenuItem(
-    BuildContext context,
-    int size,
-    int currentSize,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    return PopupMenuItem<int>(
-      value: size,
-      child: Row(
-        children: [
-          Icon(
-            PhosphorIconsLight.squaresFour,
-            size: 20,
-            color: size == currentSize
-                ? Theme.of(context).colorScheme.primary
-                : null,
-          ),
-          const SizedBox(width: 10),
-          Text(
-            l10n.gridSizeLabel(size),
-            style: TextStyle(
-              fontWeight: size == currentSize
-                  ? FontWeight.bold
-                  : FontWeight.normal,
-              color: size == currentSize
-                  ? Theme.of(context).colorScheme.primary
-                  : null,
-            ),
-          ),
-          const Spacer(),
-          if (size == currentSize)
-            Icon(
-              PhosphorIconsLight.check,
-              color: Theme.of(context).colorScheme.primary,
-              size: 20,
-            ),
-        ],
-      ),
-    );
-  }
-
   static void showColumnVisibilityDialog(
     BuildContext context, {
     required ColumnVisibility currentVisibility,

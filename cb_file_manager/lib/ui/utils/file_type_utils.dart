@@ -94,23 +94,6 @@ class FileTypeUtils {
     return detectArchiveFormat(getFileName(filePath)) != ArchiveFormat.unknown;
   }
 
-  /// Returns the archive-related extension, including compound forms like `.tar.gz`.
-  static String getArchiveExtension(String filePath) {
-    final lower = getFileName(filePath).toLowerCase();
-    for (final compound in [
-      '.tar.gz',
-      '.tar.bz2',
-      '.tar.xz',
-      '.tgz',
-      '.tbz2',
-      '.tbz',
-      '.txz',
-    ]) {
-      if (lower.endsWith(compound)) return compound;
-    }
-    return getFileExtension(filePath);
-  }
-
   /// Check if a file is plain text or source code suitable for preview.
   static bool isTextFile(String filePath) {
     if (ContentReader.isTextFile(filePath)) return true;
@@ -146,32 +129,6 @@ class FileTypeUtils {
     final extension = getFileExtension(filePath);
     if (plainTextExtensions.contains(extension)) return false;
     return isTextFile(filePath);
-  }
-
-  /// Get the file type category
-  static String getFileTypeCategory(String filePath) {
-    final extension = getFileExtension(filePath);
-    final category = FileTypeRegistry.getCategory(extension);
-
-    switch (category) {
-      case FileCategory.image:
-        return 'image';
-      case FileCategory.video:
-        return 'video';
-      case FileCategory.audio:
-        return 'audio';
-      case FileCategory.document:
-      case FileCategory.pdf:
-        return 'document';
-      case FileCategory.spreadsheet:
-        return 'spreadsheet';
-      case FileCategory.presentation:
-        return 'presentation';
-      case FileCategory.archive:
-        return 'archive';
-      default:
-        return 'other';
-    }
   }
 
   /// Get human-readable file type label with i18n support

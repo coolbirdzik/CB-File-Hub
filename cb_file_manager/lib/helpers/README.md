@@ -6,7 +6,6 @@ Thư mục helpers và utils được tổ chức lại để dễ quản lý v�
 
 ```
 helpers/
-├── index.dart                  # Main export file
 ├── core/                      # Core utilities
 │   ├── filesystem_utils.dart  # File system operations
 │   ├── io_extensions.dart     # IO extensions
@@ -16,7 +15,7 @@ helpers/
 ├── media/                     # Media processing & thumbnails
 │   ├── fc_native_video_thumbnail.dart
 │   ├── folder_thumbnail_service.dart
-│   ├── thumbnail_*.dart
+│   ├── thumbnail_work_scheduler.dart
 │   └── video_thumbnail_helper.dart
 ├── network/                   # Network & streaming
 │   ├── streaming_helper.dart
@@ -33,20 +32,13 @@ helpers/
 │   ├── tag_color_manager.dart
 │   └── batch_tag_manager.dart
 └── ui/                        # UI & performance
-    ├── frame_timing_optimizer.dart
-    └── ui_blocking_prevention.dart
+    └── frame_timing_optimizer.dart
 
 utils/
 └── app_logger.dart            # Centralized logging framework
 ```
 
 ## Cách sử dụng
-
-### Import toàn bộ helpers:
-
-```dart
-import 'package:cb_file_manager/helpers/index.dart';
-```
 
 ### Import theo category:
 
@@ -100,6 +92,4 @@ import 'package:cb_file_manager/helpers/streaming_helper.dart';
 
 // Mới
 import 'package:cb_file_manager/helpers/network/streaming_helper.dart';
-// hoặc
-import 'package:cb_file_manager/helpers/index.dart';
 ```

@@ -65,8 +65,6 @@ class TagSearchState extends Equatable {
 
   static const _unset = Object();
 
-  List<String> getTags(String filePath) => fileTags[filePath] ?? [];
-
   @override
   List<Object?> get props => [
     fileTags,

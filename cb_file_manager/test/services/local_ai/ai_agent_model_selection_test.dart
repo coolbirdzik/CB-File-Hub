@@ -312,13 +312,5 @@ class _RecordingRuntime extends LocalAiChatRuntime {
   }
 
   @override
-  Future<String> sendMessage({
-    required InstalledLocalModel model,
-    required String message,
-    String? systemPrompt,
-    int maxTokens = 4096,
-  }) async => 'Local answer';
-
-  @override
   Future<void> dispose() async {}
 }

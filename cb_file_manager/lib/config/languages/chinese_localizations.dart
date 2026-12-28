@@ -12,8 +12,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get cutChooseOtherFolder => '选择其他文件夹';
   @override
-  String get cutInPlaceHint => '将结果保存在原视频旁。自动跳过已存在的文件名。';
-  @override
   String cutExportSegments(int count) => '导出 $count 个片段';
   @override
   String get vpMute => '静音';
@@ -68,8 +66,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get cutSegments => '待导出片段';
   @override
   String get cutRemoveSegment => '移除片段';
-  @override
-  String get cutDraftHint => '每个片段单独保存。添加片段或选择一行编辑。一次导出为 _1、_2 等文件。';
   @override
   String get cutSeparate => '分别导出';
   @override
@@ -133,8 +129,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get aiSubtitleNoProcessed => '尚未完成字幕处理';
   @override
   String get aiSubtitleComplete => '已处理到视频结尾';
-  @override
-  String get aiSubtitleProgress => '字幕处理进度';
   @override
   String aiSubtitleProcessedUntil(String processed, String total) =>
       '字幕已处理至 $processed / $total';
@@ -254,12 +248,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get aiSubtitleModelsSection => '模型';
   @override
   String get aiSubtitleLanguagesSection => '语言';
-  @override
-  String get aiModelTierFast => '快速';
-  @override
-  String get aiModelTierBalanced => '均衡';
-  @override
-  String get aiModelTierAccurate => '最准确';
   @override
   String get aiSubtitleMissing => '请在 AI 模型设置中下载或选择所需模型。';
   @override
@@ -397,16 +385,11 @@ class ChineseLocalizations implements AppLocalizations {
   String get sshImportReadFailed => '无法读取导出。请检查格式、编码和文件大小。';
   @override
   String get sshImportSaveFailed => '无法保存到凭据库。未导入任何项目；凭据库恢复后请重试。';
-  @override
-  String sshImportSummary(int hosts, int keys, int duplicates) =>
-      '已导入 $hosts 个主机和 $keys 个密钥；跳过 $duplicates 个重复项目。';
 
   @override
   String get aiProviderKind => '提供商类型';
   @override
   String get aiProviderCustom => '自定义';
-  @override
-  String get deviceMediaOnDevice => '此设备上的媒体';
   @override
   String get deviceMediaLimited => '仅显示您允许访问的照片和视频。';
   @override
@@ -555,8 +538,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get torrentCopyMagnet => '复制磁力链接';
   @override
-  String get torrentAddMagnet => '添加磁力链接';
-  @override
   String get torrentDefaultApps => '选择 Windows 默认应用';
   @override
   String get torrentDefaultAppsHint => '用 CB File Hub 打开 .torrent 文件和磁力链接。';
@@ -573,8 +554,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String torrentStorageMode(String mode) =>
       const {'index': '保留原位', 'copy': '复制到文件夹', 'move': '移动到文件夹'}[mode] ?? mode;
-  @override
-  String get torrentSubtitle => '无论文件在哪里，都集中在一个库中。';
   @override
   String get torrentStorage => '种子存储文件夹';
   @override
@@ -1060,9 +1039,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get ftpImplicitTls => 'FTPS — 隐式 TLS (990)';
 
-  @override
-  String get appTitle => 'CB File Hub';
-
   // Common actions
   @override
   String get ok => '确定';
@@ -1114,8 +1090,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get cut => '剪切';
   @override
-  String get move => '移动';
-  @override
   String get rename => '重命名';
   @override
   String get newFolder => '新建文件夹';
@@ -1148,8 +1122,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get openFolder => '打开文件夹';
   @override
-  String get openFile => '打开文件';
-  @override
   String get viewImage => '查看图片';
   @override
   String get open => '打开';
@@ -1165,8 +1137,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get errorAccessingDirectory => '访问目录时出错';
-  @override
-  String errorAccessingDirectoryWithError(String error) => '访问目录时出错：$error';
   @override
   String accessDeniedAdminMessage(String path) => '访问被拒绝：访问 $path 需要管理员权限';
   @override
@@ -1271,9 +1241,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get viewModeDetails => '详细信息';
 
   @override
-  String get viewModeGridPreview => '网格 + 预览';
-
-  @override
   String get viewModeColumns => '分栏';
 
   @override
@@ -1344,9 +1311,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get archiveExtractToTitle => '选择解压文件夹';
-
-  @override
-  String get archiveExtractAll => '全部解压';
 
   @override
   String get archiveExtracting => '正在解压…';
@@ -1510,19 +1474,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get columnChooserHide => '隐藏列';
 
-  // Column visibility dialog
-  @override
-  String get columnVisibilityInstructions =>
-      '选择要在详细信息视图中显示的列。“名称”列始终显示，无法禁用。'
-      '拖动列标题可移动列，拖动边缘可调整宽度，点击标题可排序。';
-
-  // List field visibility
-  @override
-  String get listFieldVisibilityTitle => '自定义列表字段';
-
-  @override
-  String get listFieldVisibilityInstructions => '选择要在列表视图中显示的字段。';
-
   // Metadata format strings
   @override
   String dimensionsFormat(int width, int height) => '$width × $height';
@@ -1534,21 +1485,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String gridSizeLabel(int count) => '项目大小级别：$count';
 
-  @override
-  String get gridSizeInstructions => '拖动滑块以调整项目大小';
-
   // More options menu
   @override
   String get selectMultipleFiles => '选择多个文件';
-
-  @override
-  String get selectMultipleTags => '选择多个标签';
-
-  @override
-  String get viewImageGallery => '查看图片库';
-
-  @override
-  String get viewVideoGallery => '查看视频库';
 
   // Navigation
   @override
@@ -1563,8 +1502,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get parentFolder => '上级文件夹';
   @override
   String get local => '本地';
-  @override
-  String get networks => '网络';
 
   // File types
   @override
@@ -1714,19 +1651,7 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get lightMode => '浅色模式';
   @override
-  String get systemMode => '跟随系统';
-  @override
   String get selectLanguage => '选择您要使用的语言';
-  @override
-  String get selectTheme => '选择应用的显示主题';
-  @override
-  String get selectThumbnailPosition => '选择视频缩略图的截取位置';
-  @override
-  String get systemThemeDescription => '跟随系统主题设置';
-  @override
-  String get lightThemeDescription => '所有界面使用浅色';
-  @override
-  String get darkThemeDescription => '所有界面使用深色';
   @override
   String get themeOnboardingTitle => '选择您的主题';
   @override
@@ -1805,14 +1730,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   // Messages
   @override
-  String get fileDeleteConfirmation => '确定要删除此文件吗？';
-  @override
-  String get folderDeleteConfirmation => '确定要删除此文件夹及其所有内容吗？';
-  @override
-  String get fileDeleteSuccess => '文件已成功删除';
-  @override
-  String get folderDeleteSuccess => '文件夹已成功删除';
-  @override
   String get operationFailed => '操作失败';
   @override
   String get failedToCreateAlbum => '创建相册失败';
@@ -1827,8 +1744,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get removeTag => '移除标签';
   @override
-  String get tagListRefreshing => '正在刷新标签列表...';
-  @override
   String get tagManagement => '标签管理';
   @override
   String get parentTagLabel => '父标签';
@@ -1840,10 +1755,6 @@ class ChineseLocalizations implements AppLocalizations {
   String exitTagScope(String parent) => '离开“$parent”';
   @override
   String childTagHint(String parent) => '在“$parent”中新建标签...';
-  @override
-  String addingUnderTag(String parent) => '正在向“$parent”添加子标签。按 Esc 离开此父标签。';
-  @override
-  String get tagInputHelp => '输入父标签，然后按“:”或 → 在其标签块内输入子标签。';
   @override
   String get tagSuggestionsLabel => '推荐标签';
   @override
@@ -1863,22 +1774,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get allTags => '所有标签';
   @override
-  String get filesWithTag => '带有标签“%s”的文件';
-  @override
-  String get tagsInDirectory => '“%s”中的标签';
-  @override
-  String get aboutTags => '关于标签管理';
-  @override
-  String get aboutTagsTitle => '标签管理简介：';
-  @override
   String get aboutTagsDescription =>
       '标签通过添加自定义标记来帮助您整理文件。'
       '您可以为文件添加或移除标签，并查找带有特定标签的所有文件。';
-  @override
-  String get aboutTagsScreenDescription =>
-      '• 库中的所有标签\n'
-      '• 带有所选标签的文件\n'
-      '• 删除标签的选项';
   @override
   String get deleteTag => '从所有文件中删除此标签';
   @override
@@ -1888,13 +1786,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get tagManagementTitle => '标签管理';
   @override
-  String get debugTags => '调试标签';
-  @override
   String get searchTags => '搜索';
   @override
   String get searchTagsHint => '搜索标签...';
-  @override
-  String get createNewTag => '新建标签';
   @override
   String get newTagTooltip => '新建标签';
   @override
@@ -1910,20 +1804,13 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get clearSearch => '清除搜索';
   @override
-  String get tagManagementHeader => '标签管理';
-  @override
   String get tagsCreated => '个标签已创建';
-  @override
-  String get tagManagementDescription =>
-      '点击标签即可查看带有该标签的所有文件。使用右侧的按钮可更改颜色或删除标签。';
   @override
   String get sortTags => '标签排序';
   @override
   String get sortByAlphabet => '按字母顺序';
   @override
   String get sortByPopular => '按热门程度';
-  @override
-  String get listViewMode => '列表模式';
   @override
   String get gridViewMode => '网格模式';
   @override
@@ -1933,13 +1820,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get nextPage => '下一页';
   @override
-  String get page => '页';
-  @override
   String get firstPage => '首页';
   @override
   String get lastPage => '末页';
-  @override
-  String get clickToViewFiles => '点击查看文件';
   @override
   String get changeTagColor => '更改标签颜色';
   @override
@@ -1986,13 +1869,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get tagName => '标签名称';
   @override
-  String get enterNewTagName => '输入新标签名称...';
-  @override
   String tagAlreadyExists(String tagName) => '标签“$tagName”已存在';
   @override
   String tagCreatedSuccessfully(String tagName) => '标签“$tagName”创建成功';
-  @override
-  String get errorCreatingTag => '创建标签时出错：';
   @override
   String get tagsSavedSuccessfully => '标签保存成功';
   @override
@@ -2005,19 +1884,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get openingFolder => '正在打开文件夹：';
   @override
   String get folderNotFound => '未找到文件夹：';
-  @override
-  String get refreshTags => '刷新标签';
-  @override
-  String tagsRefreshed(int count) => '标签已刷新 - 已加载 $count 个标签';
-  @override
-  String get tagManagementInfoTitle => '标签管理说明';
-  @override
-  String get tagManagementInfoDescription =>
-      '在此界面中，您可以管理文件和文件夹的标签。\n\n'
-      '• 查看所有标签\n'
-      '• 搜索标签\n'
-      '• 按名称或热门程度对标签排序\n'
-      '• 查看分配了某个标签的文件';
   @override
   String removeTagsFromFilesTitle(int count) => '从 $count 个文件中移除标签';
   @override
@@ -2053,14 +1919,10 @@ class ChineseLocalizations implements AppLocalizations {
   String get databaseDescription => '将标签和偏好设置存储在本地数据库中';
   @override
   String get jsonStorage => '使用 JSON 文件进行基本存储';
-  @override
-  String get objectBoxStorage => '使用 SQLite 实现高效的本地数据库存储'; // Legacy
 
   // Cloud sync
   @override
   String get cloudSync => '云同步';
-  @override
-  String get enableCloudSync => '启用云同步';
   @override
   String get cloudSyncDescription => '将标签和偏好设置同步到云端';
   @override
@@ -2068,19 +1930,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get syncFromCloud => '从云端同步';
   @override
-  String get cloudSyncEnabled => '标签和偏好设置将同步到云端';
-  @override
-  String get cloudSyncDisabled => '云同步已禁用';
-  @override
   String get syncToCloudSuccess => '已成功同步到云端';
   @override
-  String get syncToCloudFailed => '同步到云端失败';
-  @override
   String get syncFromCloudSuccess => '已成功从云端同步';
-  @override
-  String get syncFromCloudFailed => '从云端同步失败';
-  @override
-  String get enableDatabaseForCloud => '请启用 SQLite 数据库以使用云同步';
   @override
   String get backupAndSync => '备份与同步';
   @override
@@ -2088,15 +1940,11 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get cloudBackupNotFound => '未找到云备份';
   @override
-  String get cloudProvider => '云服务';
-  @override
   String get cloudProviderNotConfigured => '此版本不可用（编译时未包含 OAuth 客户端 ID）';
   @override
   String get localSyncFolder => '本地同步文件夹';
   @override
   String get localSyncFolderDescription => '将存档写入桌面同步应用已在镜像的文件夹中';
-  @override
-  String get openingBrowserToSignIn => '正在打开浏览器以登录...';
   @override
   String connectedAsAccount(String account) => '已连接为 $account';
   @override
@@ -2154,8 +2002,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get recentTags => '最近的标签';
   @override
-  String get selectedTags => '已选标签：';
-  @override
   String batchAddTags(int count) => '为 $count 个文件添加标签';
   @override
   String get applyingChanges => '正在应用更改...';
@@ -2169,10 +2015,6 @@ class ChineseLocalizations implements AppLocalizations {
     return msg;
   }
 
-  @override
-  String get tagSuggestions => '标签建议';
-  @override
-  String get advancedDatabaseSettings => '高级数据库设置';
   @override
   String get noTagsFound => '未找到标签';
   @override
@@ -2192,68 +2034,20 @@ class ChineseLocalizations implements AppLocalizations {
 
   // Import/Export
   @override
-  String get importExportDatabase => '导入/导出数据库';
-  @override
   String get backupRestoreDescription => '备份和恢复您的标签及文件关联';
   @override
-  String get exportDatabase => '导出数据库';
-  @override
-  String get exportSettings => '导出设置';
-  @override
-  String get importDatabase => '导入数据库';
-  @override
-  String get importSettings => '导入设置';
-  @override
   String get resetSettings => '重置设置';
-  @override
-  String get exportDescription => '将标签保存到文件';
-  @override
-  String get importDescription => '从文件恢复标签';
-  @override
-  String get completeBackup => '完整备份';
-  @override
-  String get completeRestore => '完整恢复';
-  @override
-  String get exportAllData => '导出所有设置和数据库数据';
-  @override
-  String get importAllData => '导入所有设置和数据库数据';
 
   // Export/Import messages
   @override
   String get exportSuccess => '已成功导出到：';
   @override
-  String get exportFailed => '导出失败';
-  @override
   String get importSuccess => '导入成功';
-  @override
-  String get importFailed => '导入失败或已取消';
-  @override
-  String get importCancelled => '导入已取消';
-  @override
-  String get errorExporting => '导出时出错：';
   @override
   String get errorImporting => '导入时出错：';
   @override
-  String get backupAndRestore => '备份与恢复';
-  @override
   String get backupRestoreHint =>
       '将标签和偏好设置备份为 .db 文件（快速、可扩展），或将偏好设置导出为 JSON（便于阅读）。';
-  @override
-  String get exportSqlite => '导出 SQLite';
-  @override
-  String get exportSqliteDesc => '快速备份 (.db) — 标签 + 偏好设置';
-  @override
-  String get exportJson => '导出 JSON';
-  @override
-  String get exportJsonDesc => '将偏好设置导出为可读的 JSON';
-  @override
-  String get importBackup => '导入备份';
-  @override
-  String get importBackupDesc => '自动识别 .db 或 .json 文件';
-  @override
-  String get exporting => '正在导出...';
-  @override
-  String get importing => '正在导入...';
   @override
   String get sharedPreferences => 'SharedPreferences';
   @override
@@ -2271,21 +2065,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get copied => '已复制：';
   @override
-  String tagsImported(int count) => '已导入 $count 个标签';
-  @override
-  String settingsRestored(int count) => '已恢复 $count 项设置';
-  @override
-  String get saveBackup => '保存备份';
-  @override
-  String get exportPreferencesAsJson => '将偏好设置导出为 JSON';
-  @override
   String get exportBackupZip => '将备份导出为 ZIP';
   @override
-  String get exportBackupZipDesc => '选择要包含的设置和标签';
-  @override
   String get importBackupZip => '导入备份 ZIP';
-  @override
-  String get importBackupZipDesc => '选择要恢复的部分';
   @override
   String get backupSettingsPart => '设置';
   @override
@@ -2309,8 +2091,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   // Video thumbnails
   @override
-  String get videoThumbnails => '视频缩略图';
-  @override
   String get thumbnailMode => '生成模式';
   @override
   String get videoThumbnailViewportOnly => '仅加载可视区域附近的缩略图';
@@ -2328,15 +2108,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get thumbnailPosition => '缩略图位置：';
   @override
-  String get generatingAtPosition => '截取位置';
-  @override
-  String get generatingFast => '快速模式';
-  @override
   String get maxConcurrency => '最大并行任务数';
   @override
   String get maxConcurrencyDescription => '数值越大，缩略图生成越快，但占用的 CPU 也越多';
-  @override
-  String get percentOfVideo => '% 视频时长处';
   @override
   String get thumbnailDescription => '设置在视频的哪个位置（占总时长的百分比）截取缩略图';
   @override
@@ -2361,8 +2135,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get videoKeyboardSeekStepDescription => '每次按左/右方向键跳转的时间。按住可连续快进快退。';
   @override
   String videoSeekSeconds(int seconds) => '$seconds 秒';
-  @override
-  String get seekSpeedDescription => '按住快进快退键或在移动端长按时，视频跳转的速度';
   @override
   String get seekSpeedSlow => '慢';
   @override
@@ -2414,19 +2186,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get openVideoInNewWindowEnabled => '视频将在单独的播放器窗口中打开';
   @override
   String get openVideoInNewWindowDisabled => '视频播放器将在当前窗口中打开';
-  @override
-  String get thumbnailCache => '缩略图缓存';
-  @override
-  String get thumbnailCacheDescription =>
-      '视频缩略图会被缓存以提升性能。如果缩略图已过时，或您想释放空间，可以清除缓存。';
-  @override
-  String get clearThumbnailCache => '清除缩略图缓存';
-  @override
-  String get clearing => '正在清除...';
-  @override
-  String get thumbnailCleared => '所有视频缩略图已清除';
-  @override
-  String get errorClearingThumbnail => '清除缩略图时出错：';
 
   // New tab
   @override
@@ -2450,12 +2209,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get system => '系统';
 
-  // Settings data
-  @override
-  String get settingsData => '设置数据';
-  @override
-  String get viewManageSettings => '查看和管理设置数据';
-
   // About app
   @override
   String get aboutApp => '关于应用';
@@ -2463,8 +2216,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get appDescription => '高级文件管理解决方案';
   @override
   String get version => '版本';
-  @override
-  String get developer => '开发者';
 
   // Empty state
   @override
@@ -2475,18 +2226,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get noVideosFound => '此文件夹中没有视频';
   @override
   String get loading => '正在加载...';
-
-  // File picker dialogs
-  @override
-  String get chooseBackupLocation => '选择备份位置';
-  @override
-  String get chooseRestoreLocation => '选择恢复文件';
-  @override
-  String get saveSettingsExport => '保存导出的设置';
-  @override
-  String get saveDatabaseExport => '保存导出的数据库';
-  @override
-  String get selectBackupFolder => '选择备份文件夹';
 
   // File details
   @override
@@ -2503,8 +2242,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get filePath => '文件路径';
   @override
   String get fileType => '文件类型';
-  @override
-  String get fileLastModified => '最后修改';
   @override
   String get fileAccessed => '访问时间';
   @override
@@ -2530,8 +2267,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get propertiesChecksumCopied => '已将校验和复制到剪贴板';
   @override
-  String get loadingVideo => '正在加载视频...';
-  @override
   String get errorLoadingImage => '加载图片时出错';
   @override
   String errorLoadingImageWithError(String error) => '加载图片时出错：$error';
@@ -2545,10 +2280,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get duration => '时长';
   @override
   String get resolution => '分辨率';
-  @override
-  String get createCopy => '创建副本';
-  @override
-  String get deleteFile => '删除文件';
 
   // Folder thumbnails
   @override
@@ -2588,25 +2319,9 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get videoInfo => '视频信息';
   @override
-  String get deleteVideo => '删除视频';
-  @override
   String get loadingThumbnails => '正在加载缩略图';
   @override
-  String get deleteVideosConfirm => '删除视频？';
-  @override
-  String get deleteConfirmationMessage => '确定要删除所选视频吗？此操作无法撤销。';
-  @override
-  String videosSelected(int count) => '已选择 $count 个视频';
-  @override
-  String videosDeleted(int count) => '已删除 $count 个视频';
-  @override
-  String searchingFor(String query) => '正在搜索：“$query”';
-  @override
-  String get errorDisplayingVideoInfo => '无法显示视频信息';
-  @override
   String get searchVideos => '搜索视频';
-  @override
-  String get enterVideoName => '输入视频名称...';
 
   // Selection and grid
   @override
@@ -2632,25 +2347,13 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get sortByName => '按名称排序';
   @override
-  String get sortByPopularity => '按热门程度排序';
-  @override
   String get sortByRecent => '按最近使用排序';
   @override
-  String get sortBySize => '按大小排序';
-  @override
   String get sortByDate => '按日期排序';
-  @override
-  String get viewModeFeatureComingSoon => '视图模式切换将在稍后添加';
-  @override
-  String get cannotCreateFileInThisLocation => '无法在此位置创建文件';
 
   // Bulk Selection
   @override
-  String get bulkSelect => '批量选择';
-  @override
   String get selectAllTags => '全选';
-  @override
-  String selectAllOnAllPages(int totalCount) => '全选（$totalCount 个标签）';
   @override
   String get deselectAllTags => '取消全选';
   @override
@@ -2672,47 +2375,8 @@ class ChineseLocalizations implements AppLocalizations {
       '在全局范围内未找到带有标签“${args['tag']}”的文件';
 
   @override
-  String noFilesFoundTags(Map<String, String> args) =>
-      '未找到带有标签 ${args['tags']} 的文件';
-
-  @override
-  String noFilesFoundTagsGlobal(Map<String, String> args) =>
-      '在全局范围内未找到带有标签 ${args['tags']} 的文件';
-
-  @override
   String noFilesFoundQuery(Map<String, String> args) =>
       '未找到“${args['query']}”的结果';
-
-  @override
-  String errorSearchTag(Map<String, String> args) =>
-      '按标签搜索时出错：${args['error']}';
-
-  @override
-  String errorSearchTagGlobal(Map<String, String> args) =>
-      '全局按标签搜索时出错：${args['error']}';
-
-  @override
-  String errorSearchTags(Map<String, String> args) =>
-      '按多个标签搜索时出错：${args['error']}';
-
-  @override
-  String errorSearchTagsGlobal(Map<String, String> args) =>
-      '全局按多个标签搜索时出错：${args['error']}';
-
-  // Search status
-  @override
-  String searchingTag(Map<String, String> args) => '正在搜索标签“${args['tag']}”...';
-
-  @override
-  String searchingTagGlobal(Map<String, String> args) =>
-      '正在全局搜索标签“${args['tag']}”...';
-
-  @override
-  String searchingTags(Map<String, String> args) => '正在搜索标签 ${args['tags']}...';
-
-  @override
-  String searchingTagsGlobal(Map<String, String> args) =>
-      '正在全局搜索标签 ${args['tags']}...';
 
   // Search UI
   @override
@@ -2753,12 +2417,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get searchInSubfolders => '在子文件夹中搜索';
-
-  @override
-  String get featureNotImplemented => '此功能即将推出';
-
-  @override
-  String get searchInAllFolders => '在当前文件夹及其子文件夹中搜索';
 
   @override
   String get searchInCurrentFolder => '仅在当前文件夹中搜索';
@@ -2843,19 +2501,11 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get download => '下载';
   @override
-  String get downloadFile => '下载文件';
-  @override
   String get selectDownloadLocation => '选择文件的保存位置：';
   @override
   String get selectFolder => '选择文件夹';
   @override
   String get browse => '浏览...';
-  @override
-  String get upload => '上传文件';
-  @override
-  String get uploadFile => '上传文件';
-  @override
-  String get selectFileToUpload => '选择要上传的文件：';
   @override
   String get create => '创建';
   @override
@@ -2867,10 +2517,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get permissionsDescription => '为了流畅使用应用，请授予以下权限。您也可以先跳过，稍后在“设置”中授予。';
-
-  @override
-  String get storagePermissionRequiredMessage =>
-      '查看文件夹内容需要访问所有文件的权限。请前往“设置”>“应用”>“CB File Hub”>“权限”，并启用“所有文件访问权限”。';
 
   @override
   String get storagePhotosPermission => '存储/照片权限';
@@ -2933,87 +2579,16 @@ class ChineseLocalizations implements AppLocalizations {
   String get grantPermission => '授予权限';
 
   // Home screen
-  @override
-  String get welcomeToFileManager => '欢迎使用 CB File Hub';
-
-  @override
-  String get welcomeDescription => '您强大的文件管理助手';
-
-  @override
-  String get quickActions => '快捷操作';
 
   @override
   String get browseFiles => '浏览文件';
-
-  @override
-  String get browseFilesDescription => '浏览您的本地文件和文件夹';
-
-  @override
-  String get manageMedia => '管理媒体';
-
-  @override
-  String get manageMediaDescription => '在图库中查看图片和视频';
-
-  @override
-  String get tagFiles => '为文件加标签';
-
-  @override
-  String get tagFilesDescription => '使用智能标签整理文件';
-
-  @override
-  String get networkAccess => '网络访问';
-
-  @override
-  String get networkAccessDescription => '浏览网络驱动器和共享';
-
-  @override
-  String get keyFeatures => '主要功能';
-
-  @override
-  String get fileManagement => '文件管理';
-
-  @override
-  String get fileManagementDescription => '轻松浏览和整理您的文件';
-
-  @override
-  String get smartTagging => '智能标签';
-
-  @override
-  String get smartTaggingDescription => '为文件添加标签，实现闪电般的搜索';
-
-  @override
-  String get mediaGallery => '媒体库';
-
-  @override
-  String get mediaGalleryDescription => '精美的图片和视频图库';
-
-  @override
-  String get networkSupport => '网络支持';
-
-  @override
-  String get networkSupportDescription => '无缝访问网络驱动器';
 
   // Settings screen
   @override
   String get interface => '界面';
 
   @override
-  String get selectInterfaceTheme => '选择界面和喜爱的颜色';
-
-  @override
-  String get chooseInterface => '选择界面';
-
-  @override
-  String get interfaceDescription => '多种颜色和样式';
-
-  @override
   String get showFileTags => '显示文件标签';
-
-  @override
-  String get showFileTagsDescription => '在所有视图模式下，于文件列表之外显示文件标签';
-
-  @override
-  String get showFileTagsToggle => '显示文件标签';
 
   @override
   String get showFileTagsToggleDescription => '启用/禁用在文件列表之外显示标签';
@@ -3086,31 +2661,10 @@ class ChineseLocalizations implements AppLocalizations {
   String get clearTagThumbnails => '清除标签缩略图';
 
   @override
-  String get tagThumbnailsCleared => '标签缩略图已清除';
-
-  @override
   String get documentsRoot => '文档根目录';
 
   @override
   String get cacheFolder => '缓存文件夹：';
-
-  @override
-  String get networkThumbnails => '网络缩略图：';
-
-  @override
-  String get videoThumbnailsCache => '视频缩略图：';
-
-  @override
-  String get tempFiles => '临时文件：';
-
-  @override
-  String get videoLibraryCache => '视频库缓存：';
-
-  @override
-  String get clearVideoLibraryCache => '清除视频库缓存';
-
-  @override
-  String get videoLibraryCacheCleared => '视频库缓存已清除';
 
   @override
   String get notInitialized => '未初始化';
@@ -3122,43 +2676,7 @@ class ChineseLocalizations implements AppLocalizations {
   String get cacheInfoUpdated => '缓存信息已更新';
 
   @override
-  String get clearVideoThumbnailsCache => '清除视频缩略图缓存';
-
-  @override
-  String get clearVideoThumbnailsDescription => '清除已生成的视频缩略图';
-
-  @override
-  String get clearNetworkThumbnailsCache => '清除 SMB/网络缩略图缓存';
-
-  @override
-  String get clearNetworkThumbnailsDescription => '清除已生成的网络缩略图';
-
-  @override
-  String get clearTempFilesCache => '清除临时文件';
-
-  @override
-  String get clearTempFilesDescription => '清除网络共享中的临时文件';
-
-  @override
   String get clearAllCache => '清除所有缓存';
-
-  @override
-  String get clearAllCacheDescription => '清除所有缓存数据';
-
-  @override
-  String get videoCacheCleared => '视频缩略图缓存已清除';
-
-  @override
-  String get networkCacheCleared => '网络缩略图缓存已清除';
-
-  @override
-  String get tempFilesCleared => '临时文件已清除';
-
-  @override
-  String get allCacheCleared => '所有缓存数据已清除';
-
-  @override
-  String get errorClearingCache => '错误：';
 
   // Clipboard actions
   @override
@@ -3173,8 +2691,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get renameFileTitle => '重命名文件';
   @override
   String get renameFolderTitle => '重命名文件夹';
-  @override
-  String currentNameLabel(String name) => '当前名称：$name';
   @override
   String get newNameLabel => '新名称';
 
@@ -3226,8 +2742,6 @@ class ChineseLocalizations implements AppLocalizations {
   String moveItemsToTrashConfirmation(int count, String itemType) =>
       '要将 $count 个$itemType移到回收站吗？';
   @override
-  String get moveItemsToTrashDescription => '这些项目将被移到回收站。如有需要，您之后可以恢复它们。';
-  @override
   String get clearFilter => '清除筛选';
   @override
   String filteredBy(String filter) => '筛选条件：$filter';
@@ -3244,10 +2758,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get emptyTrashButton => '清空回收站';
   @override
-  String permanentlyDeleteItemsTitle(int count) => '永久删除 $count 个项目？';
-  @override
-  String get confirmPermanentlyDeleteThese => '此操作无法撤销。确定要永久删除这些项目吗？';
-  @override
   String itemRestoredSuccess(String name) => '$name 已成功恢复';
   @override
   String failedToRestore(String name) => '恢复 $name 失败';
@@ -3260,8 +2770,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String failedToDeleteFilesCount(int count) => '删除 $count 个文件失败';
   @override
-  String failedToDeleteItemsCount(int count) => '删除 $count 个项目失败';
-  @override
   String errorDeletingItemWithError(String error) => '删除项目时出错：$error';
   @override
   String get trashEmptiedSuccess => '回收站已成功清空';
@@ -3269,11 +2777,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get failedToEmptyTrash => '清空回收站失败';
   @override
   String errorEmptyingTrashWithError(String error) => '清空回收站时出错：$error';
-  @override
-  String itemsRestoredSuccess(int count) => '已成功恢复 $count 个项目';
-  @override
-  String itemsRestoredWithFailures(int success, int failed) =>
-      '已成功恢复 $success 个项目，$failed 个失败';
   @override
   String itemsPermanentlyDeletedCount(int count) => '已永久删除 $count 个项目';
   @override
@@ -3284,11 +2787,7 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String errorDeletingItemsWithError(String error) => '删除项目时出错：$error';
   @override
-  String errorDeletingFilesWithError(String error) => '删除文件时出错：$error';
-  @override
   String errorOpeningRecycleBinWithError(String error) => '打开回收站时出错：$error';
-  @override
-  String get restoreSelected => '恢复所选项目';
   @override
   String get deleteSelected => '删除所选项目';
   @override
@@ -3296,15 +2795,11 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get openRecycleBin => '打开回收站';
   @override
-  String get emptyTrashTooltip => '清空回收站';
-  @override
   String get trashIsEmpty => '回收站为空';
   @override
   String get itemsDeletedWillAppearHere => '您删除的项目会显示在这里';
   @override
   String originalLocation(String path) => '原始位置：$path';
-  @override
-  String deletedAt(String date, String size) => '删除时间：$date • $size';
   @override
   String get systemLabel => '系统';
   @override
@@ -3356,8 +2851,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get driveGroupOther => '其他';
   @override
-  String get driveTapToBrowse => '点击浏览';
-  @override
   String get driveRestrictedAccess => '访问受限';
   @override
   String get driveEject => '弹出';
@@ -3373,8 +2866,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get driveRename => '重命名';
   @override
   String get driveRenameTitle => '重命名卷';
-  @override
-  String get driveRenameHint => '卷标';
   @override
   String get driveRenameSuccess => '卷已重命名';
   @override
@@ -3469,10 +2960,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String itemsCount(int count) => '$count 个项目';
   @override
-  String get noActiveTab => '没有活动的标签页';
-  @override
-  String get masonryLayoutName => '瀑布流布局 (Pinterest)';
-  @override
   String get undo => '撤销';
   @override
   String errorWithMessage(String message) => '错误：$message';
@@ -3497,8 +2984,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get unableToOpenWithExternalApp => '无法使用外部应用打开';
   @override
-  String failedToDisplayImageInformation(String error) => '无法显示图片信息：$error';
-  @override
   String removedFromAlbum(int count) => '已从相册中移除 $count 张图片';
   @override
   String get addingFilesInBackground => '正在后台添加文件...';
@@ -3514,16 +2999,7 @@ class ChineseLocalizations implements AppLocalizations {
   String get deletingFiles => '正在删除文件...';
 
   @override
-  String get deletingItems => '正在删除项目...';
-
-  @override
-  String get movingItemsToTrash => '正在将项目移到回收站...';
-
-  @override
   String get done => '完成';
-
-  @override
-  String get regenerateThumbnailsWithNewPosition => '按新位置重新生成缩略图';
 
   @override
   String get thumbnailPositionUpdated => '已清除缓存，将重新生成缩略图，位置：';
@@ -3537,15 +3013,6 @@ class ChineseLocalizations implements AppLocalizations {
   // System screen router
   @override
   String get unknownSystemPath => '未知的系统路径';
-
-  @override
-  String get ftpConnectionRequired => '需要 FTP 连接';
-
-  @override
-  String get ftpConnectionDescription => '您需要先连接到 FTP 服务器。';
-
-  @override
-  String get goToFtpConnections => '前往 FTP 连接';
 
   @override
   String get cannotOpenNetworkPath => '无法打开网络路径';
@@ -3675,9 +3142,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get startScan => '开始扫描';
 
   @override
-  String get foundDevices => '已找到';
-
-  @override
   String get scanning => '正在扫描...';
 
   @override
@@ -3685,9 +3149,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get smbVersion => 'SMB 版本';
-
-  @override
-  String get netbios => 'NetBIOS';
 
   // Network - additional
   @override
@@ -3710,9 +3171,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get noServicesAvailable => '没有可用的服务';
   @override
   String get webdavConnections => 'WebDAV 连接';
-  @override
-  String errorOpeningTab(String tabName, String error) =>
-      '打开 $tabName 的标签页时出错：$error';
   @override
   String connectToServiceServer(String serviceName) => '连接到 $serviceName 服务器';
   @override
@@ -3804,14 +3262,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get pleaseEnterHost => '请输入主机';
   @override
-  String get pleaseEnterPort => '请输入端口';
-  @override
-  String get pleaseEnterValidPort => '请输入有效的端口号';
-  @override
-  String get connectionMode => '连接模式：';
-  @override
-  String get passive => '被动';
-  @override
   String get active => '主动';
   @override
   String get port => '端口';
@@ -3829,8 +3279,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get about => '关于';
 
   // Tab manager
-  @override
-  String get newTabButton => '新建标签页';
 
   @override
   String get openNewTabToStart => '打开新标签页即可开始';
@@ -3846,9 +3294,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get closeAllTabs => '关闭所有标签页';
-
-  @override
-  String get activeTab => '活动';
 
   @override
   String get closeTab => '关闭标签页';
@@ -3901,40 +3346,13 @@ class ChineseLocalizations implements AppLocalizations {
   String get welcomeTitle => '欢迎使用 CB File Hub';
 
   @override
-  String get welcomeSubtitle => '您强大的文件管理助手';
-
-  @override
-  String get quickActionsTip => '提示：使用下方的快捷操作可快速上手';
-
-  @override
-  String get quickActionsHome => '快捷操作';
-
-  @override
-  String get startHere => '从这里开始';
-
-  @override
   String get newTabAction => '新建标签页';
-
-  @override
-  String get newTabActionDesc => '打开新的文件浏览器标签页';
 
   @override
   String get tagsAction => '标签';
 
   @override
-  String get tagsActionDesc => '使用智能标签整理';
-
-  @override
-  String get imageGalleryTab => '图片库';
-
-  @override
-  String get videoGalleryTab => '视频库';
-
-  @override
   String get drivesTab => '驱动器';
-
-  @override
-  String get browseTab => '浏览';
 
   @override
   String get documentsTab => '文档';
@@ -3946,53 +3364,20 @@ class ChineseLocalizations implements AppLocalizations {
   String get internalStorage => '内部存储';
 
   @override
-  String get storagePrefix => '存储';
-
-  @override
   String get rootFolder => '根目录';
 
   // Video Hub
-  @override
-  String get videoHub => '视频中心';
-
-  @override
-  String get manageYourVideos => '管理您的视频';
 
   @override
   String get videos => '视频';
 
   @override
-  String get videoActions => '视频操作';
-
-  @override
   String get allVideos => '所有视频';
 
-  @override
-  String get browseAllYourVideos => '浏览您的所有视频';
-
-  @override
-  String get videosFolder => '视频文件夹';
-
-  @override
-  String get openFileManager => '打开文件管理器';
-  @override
-  String get videoStatistics => '视频统计';
-
-  @override
-  String get totalVideos => '视频总数';
-
   // Gallery Hub
-  @override
-  String get galleryHub => '图库中心';
-
-  @override
-  String get managePhotosAndAlbums => '管理您的照片和相册';
 
   @override
   String get images => '图片';
-
-  @override
-  String get galleryActions => '图库操作';
 
   @override
   String get quickAccess => '快速访问';
@@ -4001,58 +3386,10 @@ class ChineseLocalizations implements AppLocalizations {
   String get thisPC => '此电脑';
 
   @override
-  String get browseAllYourPictures => '浏览您的所有图片';
-
-  @override
-  String get browseAllYourPhotos => '浏览您的所有照片';
-
-  @override
-  String get organizeInAlbums => '用相册整理';
-
-  @override
-  String get picturesFolder => '图片文件夹';
-
-  @override
-  String get photosFromCamera => '相机拍摄的照片';
-
-  @override
-  String get downloadedFiles => '已下载的文件';
-
-  @override
-  String get downloadedImages => '已下载的图片';
-
-  @override
-  String get featuredAlbums => '精选相册';
-
-  @override
-  String get personalized => '个性化';
-
-  @override
-  String get configureFeaturedAlbums => '配置精选相册';
-
-  @override
-  String get noFeaturedAlbums => '没有精选相册';
-
-  @override
-  String get createSomeAlbumsToSeeThemFeaturedHere => '创建一些相册，即可在这里看到精选内容';
-
-  @override
-  String get removeFromFeatured => '从精选中移除';
-
-  @override
-  String get galleryStatistics => '图库统计';
-
-  @override
-  String get totalImages => '图片总数';
-
-  @override
   String get albums => '相册';
 
   @override
   String get allImages => '所有图片';
-
-  @override
-  String get camera => '相机';
 
   @override
   String get downloads => '下载';
@@ -4075,25 +3412,7 @@ class ChineseLocalizations implements AppLocalizations {
   String get screenshotSaved => '截图已保存';
 
   @override
-  String get screenshotSavedAt => '截图已保存到';
-
-  @override
   String get screenshotFailed => '保存截图失败';
-
-  @override
-  String get screenshotSavedToFolder => '截图已保存到“截图”文件夹';
-
-  @override
-  String get openScreenshotFolder => '打开文件夹';
-
-  @override
-  String get viewScreenshot => '查看';
-
-  @override
-  String get screenshotNotAvailable => '无法截图';
-
-  @override
-  String get screenshotNotAvailableMessage => '无法捕获此画面。请等待视频加载完成后重试。';
 
   @override
   String get screenshotFileNotFound => '未找到图片文件';
@@ -4103,9 +3422,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get screenshotErrorOpeningFolder => '打开文件夹时出错';
-
-  @override
-  String get closeAction => '关闭';
 
   @override
   String get pipOverlayEnabled => '画中画浮层已启用';
@@ -4130,13 +3446,7 @@ class ChineseLocalizations implements AppLocalizations {
   String get videoLibrary => '视频库';
 
   @override
-  String get videoLibraries => '视频库';
-
-  @override
   String get createVideoLibrary => '创建视频库';
-
-  @override
-  String get editVideoLibrary => '编辑视频库';
 
   @override
   String get deleteVideoLibrary => '删除视频库';
@@ -4172,28 +3482,10 @@ class ChineseLocalizations implements AppLocalizations {
   String get noImageSources => '尚未添加图片来源';
 
   @override
-  String get filterByTags => '按标签筛选';
-
-  @override
-  String get clearTagFilter => '清除筛选';
-
-  @override
-  String get recentVideos => '最近的视频';
-
-  @override
   String get videoHubTitle => '视频中心';
 
   @override
   String get videoHubWelcome => '管理您的视频库';
-
-  @override
-  String get manageVideoLibraries => '管理视频库';
-
-  @override
-  String get videoCount => '视频数量';
-
-  @override
-  String get scanForVideos => '扫描视频';
 
   @override
   String get rescanLibrary => '重新扫描视频库';
@@ -4209,9 +3501,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get sourceRemoved => '来源移除成功';
-
-  @override
-  String get selectVideoSource => '选择视频来源文件夹';
 
   @override
   String get videoLibrarySettings => '视频库设置';
@@ -4230,9 +3519,6 @@ class ChineseLocalizations implements AppLocalizations {
 
   @override
   String get libraryCreatedSuccessfully => '视频库创建成功';
-
-  @override
-  String videoLibraryCount(int count) => '$count 个视频库';
 
   @override
   String get libraryCover => '视频库封面';
@@ -4267,8 +3553,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get downloadingFile => '正在下载文件...';
   @override
-  String get fileDownloadedSuccess => '文件下载成功';
-  @override
   String get errorDownloadingFile => '下载文件时出错';
   @override
   String get errorTitle => '错误';
@@ -4301,32 +3585,11 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get folderNameLabel => '文件夹名称';
   @override
-  String get fileNameLabel => '文件名';
-  @override
   String errorCreatingFile(String error) => '创建文件时出错：$error';
-  @override
-  String get noFileSelectedForBenchmarking => '未选择用于基准测试的文件';
-  @override
-  String benchmarkError(String error) => '基准测试错误：$error';
-  @override
-  String benchmarkFailed(String error) => '基准测试失败：$error';
   @override
   String get saveTagToLocalDatabaseFailed => '无法将标签保存到本地数据库';
   @override
   String saveTagFailed(String error) => '保存标签失败：$error';
-  @override
-  String debugTagsSeeded(int savedCount, int requestedCount) =>
-      '已成功生成 $savedCount/$requestedCount 个标签';
-  @override
-  String debugTagsSeedFailed(String error) => '生成标签时出错：$error';
-  @override
-  String get debugTagsCleared => '所有标签已清除';
-  @override
-  String debugTagsClearFailed(String error) => '清除标签时出错：$error';
-  @override
-  String addFolderToAlbumFailed(String error) => '添加文件夹时出错：$error';
-  @override
-  String addFilesToAlbumFailed(String error) => '添加文件时出错：$error';
   @override
   String loadRulesFailed(String error) => '加载规则时出错：$error';
   @override
@@ -4335,9 +3598,6 @@ class ChineseLocalizations implements AppLocalizations {
   String startCleanupFailed(String error) => '无法开始清理：$error';
   @override
   String startFormatFailed(String error) => '无法开始格式化：$error';
-  @override
-  String foundResultsWithTag(int count, String tag) =>
-      '找到 $count 个带有标签“$tag”的结果';
 
   // AI Agent
   @override
@@ -4345,35 +3605,21 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get aiSearchAgentDescription => '配置 AI 提供商，实现智能文件搜索';
   @override
-  String get aiProvider => 'AI 提供商';
-  @override
-  String get aiProviders => 'AI 提供商';
-  @override
   String get addProvider => '添加提供商';
   @override
   String get editProvider => '编辑提供商';
   @override
   String get deleteProvider => '删除提供商';
   @override
-  String get providerPreset => '提供商预设';
-  @override
-  String get selectProviderPreset => '选择提供商预设';
-  @override
   String get providerName => '提供商名称';
   @override
   String get apiType => 'API 类型';
-  @override
-  String get authMode => '身份验证';
   @override
   String get defaultModel => '默认模型';
   @override
   String get apiKey => 'API 密钥';
   @override
-  String get codexOauth => 'Codex OAuth';
-  @override
   String get endpointUrl => '端点网址';
-  @override
-  String get modelName => '模型名称';
   @override
   String get openAiCompatible => '兼容 OpenAI';
   @override
@@ -4395,21 +3641,7 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get aiConnectionFailed => '连接失败';
   @override
-  String get enableAiSearch => '启用 AI 搜索';
-  @override
-  String get defaultSearchScope => '默认搜索范围';
-  @override
-  String get maxContentReadSize => '最大内容读取大小';
-  @override
-  String get providerEnabled => '提供商已启用';
-  @override
-  String get providerDisabled => '提供商已禁用';
-  @override
-  String get providerPriority => '优先级';
-  @override
   String get advancedSettings => '高级设置';
-  @override
-  String get testingConnection => '正在测试连接...';
   @override
   String get codexOauthDescription => '使用本地的 Codex/ChatGPT 登录，而不是原始 API 密钥。';
   @override
@@ -4429,23 +3661,11 @@ class ChineseLocalizations implements AppLocalizations {
 
   // AI Chat
   @override
-  String get aiChat => 'AI 聊天';
-  @override
   String get askAiToFindFiles => '让 AI 帮您查找文件...';
   @override
   String get sendMessage => '发送';
   @override
-  String get clearChat => '清除聊天';
-  @override
-  String get searchScope => '搜索范围';
-  @override
   String get currentFolder => '当前文件夹';
-  @override
-  String get recursiveSearch => '递归搜索';
-  @override
-  String get aiTaggedFiles => '已加标签的文件';
-  @override
-  String get allDrives => '所有驱动器';
   @override
   String get findingFiles => '正在查找文件...';
   @override
@@ -4454,10 +3674,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get aiSearchResults => 'AI 搜索结果';
   @override
   String get retryMessage => '重试';
-  @override
-  String get providerFallback => '正在尝试下一个提供商...';
-  @override
-  String get allProvidersFailed => '所有 AI 提供商均失败';
   @override
   String get setupAiProvider => '请在“设置”中配置 AI 提供商';
   @override
@@ -4498,16 +3714,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String localModelReady(String modelName) => '$modelName 已安装，可以使用';
   @override
-  String get relevanceScore => '相关度';
-  @override
-  String get aiExplanation => 'AI 说明';
-  @override
-  String get aiSearchMode => 'AI 搜索';
-  @override
-  String get switchToAiSearch => '切换到 AI 搜索';
-  @override
-  String get switchToNormalSearch => '切换到普通搜索';
-  @override
   String get aiChatTab => 'AI 聊天';
   @override
   String get suggestRecentPhotos => '查找最近的照片';
@@ -4517,8 +3723,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get suggestTaggedFiles => '标记为…的文件';
   @override
   String get fetchModels => '获取模型';
-  @override
-  String get fetchingModels => '正在获取模型...';
   @override
   String get loadingModels => '正在加载模型...';
   @override
@@ -4543,10 +3747,6 @@ class ChineseLocalizations implements AppLocalizations {
   // CB Agent rebrand
   @override
   String get cbAgent => 'CB Agent';
-  @override
-  String get cbAgentTitle => 'CB Agent';
-  @override
-  String get cbAgentSubtitle => 'CB File Hub 内置 AI 助手';
 
   // Disk Cleaner (CB Agent skill)
   @override
@@ -4557,10 +3757,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get diskCleanerScanTitle => '扫描垃圾文件';
   @override
   String get diskCleanerScanRunning => '正在扫描...';
-  @override
-  String get diskCleanerScanDone => '扫描完成';
-  @override
-  String get diskCleanerCleanTitle => '清理垃圾文件';
   @override
   String get diskCleanerCleanDone => '清理完成';
   @override
@@ -4593,10 +3789,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get diskCleanerAiWaitForCleanup => '请先完成当前的清理审查，再询问 AI。';
   @override
   String diskCleanerAiReviewProgress(int percent) => 'AI $percent%';
-  @override
-  String get diskCleanerDashboardTitle => '概览';
-  @override
-  String get diskCleanerDashboardHint => '选择一张卡片查看详情并筛选。';
   @override
   String get diskCleanerDashboardHeavyFolders => '大文件夹';
   @override
@@ -4671,8 +3863,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerPermanentDelete => '永久删除';
   @override
-  String get diskCleanerSelectCategories => '选择类别';
-  @override
   String get diskCleanerSelectDrives => '选择驱动器';
   @override
   String get diskCleanerScanAgain => '重新扫描';
@@ -4725,10 +3915,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get diskCleanerPermanentDeleteLabel => '永久删除';
   @override
   String get diskCleanerRecycleBinLabel => '回收站';
-  @override
-  String get diskCleanerDeletingItems => '正在删除项目...';
-  @override
-  String get diskCleanerReviewMode => '审阅模式';
   @override
   String get diskCleanerBackToResults => '返回结果';
   @override
@@ -4815,12 +4001,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String diskCleanerDriveFree(String label, String size) => '$label  可用 $size';
   @override
-  String diskCleanerFilesCount(int count) => '$count 个文件';
-  @override
-  String diskCleanerDirsCount(int count) => '$count 个目录';
-  @override
-  String get diskCleanerStarting => '正在启动...';
-  @override
   String diskCleanerDriveSummary(String path, String size, int count) =>
       '$path  $size  •  $count 个文件';
   @override
@@ -4852,10 +4032,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerFullScanFallback => '增量扫描不可用 — 已完成完整扫描';
   @override
-  String get diskCleanerOldLargeTitle => '旧的大型项目';
-  @override
-  String get diskCleanerOldLargeSubtitle => '仅供审阅提示。文件系统时间戳并不能证明项目未被使用。';
-  @override
   String get diskCleanerOldLargeAll => '全部';
   @override
   String get diskCleanerOldLargeFiles => '文件';
@@ -4863,10 +4039,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get diskCleanerOldLargeFolders => '文件夹';
   @override
   String diskCleanerOldLargeLastActivity(String date) => '最近活动提示：$date';
-  @override
-  String get diskCleanerOldLargeReviewOnly => '仅供审阅';
-  @override
-  String get diskCleanerOldLargeEmpty => '未找到旧的大型文件或文件夹。';
   @override
   String diskCleanerScanningPath(String path) => '正在扫描 $path';
   @override
@@ -4877,8 +4049,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get diskCleanerContinue => '继续';
   @override
   String get diskCleanerAiPanelUnavailable => 'AI 面板在当前环境下不可用';
-  @override
-  String get diskCleanerAskAgentAboutThis => '就此向 CB Agent 提问';
   @override
   String get diskCleanerAiDeleteAnalysisIntro => '请分析我是否应该删除这个文件或文件夹：';
   @override
@@ -4912,8 +4082,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String diskCleanerAgentFoundJunk(int count, String size) =>
       'CB Agent 发现了 $count 个垃圾项目（$size）';
-  @override
-  String diskCleanerAndMoreItems(int count) => '... 以及另外 $count 个项目';
   @override
   String diskCleanerSelectedBytes(String size, String total) =>
       '已选择：$size / $total';
@@ -4966,8 +4134,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get diskCleanerQuickCleanHint =>
       '旧的临时文件、浏览器和应用缓存、崩溃报告。应用会在需要时重新生成这些内容。';
-  @override
-  String get diskCleanerQuickCleanButton => '快速清理';
   @override
   String get diskCleanerQuickCleanNothing => '目前没有可安全清理的内容';
   @override
@@ -5310,25 +4476,11 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsLargeThresholdLabel => '大型应用';
   @override
-  String get cleanerAppsStaleThresholdLabel => '未见使用';
-  @override
   String cleanerAppsDays(int days) => '$days 天';
-  @override
-  String get cleanerAppsSummaryFootprint => '已确认的占用';
   @override
   String get cleanerAppsSummaryAttention => '值得查看';
   @override
-  String get cleanerAppsSummaryLarge => '大型应用';
-  @override
-  String get cleanerAppsSummaryStale => '近期未使用';
-  @override
   String get cleanerAppsSummaryCleanable => '可清理的缓存';
-  @override
-  String cleanerAppsThresholdAtLeast(String size) => '$size 或更大';
-  @override
-  String cleanerAppsNotSeenForDays(int days) => '$days 天内没有启动记录';
-  @override
-  String get cleanerAppsReviewableCache => '可供安全查看';
   @override
   String cleanerAppsShowingCount(int count) => '显示 $count 个应用';
   @override
@@ -5336,41 +4488,21 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get cleanerAppsUnknown => '未知';
   @override
-  String cleanerAppsLastOpened(String date) => '最后一次使用：$date';
-  @override
   String cleanerAppsNotOpenedForDays(int days) => '已 $days 天未打开';
-  @override
-  String get cleanerAppsUsageUnknownCompact => '没有近期活动数据';
   @override
   String get cleanerAppsAttentionBadge => '需查看';
   @override
   String get cleanerAppsViewOptions => '视图选项';
   @override
-  String cleanerAppsUsageEvidence(String source, String confidence) =>
-      '$source • $confidence';
-  @override
-  String cleanerAppsPossibleSize(String size) => '可能：$size';
-  @override
-  String cleanerAppsCleanableAmount(String size) => '可清理：$size';
-  @override
-  String get cleanerAppsDetails => '应用详情';
-  @override
-  String get cleanerAppsUsageEvidenceLabel => '使用依据';
-  @override
   String get cleanerAppsSelectApp => '选择应用以查看其存储情况。';
   @override
   String get cleanerAppsConfirmedFootprint => '已确认';
-  @override
-  String get cleanerAppsPossibleFootprint => '可能';
   @override
   String get cleanerAppsStorageBreakdown => '存储明细';
   @override
   String get cleanerAppsNoStorageDetails => '此应用没有已测量的存储位置。';
   @override
   String get cleanerAppsSharedFolders => '共享/未归属的大文件夹';
-  @override
-  String get cleanerAppsSharedFoldersDescription =>
-      '这些文件夹不归属于某一个应用，也不会被选中进行清理。';
   @override
   String get cleanerAppsOpenFolder => '打开文件夹';
   @override
@@ -5415,10 +4547,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String cleanerAppsInstalledOrUpdated(String date) => '安装或更新时间：$date';
   @override
-  String get cleanerAppsSourceWin32 => 'Win32 应用';
-  @override
-  String get cleanerAppsSourceStore => 'Microsoft Store 应用';
-  @override
   String get cleanerAppsMeasurementMeasured => '已测量';
   @override
   String get cleanerAppsMeasurementEstimated => 'Windows 估算';
@@ -5432,14 +4560,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get cleanerAppsAttributionPossible => '可能';
   @override
   String get cleanerAppsAttributionShared => '共享';
-  @override
-  String get cleanerAppsUsageUserAssist => 'Windows 启动历史';
-  @override
-  String get cleanerAppsUsagePrefetch => 'Windows 预读取';
-  @override
-  String get cleanerAppsConfidenceHigh => '高可信度';
-  @override
-  String get cleanerAppsConfidenceMedium => '中等可信度';
   @override
   String get cleanerAppsStorageInstall => '安装';
   @override
@@ -5583,9 +4703,6 @@ class ChineseLocalizations implements AppLocalizations {
     String destination,
   ) => '$count 个文件夹（$size）将被移到$destination。你可以从那里恢复。';
   @override
-  String cleanerLeftoversCleaned(String size, String destination) =>
-      '已将 $size 移到$destination。清空之前仍会占用空间。';
-  @override
   String get cleanerLeftoversSelectAll => '全选';
   @override
   String get cleanerLeftoversColumnFolder => '文件夹';
@@ -5617,8 +4734,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get localAiAdvisor => '本地 AI 顾问';
   @override
-  String get localAiAdvisorDescription => '使用您自己的 Gemma 4 模型，在设备上生成清理建议';
-  @override
   String get huggingFaceToken => 'Hugging Face 令牌';
   @override
   String get huggingFaceTokenHint => '可选：用于私有模型或访问扩展目录';
@@ -5628,8 +4743,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get tokenSaved => '令牌已安全保存';
   @override
   String get clearToken => '清除令牌';
-  @override
-  String get browseModels => '浏览模型';
   @override
   String get installedModels => '已安装的模型';
   @override
@@ -5641,17 +4754,11 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get selectActiveModel => '设为当前';
   @override
-  String get modelInstalling => '正在安装模型...';
-  @override
-  String get modelInstalled => '模型安装成功';
-  @override
   String get modelUninstalled => '模型已卸载';
   @override
   String get downloadProgress => '下载进度';
   @override
   String get noTokenSet => '未设置令牌';
-  @override
-  String get setTokenFirst => '请先设置您的 Hugging Face 令牌';
   @override
   String get openLocation => '打开位置';
   @override
@@ -5818,8 +4925,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get vpAdvancedControls => '高级控制';
   @override
   String get vpAudioTracks => '音轨';
-  @override
-  String get vpAudioTracksStub => '音轨选择功能将在此处实现。';
   @override
   String get vpSubtitles => '字幕';
   @override
@@ -6318,53 +5423,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get albumDynamicSmartDesc => '内容由自动规则决定，不会显式存储任何文件。';
   @override
-  String get albumAddingFilesToAlbum => '正在将文件添加到相册...';
-  @override
-  String get albumSearchAndSelect => '搜索并选择图片';
-  @override
-  String get albumSearchForImages => '搜索图片...';
-  @override
-  String albumSelectedOfTotal(int selected, int total) =>
-      '已选择 $selected / $total';
-  @override
-  String get albumDeselectAllCaps => '取消全选';
-  @override
-  String get albumLoadingImages => '正在加载图片...';
-  @override
-  String get albumNoImagesFound => '未找到图片';
-  @override
-  String get albumTryDifferentSearch => '请尝试其他搜索词';
-  @override
-  String albumAddNImages(int count) => '添加 $count 张图片';
-  @override
-  String get albumAddFolderToAlbum => '将文件夹添加到相册';
-  @override
-  String get albumAddAllFromFolder => '要将此文件夹中的所有图片添加到相册吗？';
-  @override
-  String albumFolderName(String name) => '文件夹：$name';
-  @override
-  String get albumIncludeSubfolders => '包含子文件夹中的图片';
-  @override
-  String get albumAddFolderButton => '添加文件夹';
-  @override
-  String get albumAddingFolder => '正在将文件夹添加到相册...';
-  @override
-  String albumImagesCountShort(int count) => '$count 张图片';
-  @override
-  String get albumNoImagesShort => '没有图片';
-  @override
-  String get albumCounting => '正在统计...';
-  @override
-  String get albumGoUp => '返回上级';
-  @override
-  String get albumSelectFolderTitle => '选择文件夹';
-  @override
-  String get albumNoFoldersFound => '未找到文件夹';
-  @override
-  String albumCurrentFolder(String name) => '当前：$name';
-  @override
-  String get albumAddThisFolder => '添加此文件夹';
-  @override
   String ivShareFailed(String error) => '无法分享图片：$error';
   @override
   String get ivPrintSent => '图片已发送到打印机';
@@ -6593,18 +5651,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String dbPageOf(int page, int total) => '第 $page / $total 页';
   @override
-  String get faNoData => '没有可用数据';
-  @override
-  String get faShowInHub => '在图库中心显示精选相册';
-  @override
-  String get faAutoSelect => '自动选择最近的相册';
-  @override
-  String get faAutoSelectDesc => '自动将您最近的相册设为精选';
-  @override
-  String get faMax => '精选相册上限';
-  @override
-  String get faManual => '手动选择精选相册';
-  @override
   String get laNoTokenInClipboard => '剪贴板中没有令牌';
   @override
   String get laRemoveModelConfirm => '要从您的设备中移除此模型吗？';
@@ -6654,24 +5700,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get tagAddChildHint => '添加子标签...（用逗号分隔）';
   @override
-  String get tagQuickPicks => '快速选择';
-  @override
-  String get tagQuickPicksDesc => '从热门标签和最近使用的标签中选择';
-  @override
-  String get tagBrowseTreeDesc => '浏览标签树 — 展开父标签即可选择其子标签。';
-  @override
-  String get tagSearchTitle => '按标签搜索';
-  @override
-  String get tagSearchInputLabel => '输入要搜索的标签';
-  @override
-  String get tagSearchInputHint => '例如：重要, 工作, 个人';
-  @override
-  String get tagSearchGlobal => '全局搜索';
-  @override
-  String get tagSearchGlobalDesc => '在设备上的任意位置搜索';
-  @override
-  String get tagSearchNoTags => '没有可用的标签';
-  @override
   String get newMenu => '新建';
   @override
   String get customizeMenu => '自定义...';
@@ -6693,8 +5721,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get dndMoveFailed => '移动失败';
   @override
-  String get toggleView => '切换视图';
-  @override
   String get folderNameLabelShort => '文件夹名称';
   @override
   String get vfPickFrame => '从视频中选取画面';
@@ -6714,8 +5740,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get cfCsvSpreadsheet => 'CSV 表格';
   @override
   String get cfNoTemplates => '没有可用的模板';
-  @override
-  String cfNoResultsFor(String query) => '没有“$query”的结果';
   @override
   String cfExtension(String ext) => '扩展名：$ext';
   @override
@@ -7453,8 +6477,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get subtitleQueuePauseWhileWatching => '观看视频时暂停';
   @override
-  String get subtitleQueuePauseWhileWatchingHint => '为播放器让出 GPU；中断的任务会从中断处继续。';
-  @override
   String get subtitleQueueScanAll => '扫描所有规则';
   @override
   String get subtitleQueueAddVideos => '添加视频';
@@ -7527,8 +6549,6 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get subtitleRuleIncludeSubfolders => '包含子文件夹';
   @override
-  String get subtitleRuleFilters => '筛选';
-  @override
   String get subtitleRuleExtensions => '文件类型';
   @override
   String get subtitleRuleExtensionsHint => '例如 mp4, mkv。留空表示所有视频类型。';
@@ -7545,8 +6565,6 @@ class ChineseLocalizations implements AppLocalizations {
       '删除“$name”及其在队列中的视频？已生成的字幕文件会保留。';
   @override
   String get subtitleRuleEmpty => '还没有规则。规则用于选择文件夹或视频库以及生成字幕的设置。';
-  @override
-  String subtitleRuleSourceCount(int count) => '$count 个来源';
   @override
   String get subtitleRuleModelMissing => '未安装。启动队列前请在 AI 字幕设置中下载。';
   @override
@@ -7617,8 +6635,6 @@ class ChineseLocalizations implements AppLocalizations {
   String get subtitleQueueTechnicalDetails => '技术详情';
   @override
   String get subtitleQueueResources => '字幕队列资源（语音识别和翻译）';
-  @override
-  String get subtitleQueueDisk => '磁盘';
   @override
   String subtitleQueueAutoLimit(int count) => '自动：同时 $count 个';
   @override

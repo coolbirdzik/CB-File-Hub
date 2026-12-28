@@ -16,27 +16,6 @@ class WindowsFileOperations {
   /// Check if native Windows file operations are available
   static bool get isAvailable => Platform.isWindows;
 
-  /// Copy files/folders to destination using Windows native IFileOperation
-  /// This shows the native Windows copy progress dialog
-  static Future<bool> copyItems({
-    required List<String> sources,
-    required String destination,
-  }) async {
-    if (!isAvailable || sources.isEmpty) {
-      return false;
-    }
-
-    try {
-      return await transferItems(
-        sources: sources,
-        destination: destination,
-        isMove: false,
-      );
-    } catch (e) {
-      return false;
-    }
-  }
-
   /// Move files/folders to destination using Windows native IFileOperation
   /// This shows the native Windows move progress dialog
   static Future<bool> moveItems({

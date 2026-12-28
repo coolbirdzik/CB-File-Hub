@@ -62,9 +62,6 @@ class SshProfile {
         lastUsedAt: lastUsedAt ?? this.lastUsedAt,
       );
 
-  String get authority =>
-      Uri(userInfo: username, host: host, port: port).authority;
-
   /// OpenSSH destination URI. Credentials and app-managed keys/proxies stay
   /// in the vault; an external client uses its own authentication and routing.
   String get sshLink => Uri(

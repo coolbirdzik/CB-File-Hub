@@ -45,36 +45,6 @@ import 'package:cb_file_manager/ui/controllers/inline_rename_controller.dart';
 import 'package:cb_file_manager/ui/widgets/inline_rename_field.dart';
 import '../../../utils/torrent_open_actions.dart';
 
-// Add this class to disable ripple effects
-class NoSplashFactory extends InteractiveInkFeatureFactory {
-  @override
-  InteractiveInkFeature create({
-    required MaterialInkController controller,
-    required RenderBox referenceBox,
-    required Offset position,
-    required Color color,
-    required TextDirection textDirection,
-    bool containedInkWell = false,
-    RectCallback? rectCallback,
-    BorderRadius? borderRadius,
-    ShapeBorder? customBorder,
-    double? radius,
-    VoidCallback? onRemoved,
-  }) {
-    return _NoSplash(controller: controller, referenceBox: referenceBox);
-  }
-}
-
-class _NoSplash extends InteractiveInkFeature {
-  _NoSplash({required super.controller, required super.referenceBox})
-    : super(color: Colors.transparent);
-
-  @override
-  void paintFeature(Canvas canvas, Matrix4 transform) {
-    // No painting needed
-  }
-}
-
 class FileItem extends StatefulWidget {
   final File file;
   final FolderListState state;

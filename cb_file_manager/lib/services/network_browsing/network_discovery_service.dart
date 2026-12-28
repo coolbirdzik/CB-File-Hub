@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 
 /// A service for discovering network devices and services
 class NetworkDiscoveryService {
@@ -32,21 +31,8 @@ class NetworkDiscoveryService {
   /// Status of the current scan
   bool _isScanning = false;
 
-  /// Check if a scan is currently in progress
-  bool get isScanning => _isScanning;
-
   /// List of discovered devices from the most recent scan
   final List<NetworkDevice> _discoveredDevices = [];
-
-  /// Get the list of discovered devices
-  List<NetworkDevice> get discoveredDevices =>
-      List.unmodifiable(_discoveredDevices);
-
-  /// Dispose resources
-  void dispose() {
-    _deviceStreamController.close();
-    debugPrint('NetworkDiscoveryService: Disposed resources');
-  }
 
   /// Cache for recently discovered devices to avoid re-scanning
   final Map<String, NetworkDevice> _deviceCache = {};
@@ -310,37 +296,6 @@ class NetworkDiscoveryService {
       // Error getting local IPs
     }
     return ips;
-  }
-
-  /// Clear the device cache
-  void clearCache() {
-    _deviceCache.clear();
-  }
-
-  /// Update SMB version for a specific device
-  Future<void> updateSmbVersion(String ipAddress, String smbVersion) async {
-    // Update in discovered devices list
-    final deviceIndex = _discoveredDevices.indexWhere(
-      (d) => d.ipAddress == ipAddress,
-    );
-    if (deviceIndex != -1) {
-      final oldDevice = _discoveredDevices[deviceIndex];
-      final updatedDevice = NetworkDevice(
-        ipAddress: oldDevice.ipAddress,
-        name: oldDevice.name,
-        type: oldDevice.type,
-        hasSmbPort: oldDevice.hasSmbPort,
-        hasNetbiosPort: oldDevice.hasNetbiosPort,
-        smbVersion: smbVersion,
-      );
-      _discoveredDevices[deviceIndex] = updatedDevice;
-
-      // Update cache
-      _deviceCache[ipAddress] = updatedDevice;
-
-      // Emit updated device
-      _deviceStreamController.add(updatedDevice);
-    }
   }
 }
 

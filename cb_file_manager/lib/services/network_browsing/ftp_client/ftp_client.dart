@@ -172,11 +172,6 @@ class FtpClient {
     _handleControlDone();
   }
 
-  /// Dispose resources
-  void dispose() {
-    unawaited(disconnect());
-  }
-
   /// Sends a NOOP command to keep the connection alive
   Future<void> sendNoop() async {
     if (!_isConnected) {
@@ -653,55 +648,6 @@ class FtpClient {
       );
     }
 
-    return true;
-  }
-
-  /// Uploads data directly to the server
-  Future<bool> uploadData(Uint8List data, String remotePath) async {
-    if (!_isConnected) {
-      throw Exception('Not connected to FTP server');
-    }
-
-    // Prepare data connection
-    await _setupDataConnection();
-
-    // Send STOR command
-    await _sendCommand(FtpCommands.stor(remotePath));
-    final storResponse = await _waitForResponse();
-
-    if (storResponse.code != 150 && storResponse.code != 125) {
-      throw Exception(
-        'Failed to initiate data upload: ${storResponse.message}',
-      );
-    }
-
-    _dataSocket!.listen((_) {}, onError: _handleControlError);
-    // Send data
-    _dataSocket!.add(data);
-    await _dataSocket!.flush();
-
-    // Close data connection
-    await _closeDataConnection();
-
-    // Wait for transfer complete message
-    final transferResponse = await _waitForResponse();
-    return transferResponse.code == 226;
-  }
-
-  /// Changes to the parent directory
-  Future<bool> goToParentDirectory() async {
-    if (!_isConnected) {
-      throw Exception('Not connected to FTP server');
-    }
-
-    await _sendCommand(FtpCommands.cdup());
-    final response = await _waitForResponse();
-
-    if (response.code != 250) {
-      return false;
-    }
-
-    await _updateCurrentDirectory();
     return true;
   }
 
