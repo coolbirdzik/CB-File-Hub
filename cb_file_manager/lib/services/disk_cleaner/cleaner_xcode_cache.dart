@@ -125,11 +125,117 @@ abstract final class CleanerXcodeCache {
     ],
   );
 
+  /// System logs and caches inside simulators that are shut down.
+  static const simulatorCategoryId = 'xcode_simulator_data';
+  static const simulatorDevicesRoot = 'Library/Developer/CoreSimulator/Devices';
+
+  static const simulatorCategory = CleanerCategory(
+    id: simulatorCategoryId,
+    displayName: 'Old caches and logs inside simulators',
+    description:
+        'System logs and system caches inside simulators that are shut down, unchanged for a week. Close Simulator first. The simulators, their installed apps and app data are kept; iOS rebuilds the caches when a simulator needs them.',
+    safety: CleanerSafety.safe,
+    defaultEnabled: true,
+    rules: [
+      CleanerPathRule(
+        source: PathSource.env('HOME', simulatorDevicesRoot),
+        scope: CleanerRuleScope.xcodeSimulatorData,
+        minAge: minAge,
+        excludeGlobs: [..._locks, ..._databaseGlobs],
+        appOwnerHints: ['Simulator', 'com.apple.iphonesimulator'],
+        storageKind: AppStorageKind.cache,
+      ),
+    ],
+  );
+
+  /// Below a simulator's folder: iOS's own caches and its unified log. The
+  /// data of installed apps lives in `data/Containers` and is never entered.
+  static const _simulatorCaches = ['data', 'Library', 'Caches'];
+  static const _simulatorLogs = ['data', 'var', 'db', 'diagnostics'];
+
+  /// Cache and log folders of every shut-down simulator in [devices].
+  static List<String> discoverSimulatorData(
+    String devices,
+    List<String> warnings,
+  ) {
+    final roots = <String>[];
+    try {
+      if (!_realDirectory(devices)) return roots;
+      for (final entity in Directory(devices).listSync(followLinks: false)) {
+        if (entity is! Directory || !_isShutDown(entity.path)) continue;
+        for (final folder in const [_simulatorCaches, _simulatorLogs]) {
+          final root = _realDescendant(entity.path, folder);
+          if (root != null) roots.add(root);
+        }
+      }
+    } on FileSystemException catch (error) {
+      warnings.add(
+        '$simulatorCategoryId: ${error.message} (${error.path ?? devices})',
+      );
+    }
+    return roots;
+  }
+
+  /// Whether the simulator that owns [path] is shut down right now. False
+  /// when that cannot be told.
+  static bool isInShutDownSimulator(String path) {
+    final device = simulatorOf(path);
+    return device != null && _isShutDown(device);
+  }
+
+  /// The folder of the simulator that owns [path].
+  static String? simulatorOf(String path) {
+    const marker = '/$simulatorDevicesRoot/';
+    final index = path.indexOf(marker);
+    if (index < 0) return null;
+    final start = index + marker.length;
+    final end = path.indexOf('/', start);
+    return end > start ? path.substring(0, end) : null;
+  }
+
+  /// CoreSimulator writes each state change to `device.plist`; 1 is Shutdown.
+  static bool _isShutDown(String device) {
+    try {
+      return RegExp(
+        r'<key>state</key>\s*<integer>1</integer>',
+      ).hasMatch(File(p.join(device, 'device.plist')).readAsStringSync());
+    } on FileSystemException {
+      // Missing, unreadable or a binary property list.
+      return false;
+    }
+  }
+
+  /// Secondary check on every reported [simulatorCategoryId] file.
+  static bool isSimulatorDataFile(String path) {
+    final parts = _below(path.replaceAll(r'\', '/'), simulatorDevicesRoot);
+    if (parts == null) return false;
+    bool inside(List<String> folder) =>
+        parts.length > folder.length + 1 &&
+        folder.indexed.every((entry) => parts[entry.$1 + 1] == entry.$2);
+    final name = parts.lastOrNull?.toLowerCase() ?? '';
+    // Only the log entries: `timesync` and `version.plist` describe them.
+    if (inside(_simulatorLogs)) return name.endsWith('.tracev3');
+    return inside(_simulatorCaches) && !_isLock(name) && !_isDatabase(name);
+  }
+
+  static bool _isLock(String name) =>
+      name == 'lock' || name.endsWith('.lock') || name.endsWith('.lck');
+
+  static bool _isDatabase(String name) => const [
+    '.db',
+    '.db-wal',
+    '.db-shm',
+    '.sqlite',
+    '.sqlite-wal',
+    '.sqlite-shm',
+  ].any(name.endsWith);
+
   /// Whether [path] must be dropped from category [id] even though a scan
-  /// rule reported it. False for categories other than the two Xcode ones.
+  /// rule reported it. False for categories other than the Xcode ones.
   static bool rejects(String id, String path) => switch (id) {
     categoryId => !isGeneratedFile(path),
     junkCategoryId => !isJunkFile(path),
+    simulatorCategoryId => !isSimulatorDataFile(path),
     _ => false,
   };
 
@@ -200,18 +306,7 @@ abstract final class CleanerXcodeCache {
       final parts = _below(normalized, root);
       if (parts == null || parts.isEmpty) continue;
       final name = parts.last.toLowerCase();
-      return !(name == 'lock' ||
-          name.endsWith('.lock') ||
-          name.endsWith('.lck') ||
-          (root == xcodeCacheRoot &&
-              const [
-                '.db',
-                '.db-wal',
-                '.db-shm',
-                '.sqlite',
-                '.sqlite-wal',
-                '.sqlite-shm',
-              ].any(name.endsWith)));
+      return !(_isLock(name) || (root == xcodeCacheRoot && _isDatabase(name)));
     }
     return false;
   }
@@ -273,17 +368,8 @@ abstract final class CleanerXcodeCache {
           continue;
         }
         for (final output in _projectOutputs) {
-          var target = entity.path;
-          var exists = true;
-          // Check each component so a symlinked Build cannot escape the scope.
-          for (final component in output) {
-            target = p.join(target, component);
-            if (!_realDirectory(target)) {
-              exists = false;
-              break;
-            }
-          }
-          if (exists) roots.add(target);
+          final root = _realDescendant(entity.path, output);
+          if (root != null) roots.add(root);
         }
       }
     } on FileSystemException catch (error) {
@@ -292,6 +378,17 @@ abstract final class CleanerXcodeCache {
       );
     }
     return roots;
+  }
+
+  /// [components] below [parent], or null when one of them is missing or a
+  /// link, so a symlinked folder cannot escape the scope.
+  static String? _realDescendant(String parent, List<String> components) {
+    var target = parent;
+    for (final component in components) {
+      target = p.join(target, component);
+      if (!_realDirectory(target)) return null;
+    }
+    return target;
   }
 
   static bool _realDirectory(String path) =>

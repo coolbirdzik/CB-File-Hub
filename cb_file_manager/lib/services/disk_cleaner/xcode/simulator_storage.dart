@@ -57,9 +57,10 @@ class SimulatorItem {
   /// Why macOS refuses the runtime, when it is unusable.
   final String? message;
 
-  /// The runtime image's asset on disk. Two images can share one (an
-  /// unusable copy of a working runtime): deleting either then keeps it.
-  final String? assetPath;
+  /// Every runtime image on this runtime's asset, [id] last. macOS often
+  /// registers one asset twice, as a working image and an unusable copy: the
+  /// space is only freed once all of them are deleted.
+  final List<String> imageIds;
 
   const SimulatorItem({
     required this.kind,
@@ -70,7 +71,7 @@ class SimulatorItem {
     required this.reason,
     this.lastUsedAt,
     this.message,
-    this.assetPath,
+    this.imageIds = const [],
   });
 
   String get key => '${kind.name}:$id';
@@ -86,15 +87,11 @@ class SimulatorReport {
   final int deviceBytes;
   final String? message;
 
-  /// Asset path → identifiers of every runtime image on it.
-  final Map<String, Set<String>> assetImages;
-
   const SimulatorReport({
     required this.status,
     this.items = const [],
     this.deviceBytes = 0,
     this.message,
-    this.assetImages = const {},
   });
 
   bool get isReady => status == SimulatorStatus.ready;
@@ -128,27 +125,34 @@ class SimulatorReport {
           if (device is Map && device['state'] != 'Shutdown') runtime,
     };
 
-    final assetImages = <String, Set<String>>{};
-    for (final image in imageMap.values) {
-      if (image is Map && image['path'] is String) {
-        (assetImages[image['path'] as String] ??= {}).add(
-          '${image['identifier']}',
-        );
-      }
-    }
-    final runtimeItems = <SimulatorItem>[];
+    // One row per asset on disk, however many images are registered on it.
+    final assets = <String, List<Map>>{};
     final onDisk = <String>{...usable};
     for (final image in imageMap.values) {
       if (image is! Map) continue;
-      final assetPath = image['path'] is String
-          ? image['path'] as String
-          : null;
-      // Its asset stays for the other image: deleting it frees nothing.
-      final shared = (assetImages[assetPath]?.length ?? 0) > 1;
+      final path = image['path'];
+      (assets[path is String ? path : 'image:${image['identifier']}'] ??= [])
+          .add(image);
+      if (image['state'] != 'Unusable') {
+        onDisk.add('${image['runtimeIdentifier'] ?? ''}');
+      }
+    }
+    final runtimeItems = <SimulatorItem>[];
+    for (final images in assets.values) {
+      if (images.any(
+        (image) =>
+            image['deletable'] == false ||
+            booted.contains('${image['runtimeIdentifier'] ?? ''}'),
+      )) {
+        continue;
+      }
+      // A working image speaks for its unusable copies.
+      final image = images.firstWhere(
+        (image) => image['state'] != 'Unusable',
+        orElse: () => images.first,
+      );
       final runtimeId = '${image['runtimeIdentifier'] ?? ''}';
       final unusable = image['state'] == 'Unusable';
-      if (!unusable) onDisk.add(runtimeId);
-      if (image['deletable'] == false || booted.contains(runtimeId)) continue;
       final version = '${image['version'] ?? ''}';
       runtimeItems.add(
         SimulatorItem(
@@ -156,7 +160,7 @@ class SimulatorReport {
           id: '${image['identifier']}',
           name: '${platformOf(runtimeId)} $version'.trim(),
           detail: '${image['build'] ?? ''}',
-          bytes: shared ? 0 : _int(image['sizeBytes']),
+          bytes: _int(image['sizeBytes']),
           reason: unusable
               ? SimulatorReason.unusableRuntime
               : usable.contains(runtimeId)
@@ -166,7 +170,11 @@ class SimulatorReport {
           message: unusable && image['unusableErrorMessage'] is String
               ? image['unusableErrorMessage'] as String
               : null,
-          assetPath: assetPath,
+          imageIds: [
+            for (final other in images)
+              if (!identical(other, image)) '${other['identifier']}',
+            '${image['identifier']}',
+          ],
         ),
       );
     }
@@ -200,7 +208,6 @@ class SimulatorReport {
       status: SimulatorStatus.ready,
       items: [...runtimeItems..sort(bySize), ...deviceItems..sort(bySize)],
       deviceBytes: deviceBytes,
-      assetImages: assetImages,
     );
   }
 
@@ -303,45 +310,42 @@ class SimulatorTool {
     final items = fresh.items.where((item) => keys.contains(item.key));
     final deleted = <String>{};
     final errors = <String>[];
-    Future<void> run(List<String> args, Iterable<SimulatorItem> done) async {
+    Future<bool> run(List<String> args) async {
       try {
         final result = await _run(args, _deleteTimeout);
-        if (result.exitCode == 0) {
-          deleted.addAll(done.map((item) => item.key));
-        } else {
-          errors.add('${result.stderr}'.trim());
-        }
+        if (result.exitCode == 0) return true;
+        errors.add('${result.stderr}'.trim());
       } on TimeoutException {
         errors.add('simctl ${args.first} did not finish.');
       } on ProcessException catch (error) {
         errors.add(error.message);
       }
+      return false;
     }
 
     final devices = [
       for (final item in items)
         if (item.kind == SimulatorItemKind.device) item,
     ];
-    if (devices.isNotEmpty) {
-      await run(['delete', for (final device in devices) device.id], devices);
+    if (devices.isNotEmpty &&
+        await run(['delete', for (final device in devices) device.id])) {
+      deleted.addAll(devices.map((device) => device.key));
     }
-    final gone = <String>{};
     for (final runtime in items) {
       if (runtime.kind != SimulatorItemKind.runtime) continue;
-      // Another image still on disk uses the asset: keep it for that one.
-      final others = {...?fresh.assetImages[runtime.assetPath]}
-        ..remove(runtime.id)
-        ..removeAll(gone);
-      await run(
-        [
+      // The asset goes with its last image. A copy that stays keeps it, so
+      // stop at the first failure.
+      var done = true;
+      for (final id in runtime.imageIds) {
+        done = await run([
           'runtime',
           'delete',
-          runtime.id,
-          if (others.isNotEmpty) '--keep-asset',
-        ],
-        [runtime],
-      );
-      if (deleted.contains(runtime.key)) gone.add(runtime.id);
+          id,
+          if (id != runtime.imageIds.last) '--keep-asset',
+        ]);
+        if (!done) break;
+      }
+      if (done) deleted.add(runtime.key);
     }
     return SimulatorCleanResult(deleted: deleted, errors: errors);
   }

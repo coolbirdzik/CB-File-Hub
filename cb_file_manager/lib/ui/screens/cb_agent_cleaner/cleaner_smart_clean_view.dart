@@ -721,6 +721,7 @@ IconData _categoryIcon(String categoryId) => switch (categoryId) {
   'electron_cache' => PhosphorIconsLight.code,
   'xcode_build_cache' => PhosphorIconsLight.hammer,
   'xcode_junk' => PhosphorIconsLight.deviceMobile,
+  'xcode_simulator_data' => PhosphorIconsLight.deviceMobileCamera,
   'old_downloads_review' => PhosphorIconsLight.clock,
   'developer_analysis_cache' => PhosphorIconsLight.code,
   'developer_download_cache' => PhosphorIconsLight.package,

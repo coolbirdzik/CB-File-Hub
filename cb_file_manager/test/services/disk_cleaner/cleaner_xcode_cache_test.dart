@@ -351,4 +351,127 @@ void main() {
       );
     }
   });
+
+  group('caches and logs inside simulators', () {
+    const category = CleanerXcodeCache.simulatorCategoryId;
+    const devices = '/Users/test/Library/Developer/CoreSimulator/Devices';
+
+    test('accepts only system caches and log entries', () {
+      for (final (path, accepted) in [
+        ('data/Library/Caches/GeoServices/tile', true),
+        ('data/var/db/diagnostics/Special/1.tracev3', true),
+        ('data/var/db/diagnostics/version.plist', false),
+        ('data/var/db/diagnostics/timesync/1.timesync', false),
+        ('data/Library/Caches/com.apple.x/Cache.db-wal', false),
+        ('data/Library/Caches/com.apple.x/a.lock', false),
+        ('data/Library/Caches/../Preferences/a.plist', false),
+        ('data/Library/Preferences/a.plist', false),
+        ('data/Containers/Data/Application/A/Library/Caches/a', false),
+        ('data/Containers/Bundle/Application/A/App.app/App', false),
+        ('device.plist', false),
+      ]) {
+        final item = JunkItem(
+          path: '$devices/UDID/$path',
+          sizeBytes: 1,
+          categoryId: category,
+          lastModified: DateTime(2026, 1, 1),
+        );
+        expect(
+          CleanerXcodeCache.isSimulatorDataFile(item.path),
+          accepted,
+          reason: path,
+        );
+        expect(
+          CleanerQuickClean.isEligible(item, DateTime(2026, 10, 26)),
+          accepted,
+          reason: path,
+        );
+      }
+      CleanerItemKind kind(String path) => CleanerItemOrigins.of(
+        JunkItem(path: path, sizeBytes: 1, categoryId: category),
+      ).kind;
+      expect(
+        kind('$devices/U/data/var/db/diagnostics/Special/1.tracev3'),
+        CleanerItemKind.log,
+      );
+      expect(
+        kind('$devices/U/data/Library/Caches/a'),
+        CleanerItemKind.appCache,
+      );
+    });
+
+    for (final useNative in [true, false]) {
+      test(
+        'scan skips running simulators, links and new files (native: $useNative)',
+        () async {
+          final temp = await Directory.systemTemp.createTemp('cb-sim-');
+          addTearDown(() => temp.delete(recursive: true));
+          final root = p.join(
+            temp.path,
+            CleanerXcodeCache.simulatorDevicesRoot,
+          );
+          final old = DateTime.now().subtract(const Duration(days: 30));
+          Future<String> file(
+            String relative, {
+            String text = 'x',
+            bool recent = false,
+          }) async {
+            final entry = File(p.join(root, relative));
+            await entry.parent.create(recursive: true);
+            await entry.writeAsString(text);
+            if (!recent) await entry.setLastModified(old);
+            return entry.path;
+          }
+
+          Future<void> device(String id, int state) => file(
+            '$id/device.plist',
+            text:
+                '<dict>\n\t<key>state</key>\n\t<integer>$state</integer>\n</dict>',
+          );
+
+          await device('OFF', 1);
+          await device('ON', 3);
+          await device('LINKED', 1);
+          final expected = {
+            await file('OFF/data/Library/Caches/a/blob'),
+            await file('OFF/data/var/db/diagnostics/Persist/1.tracev3'),
+          };
+          await file('OFF/data/Library/Caches/new', recent: true);
+          await file('OFF/data/Library/Caches/Cache.db');
+          await file('OFF/data/var/db/diagnostics/version.plist');
+          await file('OFF/data/Containers/Data/Application/A/tmp/x');
+          await file('ON/data/Library/Caches/blob');
+          // No device.plist: its state is unknown.
+          await file('UNKNOWN/data/Library/Caches/blob');
+          await Directory(
+            p.join(root, 'LINKED/data/Library'),
+          ).create(recursive: true);
+          await Link(
+            p.join(root, 'LINKED/data/Library/Caches'),
+          ).create(p.join(root, 'OFF/data/Containers'));
+
+          final rule = CleanerXcodeCache.simulatorCategory.rules.single;
+          final handle = await spawnScanWithResolvedRules(
+            useNativeScanner: useNative,
+            drivesScanned: [root],
+            rules: [
+              ResolvedRule(
+                categoryId: category,
+                basePath: root,
+                scope: rule.scope,
+                excludeGlobs: rule.excludeGlobs,
+                minAge: rule.minAge,
+              ),
+            ],
+          );
+          final report = await handle.future;
+          expect(
+            report.allItems.map((item) => p.normalize(item.path)).toSet(),
+            expected.map(p.normalize).toSet(),
+          );
+        },
+        skip: Platform.isWindows,
+      );
+    }
+  });
 }

@@ -46,6 +46,18 @@ for arch in ${ARCHS:-$(uname -m)}; do
         printf '%s' "$marker" > "$prefix/.ready"
     fi
     build="$cache/helper/$arch"
+    # CMake caches versioned SDK paths (MacOSX27.2.sdk), which an Xcode update
+    # removes. Configure from scratch then; downloads under _deps are kept.
+    if [ -f "$build/CMakeCache.txt" ]; then
+        while IFS= read -r cached_sdk; do
+            if [ ! -d "$cached_sdk" ]; then
+                echo "[subtitles macOS] $cached_sdk is gone; reconfiguring $arch"
+                rm -rf "$build/CMakeCache.txt" "$build/CMakeFiles" \
+                    "$build/_deps/whisper-subbuild/CMakeCache.txt"
+                break
+            fi
+        done < <(sed -nE 's|^[^=]*=\[?(/.*/MacOSX[^/]*\.sdk).*|\1|p' "$build/CMakeCache.txt" | sort -u)
+    fi
     PKG_CONFIG_PATH="$prefix/lib/pkgconfig" cmake -S "$REPO_DIR/native/subtitles" -B "$build" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch" \
         -DCMAKE_OSX_DEPLOYMENT_TARGET="$minimum" -DPKG_CONFIG_ARGN=--static

@@ -5159,6 +5159,11 @@ class ChineseLocalizations implements AppLocalizations {
   String get diskCleanerReasonXcodeJunk =>
       '至少 7 天未修改的 Xcode 下载缓存、模拟器缓存和日志，以及 90 天未修改的设备调试符号（DeviceSupport）；每个平台最新的一组符号会保留。请先关闭 Xcode 和模拟器。保留项目、归档、模拟器及其中的应用。';
   @override
+  String get diskCleanerCategoryXcodeSimulatorData => '模拟器内的旧缓存和日志';
+  @override
+  String get diskCleanerReasonXcodeSimulatorData =>
+      '已关机的模拟器内至少 7 天未修改的 iOS 系统日志和缓存。请先关闭模拟器。保留模拟器、已安装的应用及其数据；iOS 会在需要时重新生成缓存。';
+  @override
   String get cleanerSmartCleanKindDeviceSymbols => '设备调试符号';
   @override
   String get cleanerSmartCleanKindDeviceSymbolsInfo =>
@@ -7698,4 +7703,54 @@ class ChineseLocalizations implements AppLocalizations {
   String get fileBrowserSaveFailed => '无法保存文件浏览设置。';
   @override
   String get fileBrowserRenameExtensionDescription => '重命名时允许修改扩展名；否则锁定扩展名。';
+
+  // Cleaner - memory (RAM)
+  @override
+  String get cleanerMemoryGroup => '性能';
+  @override
+  String get cleanerMemoryTitle => '内存 (RAM)';
+  @override
+  String get cleanerMemoryDescription => '当前哪些应用在占用内存';
+  @override
+  String get cleanerMemoryReading => '正在读取内存使用情况…';
+  @override
+  String cleanerMemoryFailed(String error) => '无法读取内存使用情况：$error';
+  @override
+  String cleanerMemoryUsed(String used, String total) => '已使用 $used / $total';
+  @override
+  String get cleanerMemoryApps => '应用';
+  @override
+  String get cleanerMemoryWired => '系统（联动）';
+  @override
+  String get cleanerMemoryCompressed => '已压缩';
+  @override
+  String get cleanerMemoryCached => '文件缓存';
+  @override
+  String get cleanerMemoryFree => '空闲';
+  @override
+  String cleanerMemorySwap(String used, String total) =>
+      '磁盘交换空间：$used / $total';
+  @override
+  String get cleanerMemoryPressureNormal => '正常';
+  @override
+  String get cleanerMemoryPressureWarning => '偏紧';
+  @override
+  String get cleanerMemoryPressureCritical => '严重不足';
+  @override
+  String cleanerMemorySwapNote(String size) =>
+      '由于打开的应用超出内存容量，已有 $size 内存被移到磁盘，这会使电脑变慢。请退出不使用的大型应用。';
+  @override
+  String get cleanerMemoryPressureNote => '剩余内存很少。请退出不使用的大型应用。';
+  @override
+  String get cleanerMemoryAppsTitle => '占用最多的应用';
+  @override
+  String get cleanerMemoryAppsHint => '包含已压缩和已交换的内存，因此总和可能超过物理内存。';
+  @override
+  String get cleanerMemorySystem => '操作系统';
+  @override
+  String cleanerMemoryProcesses(int count) => '$count 个进程';
+  @override
+  String cleanerMemoryMoreProcesses(int count) => '另外 $count 个进程';
+  @override
+  String cleanerMemoryShowAll(int count) => '显示全部 $count 项';
 }

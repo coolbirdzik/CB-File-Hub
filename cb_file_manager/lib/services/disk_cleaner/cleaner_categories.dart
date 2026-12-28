@@ -106,6 +106,7 @@ class CleanerCategories {
     ...CleanerAuditedRules.macos,
     CleanerXcodeCache.category,
     CleanerXcodeCache.junkCategory,
+    CleanerXcodeCache.simulatorCategory,
     CleanerReviewCandidates.category(isMacOS: true),
   ];
 

@@ -172,6 +172,15 @@ class CleanerItemOrigins {
       );
     }
 
+    if (category == 'xcode_simulator_data') {
+      return CleanerItemOrigin(
+        app: 'Simulator',
+        kind: name.endsWith('.tracev3')
+            ? CleanerItemKind.log
+            : CleanerItemKind.appCache,
+      );
+    }
+
     if (category == 'thumbnail_cache') {
       return const CleanerItemOrigin(
         app: 'Windows Explorer',

@@ -199,14 +199,17 @@ void _scanWorker(_SpawnArgs args) async {
       }
       continue;
     }
-    if (rule.scope != CleanerRuleScope.xcodeBuildOutputs) {
+    final discover = switch (rule.scope) {
+      CleanerRuleScope.xcodeBuildOutputs => CleanerXcodeCache.discoverRoots,
+      CleanerRuleScope.xcodeSimulatorData =>
+        CleanerXcodeCache.discoverSimulatorData,
+      _ => null,
+    };
+    if (discover == null) {
       expandedRules.add(rule);
       continue;
     }
-    for (final root in CleanerXcodeCache.discoverRoots(
-      rule.basePath,
-      warnings,
-    )) {
+    for (final root in discover(rule.basePath, warnings)) {
       expandedRules.add(
         ResolvedRule(
           categoryId: rule.categoryId,

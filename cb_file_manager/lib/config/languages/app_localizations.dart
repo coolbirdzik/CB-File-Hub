@@ -2315,6 +2315,8 @@ abstract class AppLocalizations {
   String get diskCleanerReasonXcodeBuild;
   String get diskCleanerCategoryXcodeJunk;
   String get diskCleanerReasonXcodeJunk;
+  String get diskCleanerCategoryXcodeSimulatorData;
+  String get diskCleanerReasonXcodeSimulatorData;
   String get cleanerSmartCleanKindDeviceSymbols;
   String get cleanerSmartCleanKindDeviceSymbolsInfo;
   String get cleanerOldFilesTitle;
@@ -3536,4 +3538,29 @@ abstract class AppLocalizations {
   String get singleClickToOpenDescription;
   String get fileBrowserSaveFailed;
   String get fileBrowserRenameExtensionDescription;
+
+  // Cleaner - memory (RAM)
+  String get cleanerMemoryGroup;
+  String get cleanerMemoryTitle;
+  String get cleanerMemoryDescription;
+  String get cleanerMemoryReading;
+  String cleanerMemoryFailed(String error);
+  String cleanerMemoryUsed(String used, String total);
+  String get cleanerMemoryApps;
+  String get cleanerMemoryWired;
+  String get cleanerMemoryCompressed;
+  String get cleanerMemoryCached;
+  String get cleanerMemoryFree;
+  String cleanerMemorySwap(String used, String total);
+  String get cleanerMemoryPressureNormal;
+  String get cleanerMemoryPressureWarning;
+  String get cleanerMemoryPressureCritical;
+  String cleanerMemorySwapNote(String size);
+  String get cleanerMemoryPressureNote;
+  String get cleanerMemoryAppsTitle;
+  String get cleanerMemoryAppsHint;
+  String get cleanerMemorySystem;
+  String cleanerMemoryProcesses(int count);
+  String cleanerMemoryMoreProcesses(int count);
+  String cleanerMemoryShowAll(int count);
 }

@@ -5543,6 +5543,12 @@ class TurkishLocalizations implements AppLocalizations {
   String get diskCleanerReasonXcodeJunk =>
       'En az 7 gündür değişmeyen Xcode indirme önbelleği ile Simulator önbellekleri ve günlükleri, ayrıca 90 gündür değişmeyen cihaz hata ayıklama sembolleri (DeviceSupport); her platformun en yeni sembol seti korunur. Önce Xcode ve Simulator uygulamalarını kapatın. Projeler, arşivler, simülatörler ve içindeki uygulamalar korunur.';
   @override
+  String get diskCleanerCategoryXcodeSimulatorData =>
+      'Simülatörlerin içindeki eski önbellekler ve günlükler';
+  @override
+  String get diskCleanerReasonXcodeSimulatorData =>
+      'Kapalı simülatörlerin içindeki, en az 7 gündür değişmeyen iOS sistem günlükleri ve önbellekleri. Önce Simulator uygulamasını kapatın. Simülatörler, yüklü uygulamalar ve verileri korunur; iOS gerektiğinde önbellekleri yeniden oluşturur.';
+  @override
   String get cleanerSmartCleanKindDeviceSymbols =>
       'Cihaz hata ayıklama sembolleri';
   @override
@@ -8327,4 +8333,58 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get fileBrowserRenameExtensionDescription =>
       'Yeniden adlandırırken uzantıyı değiştir; aksi halde uzantıyı kilitli tut.';
+
+  // Cleaner - memory (RAM)
+  @override
+  String get cleanerMemoryGroup => 'Performans';
+  @override
+  String get cleanerMemoryTitle => 'Bellek (RAM)';
+  @override
+  String get cleanerMemoryDescription => 'Şu anda belleği ne kullanıyor';
+  @override
+  String get cleanerMemoryReading => 'Bellek kullanımı okunuyor…';
+  @override
+  String cleanerMemoryFailed(String error) =>
+      'Bellek kullanımı okunamadı: $error';
+  @override
+  String cleanerMemoryUsed(String used, String total) =>
+      '$total belleğin $used kadarı kullanımda';
+  @override
+  String get cleanerMemoryApps => 'Uygulamalar';
+  @override
+  String get cleanerMemoryWired => 'Sistem (sabit)';
+  @override
+  String get cleanerMemoryCompressed => 'Sıkıştırılmış';
+  @override
+  String get cleanerMemoryCached => 'Dosya önbelleği';
+  @override
+  String get cleanerMemoryFree => 'Boş';
+  @override
+  String cleanerMemorySwap(String used, String total) =>
+      'Diskteki takas alanı: $used / $total';
+  @override
+  String get cleanerMemoryPressureNormal => 'Normal';
+  @override
+  String get cleanerMemoryPressureWarning => 'Azalıyor';
+  @override
+  String get cleanerMemoryPressureCritical => 'Kritik';
+  @override
+  String cleanerMemorySwapNote(String size) =>
+      'Açık uygulamalar RAM\'e sığmadığı için $size bellek diske taşındı. Bu, bilgisayarı yavaşlatır. Kullanmadığınız en büyük uygulamalardan çıkın.';
+  @override
+  String get cleanerMemoryPressureNote =>
+      'Çok az bellek kaldı. Kullanmadığınız en büyük uygulamalardan çıkın.';
+  @override
+  String get cleanerMemoryAppsTitle => 'En büyük uygulamalar';
+  @override
+  String get cleanerMemoryAppsHint =>
+      'Sıkıştırılmış ve takas edilmiş bellek de sayılır; toplam RAM\'i aşabilir.';
+  @override
+  String get cleanerMemorySystem => 'İşletim sistemi';
+  @override
+  String cleanerMemoryProcesses(int count) => '$count işlem';
+  @override
+  String cleanerMemoryMoreProcesses(int count) => 've $count işlem daha';
+  @override
+  String cleanerMemoryShowAll(int count) => 'Tümünü göster ($count)';
 }

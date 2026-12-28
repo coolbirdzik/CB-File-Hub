@@ -41,6 +41,7 @@ class CleanerQuickClean {
     'electron_cache',
     CleanerXcodeCache.categoryId,
     CleanerXcodeCache.junkCategoryId,
+    CleanerXcodeCache.simulatorCategoryId,
     ...CleanerAuditedRules.cleanableIds,
   };
 
@@ -126,7 +127,8 @@ class CleanerQuickClean {
       'system_cache' ||
       'package_download_cache' => CleanerCacheRules.downloadMinAge,
       CleanerXcodeCache.categoryId ||
-      CleanerXcodeCache.junkCategoryId => CleanerXcodeCache.minAge,
+      CleanerXcodeCache.junkCategoryId ||
+      CleanerXcodeCache.simulatorCategoryId => CleanerXcodeCache.minAge,
       'developer_analysis_cache' ||
       'developer_download_cache' ||
       CleanerAuditedRules.developerLogsId ||

@@ -5504,6 +5504,12 @@ class EnglishLocalizations implements AppLocalizations {
   String get diskCleanerReasonXcodeJunk =>
       "Xcode's download cache and Simulator caches and logs unchanged for at least 7 days, plus device debug symbols (DeviceSupport) unchanged for 90 days; the newest symbol set of each platform is kept. Close Xcode and Simulator first. Projects, archives, simulators and their apps are kept.";
   @override
+  String get diskCleanerCategoryXcodeSimulatorData =>
+      'Old caches and logs inside simulators';
+  @override
+  String get diskCleanerReasonXcodeSimulatorData =>
+      'iOS system logs and caches inside simulators that are shut down, unchanged for at least 7 days. Close Simulator first. The simulators, their installed apps and app data are kept; iOS rebuilds the caches when needed.';
+  @override
   String get cleanerSmartCleanKindDeviceSymbols => 'Device debug symbols';
   @override
   String get cleanerSmartCleanKindDeviceSymbolsInfo =>
@@ -8268,4 +8274,59 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get fileBrowserRenameExtensionDescription =>
       'Allow the extension to change when renaming; otherwise keep it locked.';
+
+  // Cleaner - memory (RAM)
+  @override
+  String get cleanerMemoryGroup => 'Performance';
+  @override
+  String get cleanerMemoryTitle => 'Memory (RAM)';
+  @override
+  String get cleanerMemoryDescription => 'What is using memory right now';
+  @override
+  String get cleanerMemoryReading => 'Reading memory use…';
+  @override
+  String cleanerMemoryFailed(String error) =>
+      'Could not read memory use: $error';
+  @override
+  String cleanerMemoryUsed(String used, String total) =>
+      '$used of $total in use';
+  @override
+  String get cleanerMemoryApps => 'Apps';
+  @override
+  String get cleanerMemoryWired => 'System (wired)';
+  @override
+  String get cleanerMemoryCompressed => 'Compressed';
+  @override
+  String get cleanerMemoryCached => 'File cache';
+  @override
+  String get cleanerMemoryFree => 'Free';
+  @override
+  String cleanerMemorySwap(String used, String total) =>
+      'Swap on disk: $used of $total';
+  @override
+  String get cleanerMemoryPressureNormal => 'Normal';
+  @override
+  String get cleanerMemoryPressureWarning => 'Running low';
+  @override
+  String get cleanerMemoryPressureCritical => 'Critical';
+  @override
+  String cleanerMemorySwapNote(String size) =>
+      '$size of memory has been moved to the disk because the open apps do not fit in RAM. This slows the computer down. Quit the largest apps you are not using.';
+  @override
+  String get cleanerMemoryPressureNote =>
+      'Little memory is left. Quit the largest apps you are not using.';
+  @override
+  String get cleanerMemoryAppsTitle => 'Largest apps';
+  @override
+  String get cleanerMemoryAppsHint =>
+      'Compressed and swapped memory counts too, so the total can exceed the RAM.';
+  @override
+  String get cleanerMemorySystem => 'Operating system';
+  @override
+  String cleanerMemoryProcesses(int count) =>
+      count == 1 ? '1 process' : '$count processes';
+  @override
+  String cleanerMemoryMoreProcesses(int count) => 'and $count more';
+  @override
+  String cleanerMemoryShowAll(int count) => 'Show all $count';
 }

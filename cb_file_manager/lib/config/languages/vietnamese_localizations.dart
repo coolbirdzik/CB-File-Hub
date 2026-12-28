@@ -5483,6 +5483,12 @@ class VietnameseLocalizations implements AppLocalizations {
   String get diskCleanerReasonXcodeJunk =>
       'Cache tải về của Xcode, cache và log của Simulator không thay đổi ít nhất 7 ngày, cùng symbol debug thiết bị (DeviceSupport) không thay đổi 90 ngày; bộ symbol mới nhất của mỗi nền tảng được giữ lại. Đóng Xcode và Simulator trước khi dọn. Giữ nguyên project, archive, simulator và ứng dụng trong đó.';
   @override
+  String get diskCleanerCategoryXcodeSimulatorData =>
+      'Cache và log cũ trong simulator';
+  @override
+  String get diskCleanerReasonXcodeSimulatorData =>
+      'Log hệ thống và cache của iOS bên trong các simulator đang tắt, không thay đổi ít nhất 7 ngày. Đóng Simulator trước khi dọn. Giữ nguyên simulator, ứng dụng đã cài và dữ liệu của chúng; iOS tự tạo lại cache khi cần.';
+  @override
   String get cleanerSmartCleanKindDeviceSymbols => 'Symbol debug thiết bị';
   @override
   String get cleanerSmartCleanKindDeviceSymbolsInfo =>
@@ -8241,4 +8247,58 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get fileBrowserRenameExtensionDescription =>
       'Cho phép sửa phần mở rộng khi đổi tên; nếu tắt, phần mở rộng luôn được giữ nguyên.';
+
+  // Cleaner - memory (RAM)
+  @override
+  String get cleanerMemoryGroup => 'Hiệu năng';
+  @override
+  String get cleanerMemoryTitle => 'Bộ nhớ RAM';
+  @override
+  String get cleanerMemoryDescription => 'Ứng dụng nào đang dùng RAM';
+  @override
+  String get cleanerMemoryReading => 'Đang đọc mức dùng RAM…';
+  @override
+  String cleanerMemoryFailed(String error) =>
+      'Không đọc được mức dùng RAM: $error';
+  @override
+  String cleanerMemoryUsed(String used, String total) =>
+      'Đang dùng $used / $total';
+  @override
+  String get cleanerMemoryApps => 'Ứng dụng';
+  @override
+  String get cleanerMemoryWired => 'Hệ thống (cố định)';
+  @override
+  String get cleanerMemoryCompressed => 'Đã nén';
+  @override
+  String get cleanerMemoryCached => 'Cache file';
+  @override
+  String get cleanerMemoryFree => 'Còn trống';
+  @override
+  String cleanerMemorySwap(String used, String total) =>
+      'Swap trên ổ đĩa: $used / $total';
+  @override
+  String get cleanerMemoryPressureNormal => 'Bình thường';
+  @override
+  String get cleanerMemoryPressureWarning => 'Sắp thiếu';
+  @override
+  String get cleanerMemoryPressureCritical => 'Thiếu nghiêm trọng';
+  @override
+  String cleanerMemorySwapNote(String size) =>
+      '$size bộ nhớ đã phải chuyển xuống ổ đĩa vì các ứng dụng đang mở không vừa RAM. Việc này làm máy chậm. Hãy thoát những ứng dụng lớn nhất mà bạn không dùng.';
+  @override
+  String get cleanerMemoryPressureNote =>
+      'RAM còn lại rất ít. Hãy thoát những ứng dụng lớn nhất mà bạn không dùng.';
+  @override
+  String get cleanerMemoryAppsTitle => 'Ứng dụng dùng nhiều nhất';
+  @override
+  String get cleanerMemoryAppsHint =>
+      'Tính cả bộ nhớ đã nén và đã chuyển ra swap, nên tổng có thể lớn hơn RAM.';
+  @override
+  String get cleanerMemorySystem => 'Hệ điều hành';
+  @override
+  String cleanerMemoryProcesses(int count) => '$count tiến trình';
+  @override
+  String cleanerMemoryMoreProcesses(int count) => 'và $count tiến trình khác';
+  @override
+  String cleanerMemoryShowAll(int count) => 'Hiện tất cả $count';
 }

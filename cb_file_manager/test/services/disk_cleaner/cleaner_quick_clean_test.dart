@@ -53,6 +53,7 @@ void main() {
       'electron_crash_reports',
       'xcode_build_cache',
       'xcode_junk',
+      'xcode_simulator_data',
     ]);
     expect(
       eligible(item('recycle_bin', r'C:\$Recycle.Bin\S-1\$R1.txt')),

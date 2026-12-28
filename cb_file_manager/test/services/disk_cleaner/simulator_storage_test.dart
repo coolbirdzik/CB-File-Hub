@@ -103,8 +103,8 @@ void main() {
     final report = SimulatorReport.parse(_list(), _images());
     final reasons = {for (final item in report.items) item.id: item.reason};
     expect(reasons, {
+      // R2 is an unusable copy on the same asset: one row for both.
       'R1': SimulatorReason.unsupportedRuntime,
-      'R2': SimulatorReason.unusableRuntime,
       'R3': SimulatorReason.unsupportedRuntime,
       'R4': SimulatorReason.installedRuntime,
       // Its runtime image is still here: another Xcode may run it.
@@ -115,12 +115,14 @@ void main() {
     // Only what can never be used again starts checked.
     expect(
       report.items.where((i) => i.reason.selectedByDefault).map((i) => i.id),
-      unorderedEquals(['R2', 'C1']),
+      unorderedEquals(['C1']),
     );
-    final r2 = report.items.singleWhere((i) => i.id == 'R2');
-    expect(r2.name, 'iOS 27.2');
-    expect(r2.detail, '24B8117');
-    expect(r2.message, 'Cryptex Mount Preferred');
+    final r1 = report.items.singleWhere((i) => i.id == 'R1');
+    expect(r1.name, 'iOS 27.2');
+    expect(r1.detail, '24B8117');
+    expect(r1.message, isNull);
+    expect(r1.bytes, 8 * _gb);
+    expect(r1.imageIds, ['R2', 'R1']);
     final b1 = report.items.singleWhere((i) => i.id == 'B1');
     expect(b1.name, 'iPhone 18 Pro');
     expect(b1.detail, 'iOS 27.0');
@@ -174,7 +176,7 @@ void main() {
     // R4 is picked, then its simulator boots before the clean.
     booted = 'Booted';
     final result = await tool.delete({
-      'runtime:R2',
+      'runtime:R3',
       'runtime:R4',
       'device:B1',
       'device:C1',
@@ -184,10 +186,9 @@ void main() {
     );
     expect(deletes, [
       ['delete', 'B1', 'C1'],
-      // R1 still uses its asset.
-      ['runtime', 'delete', 'R2', '--keep-asset'],
+      ['runtime', 'delete', 'R3'],
     ]);
-    expect(result.deleted, {'device:B1', 'device:C1', 'runtime:R2'});
+    expect(result.deleted, {'device:B1', 'device:C1', 'runtime:R3'});
     expect(result.errors, isEmpty);
   });
 
@@ -201,7 +202,7 @@ void main() {
         return ProcessResult(1, 1, '', 'Permission denied');
       },
     );
-    final result = await tool.delete({'runtime:R2'});
+    final result = await tool.delete({'runtime:R3'});
     expect(result.deleted, isEmpty);
     expect(result.errors, ['Permission denied']);
   });
@@ -211,46 +212,49 @@ void main() {
     expect(SimulatorReport.platformOf('$_rt.xrOS-2-0'), 'xrOS');
   });
 
-  test(
-    'a runtime sharing its asset frees nothing and keeps the asset',
-    () async {
-      final report = SimulatorReport.parse(_list(), _images());
-      expect(report.items.singleWhere((i) => i.id == 'R2').bytes, 0);
-      expect(report.items.singleWhere((i) => i.id == 'R1').bytes, 0);
-      expect(report.items.singleWhere((i) => i.id == 'R3').bytes, 7 * _gb);
+  test('a runtime alone on its asset is unusable when its image is', () {
+    final report = SimulatorReport.parse(
+      _list(),
+      jsonEncode({
+        'R9': _image(
+          'R9',
+          'iOS-27-2',
+          '27.2',
+          '24B8117',
+          state: 'Unusable',
+          unusable: 'Broken',
+        ),
+      }),
+    );
+    final item = report.items.first;
+    expect(item.reason, SimulatorReason.unusableRuntime);
+    expect(item.message, 'Broken');
+    expect(item.bytes, 8 * _gb);
+  });
 
-      Future<List<List<String>>> deletes(Set<String> keys) async {
-        final calls = <List<String>>[];
-        await SimulatorTool(
+  for (final copyFails in [false, true]) {
+    test(
+      'the asset goes with its last image (copy fails: $copyFails)',
+      () async {
+        final deletes = <List<String>>[];
+        final result = await SimulatorTool(
           run: (args, timeout) async {
-            calls.add(args);
-            return switch (args) {
-              ['list', ...] => ProcessResult(1, 0, _list(), ''),
-              ['runtime', 'list', ...] => ProcessResult(1, 0, _images(), ''),
-              _ => ProcessResult(1, 0, '', ''),
-            };
+            if (args.first == 'list') return ProcessResult(1, 0, _list(), '');
+            if (args[1] == 'list') return ProcessResult(1, 0, _images(), '');
+            deletes.add(args);
+            return ProcessResult(1, copyFails ? 1 : 0, '', 'Busy');
           },
-        ).delete(keys);
-        return [
-          for (final c in calls)
-            if (c.contains('delete')) c,
-        ];
-      }
-
-      // Alone, the unusable copy goes and the working runtime keeps its asset.
-      expect(await deletes({'runtime:R2'}), [
-        ['runtime', 'delete', 'R2', '--keep-asset'],
-      ]);
-      // Both: the asset goes with the last of them.
-      final both = await deletes({'runtime:R1', 'runtime:R2'});
-      expect(both.first.last, '--keep-asset');
-      expect(both.last.last, isNot('--keep-asset'));
-      // A runtime of its own takes its asset along.
-      expect(await deletes({'runtime:R3'}), [
-        ['runtime', 'delete', 'R3'],
-      ]);
-    },
-  );
+        ).delete({'runtime:R1'});
+        expect(deletes, [
+          ['runtime', 'delete', 'R2', '--keep-asset'],
+          // While the copy stays, so does the asset it needs.
+          if (!copyFails) ['runtime', 'delete', 'R1'],
+        ]);
+        expect(result.deleted, copyFails ? isEmpty : {'runtime:R1'});
+        expect(result.errors, copyFails ? ['Busy'] : isEmpty);
+      },
+    );
+  }
 
   test('an output shape it does not know reads as failed', () async {
     final tool = SimulatorTool(

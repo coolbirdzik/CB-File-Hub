@@ -84,6 +84,9 @@ enum CleanerRuleScope {
 
   /// Whole Xcode DeviceSupport version folders, all files or none.
   xcodeDeviceSupport,
+
+  /// Caches and logs inside the shut-down simulators of a Devices folder.
+  xcodeSimulatorData,
   folderSummary,
 }
 

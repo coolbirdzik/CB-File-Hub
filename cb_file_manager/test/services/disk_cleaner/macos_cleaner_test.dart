@@ -33,6 +33,7 @@ void main() {
       'electron_crash_reports',
       'xcode_build_cache',
       'xcode_junk',
+      'xcode_simulator_data',
       'old_downloads_review',
     ]);
     const env = {'HOME': '/Users/test'};
@@ -41,7 +42,13 @@ void main() {
         final base = WindowsKnownFolders.resolvePosix(rule.source, env)!;
         expect(base, startsWith('/Users/test/'));
         expect(
-          CleanerPathSafety.isMacosPathSafeToDelete('$base/item', env),
+          CleanerPathSafety.isMacosPathSafeToDelete(
+            // The Devices folder also holds the simulators' apps.
+            category.id == 'xcode_simulator_data'
+                ? '$base/UDID/data/Library/Caches/item'
+                : '$base/item',
+            env,
+          ),
           category.reviewOnly ? isFalse : isTrue,
         );
       }
@@ -49,6 +56,7 @@ void main() {
     for (final path in [
       '/Users/test/Documents/a',
       '/Users/test/Library/Application Support/a',
+      '/Users/test/Library/Developer/CoreSimulator/Devices/UDID/data/Containers/a',
       '/Users/test/Library/Caches-other/a',
       '/Users/test/Library/Caches/../Documents/a',
       '/Users/other/Library/Caches/a',

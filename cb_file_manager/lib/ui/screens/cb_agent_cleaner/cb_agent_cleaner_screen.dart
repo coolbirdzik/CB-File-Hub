@@ -30,6 +30,7 @@ import '../../../bloc/cleaner_app_insights/cleaner_app_insights_cubit.dart';
 import '../../../bloc/cleaner_app_insights/cleaner_app_insights_state.dart';
 import '../../../bloc/cleaner_app_leftovers/cleaner_app_leftovers.dart';
 import '../../../bloc/cleaner_app_storage/cleaner_app_storage.dart';
+import '../../../bloc/cleaner_memory/cleaner_memory_cubit.dart';
 import '../../../bloc/cleaner_smart_clean/cleaner_smart_clean.dart';
 import '../../../config/languages/app_localizations.dart';
 import '../../../helpers/core/desktop_shortcuts.dart';
@@ -80,6 +81,7 @@ import 'cleaner_apps_view.dart';
 import 'cleaner_app_storage_view.dart';
 import 'cleaner_progress_widgets.dart';
 import 'cleaner_leftovers_view.dart';
+import 'cleaner_memory_view.dart';
 import 'cleaner_modified_date.dart';
 import 'cleaner_app_uninstall_dialog.dart';
 import 'cleaner_smart_clean_view.dart';
@@ -181,6 +183,7 @@ enum _CleanerSubFeature {
   appInsights,
   appLeftovers,
   appStorage,
+  memory,
 }
 
 /// Disk usage and App Insights need the Windows/macOS scanners; Linux has
@@ -425,6 +428,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
   late final CleanerAppStorageCubit _appStorageCubit = CleanerAppStorageCubit(
     scanner: IsolateAppStorageScanner(installedApps: _smartCleanInstalledApps),
   );
+  final CleanerMemoryCubit _memoryCubit = CleanerMemoryCubit();
+  final FocusNode _memoryFocusNode = FocusNode(debugLabel: 'cleaner-memory');
   final FocusNode _appStorageFocusNode = FocusNode(
     debugLabel: 'cleaner-app-storage',
   );
@@ -611,6 +616,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
     _leftoverScanProgress.dispose();
     _appStorageCubit.close();
     _appStorageFocusNode.dispose();
+    _memoryCubit.close();
+    _memoryFocusNode.dispose();
     _smartCleanCubit.close();
     if (_publishedCleanerContextTabId != null) {
       _service.clearCleanerScanContext(_publishedCleanerContextTabId!);
@@ -2637,6 +2644,13 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
               group: l.cleanerUtilitiesStorageGroup,
               icon: PhosphorIconsLight.chartPieSlice,
             ),
+            CleanerUtilityDestination(
+              id: _CleanerSubFeature.memory.name,
+              title: l.cleanerMemoryTitle,
+              description: l.cleanerMemoryDescription,
+              group: l.cleanerMemoryGroup,
+              icon: PhosphorIconsLight.memory,
+            ),
           ];
           return CleanerUtilitiesShell(
             title: l.cleanerUtilitiesTitle,
@@ -2658,6 +2672,7 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                 _CleanerSubFeature.appLeftovers => 2,
                 _CleanerSubFeature.smartClean => 3,
                 _CleanerSubFeature.appStorage => 4,
+                _CleanerSubFeature.memory => 5,
               },
               children: [
                 RepaintBoundary(
@@ -2688,6 +2703,16 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
                 RepaintBoundary(
                   key: const ValueKey<String>('cleaner-app-storage-pane'),
                   child: _buildAppStorageFeature(),
+                ),
+                RepaintBoundary(
+                  key: const ValueKey<String>('cleaner-memory-pane'),
+                  child: Focus(
+                    focusNode: _memoryFocusNode,
+                    child: CleanerMemoryView(
+                      cubit: _memoryCubit,
+                      showAppIcons: Platform.isWindows || Platform.isMacOS,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -3739,6 +3764,10 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
       _smartCleanFocusNode.requestFocus();
     } else if (feature == _CleanerSubFeature.appStorage) {
       _appStorageFocusNode.requestFocus();
+    } else if (feature == _CleanerSubFeature.memory) {
+      _memoryFocusNode.requestFocus();
+      // A snapshot goes stale quickly: read a new one on every visit.
+      unawaited(_memoryCubit.refresh());
     }
     _publishCleanerScanContext();
   }
@@ -5675,6 +5704,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         return l.diskCleanerCategoryXcodeBuild;
       case 'xcode_junk':
         return l.diskCleanerCategoryXcodeJunk;
+      case 'xcode_simulator_data':
+        return l.diskCleanerCategoryXcodeSimulatorData;
       case 'old_downloads_review':
         return l.cleanerOldFilesTitle;
       default:
@@ -5718,6 +5749,8 @@ class _CbAgentCleanerScreenState extends State<CbAgentCleanerScreen> {
         return l.diskCleanerReasonXcodeBuild;
       case 'xcode_junk':
         return l.diskCleanerReasonXcodeJunk;
+      case 'xcode_simulator_data':
+        return l.diskCleanerReasonXcodeSimulatorData;
       case 'old_downloads_review':
         return l.cleanerOldFilesDescription;
       default:
@@ -7810,6 +7843,8 @@ class _TreeRowState extends State<_TreeRow> {
         return context.tr.diskCleanerCategoryXcodeBuild;
       case 'xcode_junk':
         return context.tr.diskCleanerCategoryXcodeJunk;
+      case 'xcode_simulator_data':
+        return context.tr.diskCleanerCategoryXcodeSimulatorData;
       default:
         return CleanerAuditLabels.title(context.tr, categoryId) ??
             context.tr.jlJunk;
@@ -8373,6 +8408,8 @@ class _FlatTreeRowWidgetState extends State<_FlatTreeRowWidget> {
         return context.tr.diskCleanerCategoryXcodeBuild;
       case 'xcode_junk':
         return context.tr.diskCleanerCategoryXcodeJunk;
+      case 'xcode_simulator_data':
+        return context.tr.diskCleanerCategoryXcodeSimulatorData;
       default:
         return CleanerAuditLabels.title(context.tr, categoryId) ??
             context.tr.jlJunk;

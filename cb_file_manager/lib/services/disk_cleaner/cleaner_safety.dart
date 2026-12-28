@@ -5,6 +5,7 @@ import 'cleaner_models.dart';
 import 'windows_known_folders.dart';
 import 'cleaner_paths.dart';
 import 'cleaner_system_protection.dart';
+import 'cleaner_xcode_cache.dart';
 
 /// Defense-in-depth path safety checker.
 ///
@@ -122,7 +123,13 @@ class CleanerPathSafety {
       if (category.reviewOnly) continue;
       for (final rule in category.rules) {
         final base = WindowsKnownFolders.resolvePosix(rule.source, environment);
-        if (base != null && CleanerPaths.contains(base, path)) return true;
+        if (base == null || !CleanerPaths.contains(base, path)) continue;
+        // This root also holds the simulators' apps and their data.
+        if (rule.scope == CleanerRuleScope.xcodeSimulatorData &&
+            !CleanerXcodeCache.isSimulatorDataFile(path)) {
+          continue;
+        }
+        return true;
       }
     }
     return false;

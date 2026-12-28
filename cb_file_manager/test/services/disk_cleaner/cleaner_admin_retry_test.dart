@@ -167,6 +167,35 @@ void main() {
     },
   );
 
+  test('leaves a simulator booted since the scan alone', () async {
+    final root = await Directory.systemTemp.createTemp('cb-cleaner-sim-');
+    addTearDown(() => root.delete(recursive: true));
+    final device = '${root.path}/Library/Developer/CoreSimulator/Devices/ON';
+    final cache = File('$device/data/Library/Caches/blob');
+    await cache.create(recursive: true);
+    await File(
+      '$device/device.plist',
+    ).writeAsString('<dict><key>state</key><integer>3</integer></dict>');
+    final trash = _Trash();
+    final service = DiskCleanerService.forTesting(
+      fullDiskScanSpawner: spawnFullDiskScan,
+      trashManager: trash,
+    );
+    final result = await service.cleanJunk(
+      items: [
+        JunkItem(
+          path: cache.path,
+          sizeBytes: 1,
+          categoryId: 'xcode_simulator_data',
+        ),
+      ],
+      permanent: false,
+    );
+    expect(result.skippedUnsafe, [cache.path]);
+    expect(trash.attempts, isEmpty);
+    expect(cache.existsSync(), isTrue);
+  });
+
   for (final permanent in [false, true]) {
     test(
       'system protection cannot be bypassed by manual selection or admin retry ($permanent)',

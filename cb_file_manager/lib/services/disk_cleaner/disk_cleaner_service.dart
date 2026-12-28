@@ -1182,6 +1182,14 @@ class DiskCleanerService {
     final trash = _trashForTesting ?? TrashManager();
     report(0, 0, null);
     final eligibleItems = <JunkItem>[];
+    // A simulator booted since the scan is using these files again.
+    final simulators = <String, bool>{};
+    bool simulatorInUse(JunkItem item) =>
+        item.categoryId == CleanerXcodeCache.simulatorCategoryId &&
+        !simulators.putIfAbsent(
+          CleanerXcodeCache.simulatorOf(item.path) ?? '',
+          () => CleanerXcodeCache.isInShutDownSimulator(item.path),
+        );
     for (final item in items) {
       if (CleanerCategories.byId(item.categoryId)?.reviewOnly == true ||
           (CleanerAuditedRules.cleanableIds.contains(item.categoryId) &&
@@ -1193,6 +1201,7 @@ class DiskCleanerService {
                   : _auditedCleanupFile(item))) ||
           (_xcodeScanItem(item) &&
               (CleanerXcodeCache.rejects(item.categoryId, item.path) ||
+                  simulatorInUse(item) ||
                   FileSystemEntity.typeSync(item.path, followLinks: false) !=
                       FileSystemEntityType.file)) ||
           CleanerSystemProtection.isProtected(item.path)) {
@@ -1934,6 +1943,7 @@ class DiskCleanerService {
   /// has whole-tree rules, so the tree tags them with that category too.
   static bool _xcodeScanItem(JunkItem item) =>
       item.categoryId == CleanerXcodeCache.categoryId ||
+      item.categoryId == CleanerXcodeCache.simulatorCategoryId ||
       (item.categoryId == CleanerXcodeCache.junkCategoryId &&
           !item.isUserSelected);
 

@@ -430,6 +430,7 @@ class _CleanerReviewOverviewState extends State<CleanerReviewOverview> {
         'electron_cache' => l.diskCleanerCategoryElectronCache,
         'xcode_build_cache' => l.diskCleanerCategoryXcodeBuild,
         'xcode_junk' => l.diskCleanerCategoryXcodeJunk,
+        'xcode_simulator_data' => l.diskCleanerCategoryXcodeSimulatorData,
         _ =>
           CleanerAuditLabels.title(l, group.categoryId) ??
               group.representative.name,
