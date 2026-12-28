@@ -112,6 +112,35 @@ class WorkerTest(unittest.TestCase):
             self.assertFalse(plain_again['batch_disk'])
             self.assert_same_audio(queued, continued)
 
+    def assert_batch_reads_match(self, media, starts):
+        requests = [self.decode(start, 8800, media) for start in starts]
+        plain = self.run_worker(*requests)
+        queued = self.run_worker(*[dict(request, batch=True) for request in requests])
+        self.assertFalse(plain[0].get('long_reads', False))
+        if not queued[0].get('long_reads'):
+            self.skipTest('Requires Windows and a rotating disk, or a helper built with CB_SUBTITLE_TEST_HOOKS=ON')
+        for start, a, b in zip(starts, plain, queued):
+            with self.subTest(media=media.name, start_ms=start):
+                for key in ('samples', 'rms', 'first_audible', 'resumed_read', 'decoded_frames', 'skipped_packets'):
+                    self.assertEqual(a[key], b[key], key)
+
+    def test_batch_long_reads_match_the_plain_reader(self):
+        # 85 MB, longer than the largest run kept in memory (32 MB), with a
+        # different level every second so a misplaced block cannot go unseen.
+        media = self.root / 'long.wav'
+        with wave.open(str(media), 'wb') as output:
+            output.setparams((2, 2, 44100, 0, 'NONE', 'not compressed'))
+            for second in range(480):
+                level = 1000 + second * 60
+                output.writeframes(b''.join(struct.pack('<hh', v, v) for v in (level, -level)) * 22050)
+        sequential = [max(0, i * 8000 - 800) for i in range(30)]
+        self.assert_batch_reads_match(media, sequential + [400000, 3000, 471000, 475000, 479500, 600000, 0])
+
+    @unittest.skipUnless(args.ffmpeg, 'Pass --ffmpeg to verify long reads around discarded video')
+    def test_batch_long_reads_match_in_video_containers(self):
+        for container in ('mp4', 'mkv'):
+            self.assert_batch_reads_match(self.video_fixture(container), [0, 3000, 1500, 5500, 9000, 0])
+
     def test_request_inside_previous_pcm_reads_nothing_new(self):
         whole, inside, rewind = self.run_worker(
             self.decode(0, 4000), self.decode(1500, 1000), self.decode(0, 1000))

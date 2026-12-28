@@ -133,6 +133,32 @@ void main() {
     );
   });
 
+  test('the recognizer never accumulates prompts between clips', () {
+    for (final gpu in [true, false]) {
+      final args = GgufSpeechServer.serverArguments(
+        model: 'decoder.gguf',
+        projector: 'encoder.gguf',
+        port: 1234,
+        apiKey: 'key',
+        gpu: gpu,
+      );
+      expect(args[args.indexOf('--cache-ram') + 1], '0');
+      expect(args[args.indexOf('--parallel') + 1], '1');
+      expect(args[args.indexOf('-ngl') + 1], gpu ? '99' : '0');
+      expect(args, isNot(contains('CUDA0')));
+    }
+    final cuda = GgufSpeechServer.serverArguments(
+      model: 'decoder.gguf',
+      projector: 'encoder.gguf',
+      port: 1234,
+      apiKey: 'key',
+      gpu: true,
+      cuda: true,
+    );
+    expect(cuda[cuda.indexOf('--device') + 1], 'CUDA0');
+    expect(cuda[cuda.indexOf('--cache-ram') + 1], '0');
+  });
+
   test('recognition WAV retains PCM16 samples at 16 kHz mono', () {
     final pcm = Uint8List.fromList([0, 128, 255, 127]);
     final wav = GgufSpeechServer.wav(pcm);

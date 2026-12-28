@@ -104,12 +104,100 @@ struct DiskReadTurn {
     DiskReadTurn(const DiskReadTurn&) = delete;
     DiskReadTurn& operator=(const DiskReadTurn&) = delete;
 };
+
+// FFmpeg reads 32 KB at a time and decodes in between, so a rotating disk
+// shared by several videos spends its time waiting and seeking. Queue workers
+// read one long run per turn into memory instead and decode after the turn.
+struct DiskWindow {
+    static constexpr int64_t step = 1 << 20, longest = 32 << 20;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    HANDLE turn = nullptr;                    // Owned by Audio.
+    const Clock::time_point* deadline = nullptr;
+    std::unique_ptr<uint8_t[]> data{new uint8_t[longest]};
+    int64_t start = 0, length = 0, position = 0, run = step;
+    ~DiskWindow() { if (file != INVALID_HANDLE_VALUE) CloseHandle(file); }
+
+    static std::unique_ptr<DiskWindow> open(const std::string& source, HANDLE turn, const Clock::time_point* deadline) {
+        const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, source.c_str(), -1, nullptr, 0);
+        if (size <= 0) return nullptr;
+        std::wstring path(static_cast<size_t>(size), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, source.c_str(), -1, path.data(), size);
+        auto window = std::make_unique<DiskWindow>();
+        window->file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (window->file == INVALID_HANDLE_VALUE) return nullptr;
+        window->turn = turn;
+        window->deadline = deadline;
+        return window;
+    }
+
+    bool read_at(int64_t offset, uint8_t* out, int64_t size, DWORD& got) const {
+        OVERLAPPED at{};
+        at.Offset = static_cast<DWORD>(offset);
+        at.OffsetHigh = static_cast<DWORD>(offset >> 32);
+        got = 0;
+        return ReadFile(file, out, static_cast<DWORD>(size), &got, &at) || GetLastError() == ERROR_HANDLE_EOF;
+    }
+
+    int fill() {
+        // Audio pieces lie between video the demuxer skips. Reading through a
+        // short gap costs the disk no more than jumping over it; wider gaps
+        // (very high bitrates) keep the run short instead of reading it all.
+        const int64_t gap = position - (start + length);
+        run = length > 0 && gap >= 0 && gap <= step ? std::min(run * 2, longest) : step;
+        start = position;
+        length = 0;
+        const DiskReadTurn owned(turn);
+        const auto started = Clock::now();
+        while (length < run) {
+            if (Clock::now() > *deadline) return length > 0 ? 0 : AVERROR_EXIT;
+            DWORD got = 0;
+            if (!read_at(start + length, data.get() + length, step, got)) {
+                // A bad sector in skipped video must not fail the audio.
+                if (length > 0) return 0;
+                if (!read_at(start, data.get(), 32768, got)) return AVERROR(EIO);
+                length = got;
+                break;
+            }
+            length += got;
+            // A slow or busy disk still gives the other videos their turn.
+            if (got < step || milliseconds(started) > 500) break;
+        }
+        return length > 0 ? 0 : AVERROR_EOF;
+    }
+
+    static int read(void* opaque, uint8_t* out, int size) {
+        auto& w = *static_cast<DiskWindow*>(opaque);
+        if (w.position < w.start || w.position >= w.start + w.length) {
+            const int status = w.fill();
+            if (status < 0) return status;
+        }
+        const int64_t offset = w.position - w.start;
+        const int count = static_cast<int>(std::min<int64_t>(size, w.length - offset));
+        std::copy_n(w.data.get() + offset, count, out);
+        w.position += count;
+        return count;
+    }
+
+    static int64_t seek(void* opaque, int64_t offset, int whence) {
+        auto& w = *static_cast<DiskWindow*>(opaque);
+        LARGE_INTEGER size{};
+        whence &= ~AVSEEK_FORCE;
+        if ((whence == AVSEEK_SIZE || whence == SEEK_END) && !GetFileSizeEx(w.file, &size)) return AVERROR(EIO);
+        if (whence == AVSEEK_SIZE) return size.QuadPart;
+        const int64_t target = offset + (whence == SEEK_CUR ? w.position : whence == SEEK_END ? size.QuadPart : 0);
+        if (target < 0) return AVERROR(EINVAL);
+        return w.position = target;
+    }
+};
 #endif
 
 struct Audio {
 #ifdef _WIN32
     HANDLE diskMutex = nullptr;
     bool checkedDisk = false;
+    std::unique_ptr<DiskWindow> window;
+    AVIOContext* io = nullptr;
 #endif
     AVFormatContext* format = nullptr;
     AVCodecContext* codec = nullptr;
@@ -139,6 +227,9 @@ struct Audio {
         av_frame_free(&frame); av_packet_free(&packet);
         swr_free(&swr); avcodec_free_context(&codec); avformat_close_input(&format);
 #ifdef _WIN32
+        if (io) av_freep(&io->buffer);
+        avio_context_free(&io);
+        window.reset();
         if (diskMutex) CloseHandle(diskMutex);
 #endif
     }
@@ -241,6 +332,15 @@ static void openAudio(Audio& a, const std::string& source, int track) {
     a.format = avformat_alloc_context();
     if (!a.format || !a.packet || !a.frame) throw std::bad_alloc();
     a.format->interrupt_callback = {interrupt, &a};
+#ifdef _WIN32
+    if (a.window) {
+        constexpr int size = 65536;
+        auto* buffer = static_cast<unsigned char*>(av_malloc(size));
+        if (buffer) a.io = avio_alloc_context(buffer, size, 0, a.window.get(), DiskWindow::read, nullptr, DiskWindow::seek);
+        if (!a.io) { av_free(buffer); throw std::bad_alloc(); }
+        a.format->pb = a.io;
+    }
+#endif
     AVDictionary* options = nullptr;
     av_dict_set(&options, "rw_timeout", "25000000", 0);
     const int opened = avformat_open_input(&a.format, source.c_str(), nullptr, &options);
@@ -459,8 +559,16 @@ static std::vector<float> decode(const json& request, bool* reused = nullptr, bo
             if (batch && !input->checkedDisk) {
                 input->diskMutex = batchDiskMutex(source);
                 input->checkedDisk = true;
+                bool long_reads = input->diskMutex != nullptr;
+#ifdef CB_SUBTITLE_TEST_HOOKS
+                long_reads = true; // Covered on any disk.
+#endif
+                if (!reuse && long_reads)
+                    input->window = DiskWindow::open(source, input->diskMutex, &input->deadline);
             }
-            DiskReadTurn turn(batch ? input->diskMutex : nullptr);
+            // A window takes turns itself, only while it reads. Without one
+            // (opened before the queue used it) the turn covers the decoding.
+            DiskReadTurn turn(batch && !input->window ? input->diskMutex : nullptr);
 #endif
             if (!reuse) openAudio(*input, source, track);
             auto pcm = readAudio(*input, request);
@@ -493,6 +601,7 @@ static json decode_response(const json& request) {
     return {{"samples", pcm.size()}, {"rms", pcm.empty() ? 0 : std::sqrt(energy / pcm.size())},
 #ifdef _WIN32
         {"batch_disk", input->diskMutex != nullptr && request.value("batch", false)},
+        {"long_reads", input->window != nullptr},
 #endif
         {"reused_input", reused}, {"resumed_read", resumed}, {"first_audible", first_audible},
         {"skipped_packets", input->skipped}, {"decoded_frames", input->decoded}};

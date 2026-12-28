@@ -66,39 +66,18 @@ class GgufSpeechServer {
     _url = Uri.parse('http://127.0.0.1:${address.port}');
     await address.close();
     if (_stopped) throw StateError('Subtitle processing cancelled');
-    final process = await (_launch = Process.start(binary, [
-      '-m',
-      model,
-      '--mmproj',
-      sidecar.path,
-      '--host',
-      '127.0.0.1',
-      '--port',
-      '${_url.port}',
-      '--api-key',
-      _key,
-      '-ngl',
-      gpu ? '99' : '0',
-      if (cudaBinary != null) ...['--device', 'CUDA0'],
-      if (!gpu && SpeechRuntime.supportsGpu) ...[
-        '--device',
-        'none',
-        '--no-mmproj-offload',
-      ],
-      '--parallel',
-      '1',
-      '--ctx-size',
-      '2048',
-      // A VAD slice spans at most 8.8 seconds. Never decode the entire
-      // remaining context if the model fails to emit an end token.
-      '--predict',
-      '192',
-      '--threads',
-      '${min(4, Platform.numberOfProcessors)}',
-      '--offline',
-      '--verbosity', '4',
-      '--no-ui',
-    ], workingDirectory: p.dirname(binary)));
+    final process = await (_launch = Process.start(
+      binary,
+      serverArguments(
+        model: model,
+        projector: sidecar.path,
+        port: _url.port,
+        apiKey: _key,
+        gpu: gpu,
+        cuda: cudaBinary != null,
+      ),
+      workingDirectory: p.dirname(binary),
+    ));
     _process = process;
     if (_stopped) {
       process.kill();
@@ -113,10 +92,12 @@ class GgufSpeechServer {
     onProcessStarted?.call(process);
     unawaited(process.stdout.drain<void>());
     final report = LlamaLoadReport();
-    process.stderr.transform(const Utf8Decoder(allowMalformed: true)).listen((
-      text,
-    ) {
+    const decoder = Utf8Decoder(allowMalformed: true);
+    process.stderr.listen((bytes) {
+      // Keep draining after startup, or a full pipe blocks recognition. This
+      // runs on the UI isolate, so request logs are dropped undecoded.
       if (_placement.device != ModelDevice.loading) return;
+      final text = decoder.convert(bytes);
       report.add(text);
       _diagnostic += text.replaceAll(_key, '***');
       if (_diagnostic.length > 600) {
@@ -151,6 +132,56 @@ class GgufSpeechServer {
     }
     throw StateError('Speech server could not start. $_diagnostic');
   }
+
+  static List<String> serverArguments({
+    required String model,
+    required String projector,
+    required int port,
+    required String apiKey,
+    required bool gpu,
+    bool cuda = false,
+  }) => [
+    '-m',
+    model,
+    '--mmproj',
+    projector,
+    '--host',
+    '127.0.0.1',
+    '--port',
+    '$port',
+    '--api-key',
+    apiKey,
+    '-ngl',
+    gpu ? '99' : '0',
+    if (cuda) ...['--device', 'CUDA0'],
+    if (!gpu && SpeechRuntime.supportsGpu) ...[
+      '--device',
+      'none',
+      '--no-mmproj-offload',
+    ],
+    '--parallel',
+    '1',
+    '--ctx-size',
+    '2048',
+    // Every clip is different, so a saved prompt is never reused. The default
+    // cache (8 GB) keeps thousands of them, then searches and logs the whole
+    // list on every request. A queue worker lives for hours, so recognition
+    // became slower with each clip.
+    '--cache-ram',
+    '0',
+    // A VAD slice spans at most 8.8 seconds. Never decode the entire
+    // remaining context if the model fails to emit an end token.
+    '--predict',
+    '192',
+    '--threads',
+    '${min(4, Platform.numberOfProcessors)}',
+    '--offline',
+    // Level 4 is the lowest that reports the layers and encoder device read
+    // by [LlamaLoadReport].
+    '--verbosity',
+    '4',
+    '--no-ui',
+  ];
 
   // Native pipe carries 16 kHz mono signed little-endian PCM.
   static Uint8List wav(Uint8List samples) {

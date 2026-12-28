@@ -58,6 +58,7 @@ class FakeEngine extends Aria2Engine {
   @override
   bool get running => _running;
   final takeOvers = <bool>[];
+  final calls = <String>[];
   @override
   Future<void> start(
     String stateDirectory, {
@@ -126,6 +127,7 @@ class FakeEngine extends Aria2Engine {
   @override
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
     final gid = args.first as String;
+    calls.add('$method $gid');
     if (method == 'removeDownloadResult') {
       return 'OK';
     }
@@ -1544,19 +1546,18 @@ void main() {
     () async {
       final file = await create('a.torrent');
       await service.importFile(file.path);
-      var entry = (await repo.page()).entries.single;
+      final entry = (await repo.page()).entries.single;
       await repo.update(entry.hash, {
-        'status': 'paused',
+        'status': 'waiting',
         'gid': entry.hash.substring(0, 16),
         'download_dir': root.path,
       });
-      entry = (await repo.get(entry.hash))!;
 
       engine.startError = Aria2EngineOwnedElsewhere();
       await service.sync();
       expect(engine.takeOvers, [false]);
       expect(service.lastError, isNull);
-      expect((await repo.get(entry.hash))!.status, 'paused');
+      expect((await repo.get(entry.hash))!.status, 'waiting');
 
       engine.startError = null;
       await service.claimEngine();
@@ -1565,17 +1566,104 @@ void main() {
     },
   );
 
+  test('paused torrents are left alone until they are resumed', () async {
+    final entries = <TorrentEntry>[];
+    for (final name in ['a', 'b']) {
+      final file = await create('$name.torrent', name: '$name.mp4');
+      await service.importFile(file.path);
+      final hash = TorrentMetainfo.parse(await file.readAsBytes()).hash;
+      await repo.update(hash, {
+        'status': 'paused',
+        'gid': hash.substring(0, 16),
+        'download_dir': root.path,
+      });
+      entries.add((await repo.get(hash))!);
+    }
+    Future<int> writes() async =>
+        (await db.rawQuery('SELECT total_changes() AS n')).single['n'] as int;
+    final before = await writes();
+    var notifications = 0;
+    void count() => notifications++;
+    service.addListener(count);
+
+    // A new session: neither the timer nor an opened tab starts aria2.
+    await service.sync();
+    await service.claimEngine();
+    expect(engine.takeOvers, isEmpty);
+
+    // Nor does a running engine get them back, or get asked about them.
+    engine.calls.clear();
+    await engine.start(root.path);
+    await service.sync();
+    await service.sync();
+    expect(engine.calls, isEmpty);
+    expect(engine.tasks, isEmpty);
+    expect(notifications, 0);
+    expect(await writes(), before);
+    service.removeListener(count);
+
+    await service.resume(entries.first);
+    expect((await repo.get(entries.first.hash))!.status, 'waiting');
+    expect(engine.tasks.keys, [entries.first.gid]);
+    expect(engine.tasks[entries.first.gid]!['status'], 'waiting');
+    engine.calls.clear();
+    await service.sync();
+    expect(engine.calls, ['tellStatus ${entries.first.gid}']);
+    expect((await repo.get(entries.last.hash))!.status, 'paused');
+  });
+
+  test('pausing keeps the progress reached since the last check', () async {
+    final file = await create('a.torrent');
+    await service.importFile(file.path);
+    var entry = (await repo.page()).entries.single;
+    await service.download(entry, p.join(root.path, 'payload'));
+    entry = (await repo.get(entry.hash))!;
+    engine.tasks[entry.gid]!.addAll({
+      'status': 'active',
+      'completedLength': '700',
+    });
+    await service.pause(entry);
+    entry = (await repo.get(entry.hash))!;
+    expect(entry.status, 'paused');
+    expect(entry.completedBytes, 700);
+  });
+
+  test('an idle window shows once that the last download was paused', () async {
+    final file = await create('a.torrent');
+    await service.importFile(file.path);
+    final entry = (await repo.page()).entries.single;
+    await repo.update(entry.hash, {
+      'status': 'active',
+      'gid': entry.hash.substring(0, 16),
+      'download_dir': root.path,
+    });
+    engine.startError = Aria2EngineOwnedElsewhere();
+    var notifications = 0;
+    service.addListener(() => notifications++);
+    await service.sync();
+    expect(notifications, 1);
+
+    // The owning window pauses it in the shared index.
+    await repo.update(entry.hash, {'status': 'paused'});
+    await service.sync();
+    expect(notifications, 2);
+    await service.sync();
+    expect(notifications, 2);
+  });
+
   test('the owner hands aria2 over when a newer window asks', () async {
     final file = await create('a.torrent');
     await service.importFile(file.path);
     final entry = (await repo.page()).entries.single;
     await repo.update(entry.hash, {
-      'status': 'paused',
+      'status': 'waiting',
       'gid': entry.hash.substring(0, 16),
       'download_dir': root.path,
     });
     await service.claimEngine();
     expect(service.ownsEngine, isTrue);
+    // The owner must hand over even when only paused torrents are left.
+    await repo.update(entry.hash, {'status': 'paused'});
 
     // A request from this same process, or an expired one, is ignored.
     final request = File(p.join(root.path, 'engine.takeover'));
@@ -1633,9 +1721,14 @@ void main() {
       await service.sync();
       entry = (await repo.get(entry.hash))!;
       expect(entry.status, 'paused');
-      expect(engine.tasks[entry.gid]!['status'], 'paused');
+      expect(engine.tasks, isEmpty);
       await service.resume(entry);
       expect((await repo.get(entry.hash))!.status, 'waiting');
+      expect(engine.tasks[entry.gid]!['status'], 'waiting');
+      expect(engine.addedDirectories, [destination, destination]);
+      engine.tasks.clear();
+      await service.sync(); // A queued one is still restored by itself.
+      expect(engine.tasks[entry.gid]!['status'], 'waiting');
       await service.stop(entry); // Even this stale row must read current state.
       expect((await repo.get(entry.hash))!.status, 'library');
       expect(engine.tasks, isEmpty);
@@ -1644,7 +1737,7 @@ void main() {
   );
 
   test(
-    'adding without immediate start persists a paused task and restores it paused',
+    'adding without immediate start persists a paused task that resumes after restart',
     () async {
       final file = await create('later.torrent');
       await service.importFile(file.path);
@@ -1660,9 +1753,10 @@ void main() {
       await service.sync();
       entry = (await repo.get(entry.hash))!;
       expect(entry.status, 'paused');
-      expect(engine.tasks[entry.gid]!['status'], 'paused');
+      expect(engine.tasks, isEmpty);
       await service.resume(entry);
       expect((await repo.get(entry.hash))!.status, 'waiting');
+      expect(engine.tasks[entry.gid]!['status'], 'waiting');
     },
   );
 

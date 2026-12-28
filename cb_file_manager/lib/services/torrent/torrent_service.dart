@@ -107,6 +107,9 @@ class TorrentService extends ChangeNotifier {
   bool _initialized = false;
   int? _importSchemaVersion;
   bool _syncing = false;
+
+  /// Whether the last [sync] found running or queued downloads.
+  bool _hadPending = false;
   Future<void>? _importRefresh;
   Completer<void>? _scanDone;
   bool _cancelScan = false;
@@ -1465,7 +1468,7 @@ class TorrentService extends ChangeNotifier {
     try {
       await _replacePausedMagnetTask(hash);
     } catch (_) {
-      // The metainfo is indexed; sync re-adds a missing paused task from it.
+      // The metainfo is indexed; resume re-adds a missing paused task from it.
     }
     if (!_disposed) notifyListeners();
     return true;
@@ -1753,7 +1756,13 @@ class TorrentService extends ChangeNotifier {
     await _ensureEngine();
     final task = await _ensureTask(entry);
     await _engine.call('pause', [task['gid'] ?? entry.gid]);
-    await repository.update(entry.hash, {'status': 'paused', ..._idleNetwork});
+    await repository.update(entry.hash, {
+      'status': 'paused',
+      // Sync skips paused torrents, so keep the progress reached by now.
+      if (task['completedLength'] case final String completed)
+        'completed_bytes': int.parse(completed),
+      ..._idleNetwork,
+    });
   });
 
   Future<void> resume(TorrentEntry entry) => _action(entry.hash, (entry) async {
@@ -1898,6 +1907,8 @@ class TorrentService extends ChangeNotifier {
     }
   }
 
+  /// Copies aria2's progress into the index. Paused torrents are not checked:
+  /// they need no engine, and [resume] re-adds a task aria2 no longer has.
   Future<void> sync() async {
     if (!_initialized || _syncing) return;
     _syncing = true;
@@ -1910,9 +1921,11 @@ class TorrentService extends ChangeNotifier {
         return;
       }
       var after = '';
+      var pending = false;
       while (true) {
         final entries = await repository.pending(after: after);
         if (entries.isEmpty) break;
+        pending = true;
         if (!_engine.running) {
           try {
             await _ensureEngine(takeOver: false);
@@ -1980,6 +1993,10 @@ class TorrentService extends ChangeNotifier {
           }
         }
       }
+      // The owning window may have finished or paused the last download; show
+      // that here once, since later syncs have nothing left to report.
+      if (_hadPending && !pending) changed = true;
+      _hadPending = pending;
       if (lastError != null) {
         lastError = null;
         changed = true;

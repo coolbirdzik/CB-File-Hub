@@ -402,6 +402,9 @@ task counters, state and group are retained. Later refreshes skip unchanged file
 Pause, resume, stop, retry and open-download-folder actions are available. The
 app restores active/queued/paused task intent after restart and aria2 uses its
 `.aria2` control files plus integrity checking to reuse verified payload pieces.
+Only active and queued tasks are polled (every 2 seconds) and re-added at launch.
+Paused torrents cost nothing: no RPC, no index write and no aria2 process. Resume
+hands the torrent back to aria2 when its task is missing.
 Pause or stop before selecting a different destination. Importing never starts a
 payload download. Apart from the magnet metadata fetch described above, it does
 not contact trackers or peers by itself. Seeding stops at completion (`seed-time=0`).

@@ -642,14 +642,28 @@ void main() {
   test(
     'pending tasks paginate by key and removal cleans source rows',
     () async {
-      for (var i = 0; i < 5; i++) {
+      const statuses = [
+        'active',
+        'waiting',
+        'active',
+        'waiting',
+        'paused',
+        'error',
+        'complete',
+      ];
+      for (final (i, status) in statuses.indexed) {
         final info = TorrentMetainfo.parse(torrentBytes(name: '$i.txt'));
         await repo.import(info, '/$i', '/$i', i, 1);
-        await repo.update(info.hash, {'status': i == 0 ? 'error' : 'paused'});
+        await repo.update(info.hash, {'status': status});
       }
       final first = await repo.pending(limit: 2);
-      final second = await repo.pending(after: first.last.hash, limit: 2);
-      expect([...first, ...second].map((e) => e.hash).toSet().length, 4);
+      final second = await repo.pending(after: first.last.hash, limit: 3);
+      expect([...first, ...second].map((e) => e.name).toSet(), {
+        '0.txt',
+        '1.txt',
+        '2.txt',
+        '3.txt',
+      });
       await repo.remove(first.first.hash);
       expect(await repo.sources(first.first.hash), isEmpty);
       expect(await repo.get(first.first.hash), isNull);

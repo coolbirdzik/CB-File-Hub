@@ -8,9 +8,13 @@ server per worker and passes VAD-selected PCM through Dart. The implementation a
 ## Scheduling
 
 - On Windows, queue workers reading a local fixed disk that reports a seek
-  penalty take turns opening and decoding one audio window per physical disk.
-  This keeps small reads for interleaved MP4 audio together across separate
-  worker processes. The turn ends before voice detection, ASR or translation.
+  penalty take turns per physical disk, across separate worker processes. A
+  turn reads one long run of the file into memory (`DiskWindow`, up to 32 MB or
+  500 ms) and ends before any decoding, so the next video can use the disk
+  while this one decodes several chunks. Runs start at 1 MB and double while
+  the demuxer keeps reading within 1 MB of the previous run; wider gaps, as in
+  very high bitrates, keep them short. An input that playback opened first
+  has no window, and its turn still covers decoding one chunk.
   A worker gives up waiting after ten seconds and proceeds independently.
   Playback, SSDs, remote inputs and unknown devices retain independent reads.
   The queue's Audio meter includes time spent waiting for a turn.
@@ -71,7 +75,8 @@ server per worker and passes VAD-selected PCM through Dart. The implementation a
   its normal streaming behavior. Only successful chunks commit in timeline order. Batch
   speech workers are pooled between videos.
 - FireRedVAD uses the upstream audio frontend and a native CPU implementation
-  of its non-streaming DFSMN. CMake verifies the upstream source, checkpoint
+  of its non-streaming DFSMN, with AVX2/FMA loops selected at run time on x64
+  and portable loops elsewhere. CMake verifies the upstream source, checkpoint
   and normalization data by SHA-256. Python 3 is needed at build time to
   pack the FP32 tensors into the worker. Inference needs neither Python nor
   a separate model download. Distribute `LICENSE-FireRedVAD` with the worker.
@@ -238,6 +243,72 @@ All 48 requests produced nonempty output in each trial. In this workload four
 slots were faster than six or eight; do not increase the default merely because
 more VRAM appears available. End-to-end batch throughput also depends on the
 ASR worker, media I/O and speech density.
+
+## GGUF speech server prompt cache, 2026-12-28
+
+`llama-server` keeps finished prompts in an 8 GB RAM cache by default. Every
+speech clip is different, so none is reused, but each request searches the
+whole list and, at `--verbosity 4`, logs it. Queue workers are pooled between
+videos, so the list grew for as long as the queue ran. The app read those logs
+on its UI isolate, and a full stderr pipe blocks the server.
+
+Observed on an installed 1.1.40 queue after 3 h 45 min (Cohere Nano, Vulkan,
+four videos): about 88,000 stderr writes/s and 3.3 MB/s per speech server, one
+CPU core used by the UI thread, and 15-17x real time for all four videos.
+
+`GgufSpeechServer` now passes `--cache-ram 0` and discards request logs without
+decoding them. Level 4 stays because level 3 omits the layer count and encoder
+device that the placement report reads.
+
+Same 0.3 s clips sent alternately to two CPU servers, log read at full speed:
+
+| Requests handled | Default cache: median, log per request | `--cache-ram 0` |
+| ---: | --- | --- |
+| 100 | 52 ms, 15.9 KB | 53 ms, 2.7 KB |
+| 1,000 | 63 ms, 245.4 KB | 59 ms, 2.7 KB |
+| 1,900 | 75 ms, 474.7 KB | 57 ms, 2.7 KB |
+
+One Vulkan server driven through `GgufSpeechServer` with 540 six-second clips
+stayed at 50-67 ms per clip, 107x real time. This excludes media decoding,
+voice detection and translation, and is not a full queue measurement.
+
+Other stages on the same host: FireRedVAD took a median 61 ms per 8.8 s chunk.
+Hy-MT3 1.8B Q4_K_M translated 20.5 cues/s with four slots, 14.4 with six and
+13.0 with eight, while another application was using the GPU. Four slots remain
+the default.
+
+## Disk reads and FireRedVAD, 2026-12-28
+
+With four 1080p videos (about 6 Mb/s) queued from one HDD and little other GPU
+load, the queue ran at 60-140x real time in total while
+the GPU was 20-55 % busy and 1.5 of the four translation slots were in use on
+average. When another program slowed the disk to 8 MB/s, the queue fell to
+20-48x within seconds. Four workers doing only decoding and voice detection
+reached about the same speed, so the queue was waiting for them: each turn
+fetched 8 s of media in 32 KB reads and kept the disk while decoding it.
+
+Same videos folder on an otherwise idle HDD, cold files, four workers,
+`speech_audio` with FireRedVAD, 14 s per run, old and new helper alternating:
+
+| Helper | Total speed | Median decode per chunk | Voice detection per chunk |
+| --- | ---: | ---: | ---: |
+| Before | 97x, 125x | 178 ms, 162 ms | 105 ms, 68 ms |
+| Long reads and AVX2 | 145x, 195x | 14 ms, 7 ms | 56 ms, 24 ms |
+
+That disk reads 130-155 MB/s sequentially, and these files need about
+0.8 MB per media second, so one HDD supports roughly 160-190x however fast the
+GPU is. Videos on different disks do not share that limit. 150 chunks from
+six videos produced identical voice segments and PCM with both helpers. These
+runs exclude recognition and translation; the full queue was not measured with
+the new helper.
+
+Speech servers use about three CPU cores each while transcribing. `--poll 0`
+changed neither latency (62 vs 63 ms per 5 s clip) nor CPU time, and
+`--threads 1` took 287 ms, so the arguments stay as they are.
+
+The same processes also ran at only 24-36x for their first 20 minutes, then
+rose above 100x without an app change. An unidentified process using about
+20 % of the GPU ended around that time; the cause was not established.
 
 ## Limits
 

@@ -745,13 +745,15 @@ class TorrentRepository {
     };
   }
 
+  /// Downloads aria2 is running or has queued. Paused ones are left out:
+  /// nothing about them changes until the user resumes them.
   Future<List<TorrentEntry>> pending({
     String after = '',
     int limit = 64,
   }) async {
     final rows = await db.query(
       'torrents',
-      where: "status IN ('active', 'waiting', 'paused') AND hash > ?",
+      where: "status IN ('active', 'waiting') AND hash > ?",
       whereArgs: [after],
       orderBy: 'hash',
       limit: limit,
