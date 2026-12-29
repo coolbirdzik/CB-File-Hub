@@ -88,8 +88,8 @@ download Vietnamese. Use **+** to preinstall other languages. If Auto detects
 an additional non-English language, download its pack too. For batches with
 known source languages, select them before starting. Unsupported language
 pairs require a different model. No packs are downloaded automatically.
-Translated captions can also show the original. The white attribution badge
-is from [Google Translate](https://cloud.google.com/translate/attribution).
+Translated captions can also show the original. The [Google Translate](https://cloud.google.com/translate/attribution)
+badge appears under the selected translation engine, not over the video.
 Inference runs on the phone without sending audio or text to a cloud service.
 
 Android uses MediaExtractor and MediaCodec for files and content URIs. iOS

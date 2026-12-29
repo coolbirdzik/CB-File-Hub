@@ -26,9 +26,9 @@
 
 ### Android
 
-[![Play the Pixel 4 demo showing English and Vietnamese subtitles](screenshots/features/local_subtitles/android/poster.png)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true)
+![Android demo showing English and Vietnamese subtitles](screenshots/features/local_subtitles/android/demo.gif)
 
-[Watch the Pixel 4 recording (MP4, 29 seconds)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true) · Open **CC** to see Whisper Tiny and Google ML Kit, then follow the English narration with Vietnamese subtitles. The phone generated the captions before this playback.
+[Recording with sound (MP4, 20 seconds)](screenshots/features/local_subtitles/android/demo.mp4?raw=true) · Open **CC** to see Whisper Tiny and Google ML Kit, then follow the English narration with Vietnamese subtitles. Recorded on an Android emulator, which generated the captions before this playback.
 
 Open a local video, tap **CC** beside the seek bar and choose **Local AI subtitles**. Download Whisper Tiny (74 MiB), choose the audio and subtitle languages, and install the required language packs. For English to Vietnamese, you only need the Vietnamese pack (about 30 MB). Turn on bilingual subtitles to see both lines. [Android setup and SRT export](docs/features/12-local-ai-subtitles.md#mobile-local-videos)
 

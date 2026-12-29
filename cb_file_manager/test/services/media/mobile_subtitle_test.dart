@@ -330,6 +330,8 @@ void main() {
       expect(find.text('Download'), findsOneWidget);
       expect(find.text('Google ML Kit'), findsOneWidget);
       expect(find.text('Subtitle translation'), findsOneWidget);
+      final badge = find.byKey(const ValueKey('google-translate-badge'));
+      expect(badge, findsOneWidget);
       await tester.tap(find.byType(DropdownButton<String>).first);
       await tester.pumpAndSettle();
       expect(find.textContaining('Whisper Base'), findsWidgets);
@@ -350,6 +352,7 @@ void main() {
         SubtitlePreferences.legacyDefaultTranslationModel,
       );
       expect(prefs.translationModel, 'none');
+      expect(badge, findsNothing);
       expect(find.text('1081 MiB'), findsOneWidget);
       expect(find.text('Download'), findsNWidgets(2));
       downloads.report(models.catalogEntryFor(prefs.speechModel)!, 35);

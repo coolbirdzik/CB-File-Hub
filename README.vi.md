@@ -37,9 +37,9 @@
 
 ### Android
 
-[![Xem demo phụ đề Anh–Việt trên Pixel 4](screenshots/features/local_subtitles/android/poster.png)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true)
+![Demo phụ đề Anh–Việt trên Android](screenshots/features/local_subtitles/android/demo.gif)
 
-[Xem bản quay trên Pixel 4 (MP4, 29 giây)](screenshots/features/local_subtitles/android/pixel-4.mp4?raw=true) · Mở **CC** để xem Whisper Tiny và Google ML Kit, rồi nghe lời kể tiếng Anh cùng phụ đề tiếng Việt. Điện thoại đã tạo xong phụ đề trước lần phát này.
+[Bản quay có tiếng (MP4, 20 giây)](screenshots/features/local_subtitles/android/demo.mp4?raw=true) · Mở **CC** để xem Whisper Tiny và Google ML Kit, rồi nghe lời kể tiếng Anh cùng phụ đề tiếng Việt. Clip quay trên máy ảo Android; phụ đề đã được tạo xong ngay trên máy ảo trước lần phát này.
 
 Mở video trên máy, nhấn **CC** cạnh thanh tua rồi chọn **Phụ đề AI cục bộ**. Tải Whisper Tiny (74 MiB), chọn ngôn ngữ lời thoại và phụ đề rồi tải gói ngôn ngữ cần dùng. Khi dịch từ tiếng Anh sang tiếng Việt, bạn chỉ cần thêm gói tiếng Việt (khoảng 30 MB). Bật phụ đề song ngữ để xem cả hai dòng. [Hướng dẫn cài đặt và xuất SRT](docs/features/12-local-ai-subtitles.md#mobile-local-videos)
 

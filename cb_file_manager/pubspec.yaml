@@ -168,6 +168,7 @@ flutter:
   assets:
     - assets/images/logo.png
     - assets/images/google-translate-white.png
+    - assets/images/google-translate-color.png
     # PC VR surroundings picker previews (scripts/make_vr_surroundings_previews.ps1).
     - assets/images/vr_surroundings/
     # Bundled so registerCbFontLicenses() can surface them in the app's

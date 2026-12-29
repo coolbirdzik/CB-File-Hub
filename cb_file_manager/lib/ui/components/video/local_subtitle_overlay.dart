@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../../../../services/media/local_subtitle_session.dart';
 import '../../../../services/media/mobile_subtitle_worker.dart';
-import '../../../../services/media/mobile_translation_packs.dart';
 import '../../../../services/media/media_kit_playback.dart';
 import '../../../../services/media/subtitle_services.dart';
 import '../../../../services/quest/link_vr_subtitles.dart';
@@ -150,10 +149,6 @@ class _LocalSubtitleOverlayState extends State<LocalSubtitleOverlay> {
                   : session.text;
               final overlay = SubtitleCaptionOverlay(
                 caption: caption,
-                googleTranslation:
-                    session.preferences.translationModel ==
-                        MobileTranslationPacks.id &&
-                    session.original != session.text,
                 controlsVisible: widget.controlsVisible,
                 progress: caption.isEmpty ? session.progress : null,
               );

@@ -86,11 +86,26 @@ class MobileTranslationPackControls extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  selected
-                      ? '≈30 MB / ${l.language}'
-                      : MobileTranslationPacks.name,
-                  style: small,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    Text(
+                      selected
+                          ? '≈30 MB / ${l.language}'
+                          : MobileTranslationPacks.name,
+                      style: small,
+                    ),
+                    if (selected)
+                      Image.asset(
+                        Theme.of(context).brightness == Brightness.dark
+                            ? 'assets/images/google-translate-white.png'
+                            : 'assets/images/google-translate-color.png',
+                        key: const ValueKey('google-translate-badge'),
+                        height: 14,
+                        semanticLabel: 'Powered by Google Translate',
+                      ),
+                  ],
                 ),
               ),
               if (selected && packs.downloadable.isNotEmpty)

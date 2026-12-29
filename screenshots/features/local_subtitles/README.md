@@ -1,11 +1,21 @@
 # Local AI subtitle screenshots
 
-The [Pixel 4 screen recording](android/pixel-4.mp4) shows the Android CC panel
-and playback of an original animated landscape with synthesized English narration.
-The Pixel generated both caption lines from the audio with Whisper Tiny and
-the Google ML Kit Vietnamese pack before the recorded playback. The original
-narration was synchronized with the silent screen capture and a title strip
-was added. The poster is a frame from the recording.
+The [Android screen recording](android/demo.mp4) shows the CC panel and playback
+of an original animated landscape with synthesized English narration. It was
+recorded on an Android 17 emulator (1080 × 2280, x86_64). The emulator generated
+both caption lines from the audio with Whisper Tiny and the Google ML Kit
+Vietnamese pack before the recorded playback. mpv's GPU output stays black on
+that emulator, so the player was switched to its MediaCodec output for the
+recording; the interface and captions are unchanged. The original narration was
+synchronized with the silent screen capture and a title strip was added.
+The poster is a frame from the recording.
+
+`android/demo.gif` is the silent, autoplaying copy embedded in the project
+READMEs (800 px, 10 fps). Rebuild it from the MP4 with FFmpeg:
+
+```powershell
+ffmpeg -y -i android/demo.mp4 -vf "fps=10,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 android/demo.gif
+```
 
 The desktop images in `en/` and `vi/` are **production-widget renders with demo data**, not captures of a live
 native player or recordings of model inference. The native computer-use helper

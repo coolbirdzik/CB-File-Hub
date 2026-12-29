@@ -151,7 +151,7 @@ A new language listing takes the existing product title. Image types
 omitted from the configuration, contact details, release notes and unrelated
 locales stay in place.
 
-For the [Android subtitle demo](../screenshots/features/local_subtitles/android/pixel-4.mp4),
+For the [Android subtitle demo](../screenshots/features/local_subtitles/android/demo.mp4),
 upload the clip to YouTube as public or unlisted, with ads and age restrictions
 disabled. Set the GitHub repository variable `GOOGLE_PLAY_VIDEO_URL` to
 `https://www.youtube.com/watch?v=VIDEO_ID` without tracking or timestamp
