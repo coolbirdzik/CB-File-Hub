@@ -90,11 +90,11 @@ video artwork and subtitle cues. It does not record a running native player or
 measure recognition/translation speed. English and Vietnamese have localized
 captures; Turkish and Chinese promos use the English UI with localized copy.
 The descriptions cover Android and desktop subtitles, required downloads
-and hardware-dependent processing speed. The Android controls were captured
-on a Pixel 4 separately from the desktop widget renders.
+and hardware-dependent processing speed. The Android subtitle promo uses
+frames of the emulator recording, separately from the desktop widget renders.
 
-Google Play uses four phone promos and a Pixel 4 capture of the subtitle
-controls from `screenshots/promo/mobile/`, four
+Google Play uses four phone promos and an Android emulator capture of subtitle
+playback and settings from `screenshots/promo/mobile/`, four
 7-inch tablet promos from `screenshots/promo/tablet7/`,
 `screenshots/promo/feature_graphic.png`, and the Android
 `cb_file_manager/android/app/src/main/res/playstore-icon.png`. Vietnamese uses
