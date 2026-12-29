@@ -6,6 +6,12 @@
 
 <p align="center"><img src="cb_file_manager/assets/images/logo_circle.png" alt="Logo CB File Hub" width="160" /></p>
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=GIrFtrLh2q4"><img src="screenshots/promo/video/tour-vi.jpg" width="720" alt="Xem CB File Hub trên Android và Windows, bắt đầu với phụ đề song ngữ" /></a><br />
+  <a href="https://www.youtube.com/watch?v=GIrFtrLh2q4"><strong>▶ Xem video giới thiệu 62 giây</strong></a> ·
+  <a href="https://www.youtube.com/watch?v=d5rn0n8JHfo">Watch in English</a>
+</p>
+
 <p align="center"><img src="screenshots/promo/vi/desktop/01_duyet_tap_tin.png" alt="Trình quản lý tập tin CB File Hub với tab, tag và xem trước" /></p>
 
 **Công cụ tất cả-trong-một cho tập tin và media của bạn.** CB File Hub gộp trình quản lý tập tin nhiều tab, thư viện ảnh/video và **dịch video theo thời gian thực** trong một ứng dụng: xem video bằng một ngôn ngữ, đọc phụ đề trực tiếp bằng 38 ngôn ngữ khác, tất cả chạy ngay trên máy của bạn. Ngoài ra còn có SSH/SFTP, tập tin mạng, trợ lý AI, tag, quản lý và tải torrent, sao lưu cài đặt và tag, dọn ổ đĩa.

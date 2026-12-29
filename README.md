@@ -18,6 +18,12 @@
   <a href="README.vi.md">Tiếng Việt</a>
 </p>
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=d5rn0n8JHfo"><img src="screenshots/promo/video/tour-en.jpg" width="720" alt="Watch CB File Hub on Android and Windows, starting with bilingual subtitles" /></a><br />
+  <a href="https://www.youtube.com/watch?v=d5rn0n8JHfo"><strong>▶ Watch the 62-second tour</strong></a> ·
+  <a href="https://www.youtube.com/watch?v=GIrFtrLh2q4">Xem bằng tiếng Việt</a>
+</p>
+
 <p align="center"><img src="screenshots/promo/desktop/01_file_browser.png" alt="CB File Hub desktop file manager with tabs, tags and file preview" /></p>
 
 ## Real-time video translation on Android and desktop
