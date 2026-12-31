@@ -3121,6 +3121,12 @@ class VietnameseLocalizations implements AppLocalizations {
   String get pinnedSection => 'Đã ghim';
   @override
   String get favoritesSection => 'Yêu thích';
+
+  @override
+  String get addTagToFavorites => 'Thêm thẻ vào yêu thích';
+
+  @override
+  String get removeTagFromFavorites => 'Bỏ thẻ khỏi yêu thích';
   @override
   String get sidebarApplications => 'Ứng dụng';
   @override

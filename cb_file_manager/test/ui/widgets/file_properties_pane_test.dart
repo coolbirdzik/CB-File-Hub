@@ -78,7 +78,9 @@ void main() {
     controller.dispose();
   });
 
-  Widget app(Widget child) => MaterialApp(
+  Widget app(Widget child, {Locale? locale, ThemeData? theme}) => MaterialApp(
+    locale: locale,
+    theme: theme,
     localizationsDelegates: const [
       AppLocalizationsDelegate(),
       GlobalMaterialLocalizations.delegate,
@@ -131,7 +133,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await TagManager.getRecentTags();
-      await TagManager.instance.getPopularTags();
     });
     await tester.pump();
   }
@@ -293,7 +294,9 @@ void main() {
   }
 
   for (final mode in ['bottom', 'modal', 'batch modal']) {
-    testWidgets('tag tabs preserve the browser in $mode mode', (tester) async {
+    testWidgets('tag filters preserve the browser in $mode mode', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(380, 520));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -312,6 +315,8 @@ void main() {
                   ),
                 )
               : pane(files: [first]),
+          locale: mode == 'bottom' ? const Locale('vi') : null,
+          theme: mode == 'bottom' ? ThemeData.dark() : null,
         ),
       );
       await settle(tester);
@@ -324,24 +329,20 @@ void main() {
       expect(picker, findsOneWidget);
       final recent = find.byKey(const ValueKey('tag-picker-tab-recent'));
       final all = find.byKey(const ValueKey('tag-picker-tab-all'));
-      expect(tester.widget<CbSurface>(recent).selected, isTrue);
-      expect(tester.widget<CbSurface>(all).selected, isFalse);
-      await tester.ensureVisible(all);
-      await tester.tap(all);
-      await settle(tester);
+      final popular = find.byKey(const ValueKey('tag-picker-tab-popular'));
+      final favorites = find.byKey(const ValueKey('tag-picker-tab-favorites'));
       expect(tester.widget<CbSurface>(all).selected, isTrue);
+      expect(tester.widget<CbSurface>(recent).selected, isFalse);
       final browser = find.byType(TagBrowseSection);
       final browserState = tester.state(browser);
 
-      await tester.ensureVisible(recent);
-      await tester.tap(recent);
-      await tester.pumpAndSettle();
-      expect(browser, findsNothing);
-
-      await tester.ensureVisible(all);
-      await tester.tap(all);
-      await tester.pumpAndSettle();
-      expect(tester.state(browser), same(browserState));
+      for (final filter in [recent, popular, favorites, all]) {
+        await tester.ensureVisible(filter);
+        await tester.tap(filter);
+        await tester.pumpAndSettle();
+        expect(tester.widget<CbSurface>(filter).selected, isTrue);
+        expect(tester.state(browser), same(browserState));
+      }
       if (mode != 'bottom') {
         final originalHeight = tester.getSize(browser).height;
         await tester.tap(find.byTooltip('Maximize'));
@@ -357,20 +358,19 @@ void main() {
     });
   }
 
-  testWidgets('quick picks use the available height in modal layout', (
+  testWidgets('all and recent tags use the available height in modal layout', (
     tester,
   ) async {
     final tags = List.generate(16, (index) => 'Tag $index');
-    final recent = Future.value(tags);
-    final popular = Future.value({for (final tag in tags) tag: 1});
+    await tester.runAsync(() => TagManager.setTags('height-seed', tags));
+    addTearDown(() => TagManager.setTags('height-seed', [], notify: false));
     await tester.pumpWidget(
       app(
         Center(
           child: SizedBox(
             height: 360,
             child: TagEditorPicker(
-              recentTags: recent,
-              popularTags: popular,
+              recentTags: Future.value(tags),
               selectedTags: const [],
               onTagSelected: (_) {},
               onTagDeselected: (_) {},
@@ -380,50 +380,98 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await settle(tester);
 
     final list = find.byType(ListView);
-    final recentHeight = tester.getSize(list).height;
-    expect(recentHeight, greaterThan(280));
-    await tester.tap(find.byKey(const ValueKey('tag-picker-tab-popular')));
+    final allHeight = tester.getSize(list).height;
+    expect(allHeight, greaterThan(240));
+    await tester.tap(find.byKey(const ValueKey('tag-picker-tab-recent')));
     await tester.pumpAndSettle();
-    expect(tester.getSize(list).height, recentHeight);
+    expect(tester.getSize(list).height, allHeight);
   });
 
-  testWidgets('choosing a quick pick marks the tag result as assigned', (
+  testWidgets('tag filters share search and assignment, and stars persist', (
     tester,
   ) async {
-    final recent = Future.value(['work', 'urgent']);
-    final assigned = <String>['work'];
-    await tester.pumpWidget(
-      app(
-        StatefulBuilder(
-          builder: (context, setState) => TagEditorPicker(
-            recentTags: recent,
-            selectedTags: assigned,
-            onTagSelected: (tag) => setState(() => assigned.add(tag)),
-            onTagDeselected: assigned.remove,
-          ),
+    const tags = ['Filter Recent', 'Filter Favorite', 'Filter Other'];
+    await tester.runAsync(() async {
+      await TagManager.setTags('filter-seed', tags.take(2).toList());
+      await TagManager.addStandaloneTag(tags[2]);
+    });
+    addTearDown(() => TagManager.setTags('filter-seed', [], notify: false));
+    addTearDown(() => TagManager.removeStandaloneTag(tags[2]));
+    final prefs = await SharedPreferences.getInstance();
+    addTearDown(() => prefs.remove('favorite_tag_names'));
+    addTearDown(() => prefs.remove('tag_browse_view_mode'));
+    final recent = Future.value(['filter recent']);
+    final assigned = <String>[];
+    Widget picker() => app(
+      StatefulBuilder(
+        builder: (context, setState) => TagEditorPicker(
+          recentTags: recent,
+          selectedTags: assigned,
+          onTagSelected: (tag) => setState(() => assigned.add(tag)),
+          onTagDeselected: (tag) => setState(() => assigned.remove(tag)),
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pumpWidget(picker());
+    await settle(tester);
 
-    final urgent = find.text('urgent');
-    await tester.tap(urgent);
+    final favorite = find.text(tags[1]);
+    final other = find.text(tags[2]);
+    final recentTag = find.text(tags[0]);
+    final star = find.byKey(const ValueKey('tag-favorite-filter favorite'));
+    final favorites = find.byKey(const ValueKey('tag-picker-tab-favorites'));
+    expect(recentTag, findsOneWidget);
+    expect(other, findsOneWidget);
+    await tester.tap(star);
     await tester.pumpAndSettle();
-    expect(assigned, ['work', 'urgent']);
-    expect(
-      find.ancestor(
-        of: urgent,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is CbSurface && widget.selected,
-        ),
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(urgent);
-    expect(assigned, ['work', 'urgent']);
+    expect(assigned, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('tag-picker-tab-recent')));
+    await tester.pumpAndSettle();
+    expect(recentTag, findsOneWidget);
+    expect(other, findsNothing);
+    expect(favorite, findsNothing);
+    await tester.tap(recentTag);
+    await tester.pumpAndSettle();
+    expect(assigned, [tags[0]]);
+
+    await tester.tap(find.byKey(const ValueKey('tag-picker-tab-popular')));
+    await settle(tester);
+    expect(recentTag, findsOneWidget);
+    expect(favorite, findsOneWidget);
+    expect(other, findsNothing);
+
+    await tester.tap(favorites);
+    await tester.pumpAndSettle();
+    expect(favorite, findsOneWidget);
+    expect(recentTag, findsNothing);
+    await tester.tap(find.byTooltip('Grid Mode'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GridView), findsOneWidget);
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'Other');
+    await tester.pumpAndSettle();
+    expect(favorite, findsNothing);
+    expect(other, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('tag-picker-tab-all')));
+    await tester.pumpAndSettle();
+    expect(other, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(picker());
+    await settle(tester);
+    await tester.tap(favorites);
+    await tester.pumpAndSettle();
+    expect(favorite, findsOneWidget);
+    expect(recentTag, findsNothing);
+    await tester.tap(star);
+    await tester.pumpAndSettle();
+    expect(favorite, findsNothing);
+    expect(prefs.getStringList('favorite_tag_names'), isEmpty);
+    expect(assigned, [tags[0]]);
   });
 
   testWidgets(
@@ -445,7 +493,6 @@ void main() {
       final picker = find.byType(TagEditorPicker);
       final initialPicker = tester.widget<TagEditorPicker>(picker);
       final recentSnapshot = initialPicker.recentTags;
-      final popularSnapshot = initialPicker.popularTags;
       final input = find.descendant(
         of: find.byType(ChipsInput<String>),
         matching: find.byType(TextField),
@@ -459,13 +506,6 @@ void main() {
         identical(
           recentSnapshot,
           tester.widget<TagEditorPicker>(picker).recentTags,
-        ),
-        isTrue,
-      );
-      expect(
-        identical(
-          popularSnapshot,
-          tester.widget<TagEditorPicker>(picker).popularTags,
         ),
         isTrue,
       );

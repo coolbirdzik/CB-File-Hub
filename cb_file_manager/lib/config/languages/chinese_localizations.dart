@@ -2926,6 +2926,12 @@ class ChineseLocalizations implements AppLocalizations {
   String get pinnedSection => '已固定';
   @override
   String get favoritesSection => '个人收藏';
+
+  @override
+  String get addTagToFavorites => '收藏标签';
+
+  @override
+  String get removeTagFromFavorites => '取消收藏标签';
   @override
   String get sidebarApplications => '应用程序';
   @override

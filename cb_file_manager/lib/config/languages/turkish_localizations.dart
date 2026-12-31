@@ -3150,6 +3150,12 @@ class TurkishLocalizations implements AppLocalizations {
   String get pinnedSection => 'Sabitlenenler';
   @override
   String get favoritesSection => 'Favoriler';
+
+  @override
+  String get addTagToFavorites => 'Etiketi favorilere ekle';
+
+  @override
+  String get removeTagFromFavorites => 'Etiketi favorilerden kaldır';
   @override
   String get sidebarApplications => 'Uygulamalar';
   @override

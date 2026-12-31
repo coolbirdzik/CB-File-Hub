@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -43,8 +44,7 @@ class _BrowseRow {
 /// Hierarchical tag browser: lists the whole tag catalog as a parent/child tree
 /// with a local filter, expand/collapse, and tap-to-assign.
 ///
-/// Used by the tag assignment dialogs as the "browse" counterpart of the quick
-/// picks row. Reads [TagHierarchyManager] for the tree and
+/// Reads [TagHierarchyManager] for the tree and
 /// [TagManager.getAllUniqueTags] for the flat catalog (so standalone tags and
 /// tags without hierarchy still show up as roots).
 class TagBrowseSection extends StatefulWidget {
@@ -56,6 +56,9 @@ class TagBrowseSection extends StatefulWidget {
     this.maxHeight = 260,
     this.fillHeight = false,
     this.refreshVersion = 0,
+    this.filterTags,
+    this.favoriteTags = const <String>{},
+    this.onToggleFavorite,
   });
 
   /// Called with the original-cased tag name when a row is tapped.
@@ -79,6 +82,11 @@ class TagBrowseSection extends StatefulWidget {
 
   /// Reload the catalog after a host persists file-tag changes.
   final int refreshVersion;
+
+  /// Normalized tag names allowed by the active filter. Null shows all tags.
+  final Set<String>? filterTags;
+  final Set<String> favoriteTags;
+  final ValueChanged<String>? onToggleFavorite;
 
   @override
   State<TagBrowseSection> createState() => _TagBrowseSectionState();
@@ -166,6 +174,12 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
   @override
   void didUpdateWidget(TagBrowseSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!setEquals(oldWidget.filterTags, widget.filterTags)) {
+      _rows = null;
+      _entries = null;
+      _singleTapTimer?.cancel();
+      _pendingTapTag = null;
+    }
     if (oldWidget.refreshVersion != widget.refreshVersion) _load();
   }
 
@@ -326,19 +340,25 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
     );
   }
 
-  /// Tags matching the current query plus all of their ancestors, so matches
-  /// stay reachable in the tree. Returns null when no filter is active.
-  Set<String>? _filterSet() {
-    final needle = _query.trim();
-    if (needle.isEmpty) return null;
+  bool get _isFiltered => widget.filterTags != null || _query.trim().isNotEmpty;
 
-    final words = TextUtils.searchWords(needle);
+  Iterable<String> _matchingTags() {
+    final words = TextUtils.searchWords(_query);
+    final allowed = widget.filterTags;
+    return _display.keys.where(
+      (tag) =>
+          (allowed == null || allowed.contains(tag)) && _matches(tag, words),
+    );
+  }
+
+  /// Matching tags and their ancestors, so matches stay reachable in the tree.
+  Set<String>? _filterSet() {
+    if (!_isFiltered) return null;
     final keep = <String>{};
-    for (final normalized in _display.keys) {
-      if (_matches(normalized, words)) {
-        keep.add(normalized);
-        _collectAncestors(normalized, keep, <String>{});
-      }
+    final seen = <String>{};
+    for (final normalized in _matchingTags()) {
+      keep.add(normalized);
+      _collectAncestors(normalized, keep, seen);
     }
     return keep;
   }
@@ -412,15 +432,14 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
 
   /// Tags shown by the grid at the current drill-down level.
   ///
-  /// With an active query the grid goes flat and lists every match, so a tag
+  /// With an active filter the grid goes flat and lists every match, so a tag
   /// buried deep in the tree is still one tap away.
   List<String> _gridEntries() {
     final key = (_query, _gridPath.lastOrNull);
     if (_gridKey == key && _entries != null) return _entries!;
     _gridKey = key;
-    if (_query.trim().isNotEmpty) {
-      final words = TextUtils.searchWords(_query);
-      final matches = _display.keys.where((n) => _matches(n, words)).toList();
+    if (_isFiltered) {
+      final matches = _matchingTags().toList();
       matches.sort((a, b) => _compareDisplay(_display, a, b));
       return _entries = matches;
     }
@@ -506,7 +525,8 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
       return;
     }
 
-    if (_hierarchyManager.getChildren(normalized).isEmpty) {
+    if (widget.filterTags != null ||
+        _hierarchyManager.getChildren(normalized).isEmpty) {
       _singleTapTimer?.cancel();
       _pendingTapTag = null;
       _assignOrToggle(normalized);
@@ -570,7 +590,8 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
                   ? _buildGrid(gridEntries)
                   : ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 4),
-                      shrinkWrap: true,
+                      primary: false,
+                      shrinkWrap: !widget.fillHeight,
                       itemCount: rows.length,
                       itemBuilder: (context, index) => _buildRow(rows[index]),
                     ),
@@ -591,7 +612,7 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
             ],
           ],
         ),
-        if (isGrid && _query.trim().isEmpty && _gridPath.isNotEmpty) ...[
+        if (isGrid && !_isFiltered && _gridPath.isNotEmpty) ...[
           const SizedBox(height: 8),
           _buildBreadcrumb(l10n, theme),
         ],
@@ -845,7 +866,18 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
                           : Colors.black.withValues(alpha: 0.35),
                     ),
                   ),
-                  if (childCount > 0)
+                  Positioned(
+                    top: 2,
+                    left: 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(CbRadii.sm),
+                      ),
+                      child: _buildFavoriteButton(normalized),
+                    ),
+                  ),
+                  if (childCount > 0 && widget.filterTags == null)
                     Positioned(
                       left: 4,
                       bottom: 4,
@@ -871,6 +903,24 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildFavoriteButton(String normalized) {
+    final l10n = AppLocalizations.of(context)!;
+    final favorite = widget.favoriteTags.contains(normalized);
+    final toggle = widget.onToggleFavorite;
+    return Semantics(
+      toggled: favorite,
+      child: CbButton.icon(
+        key: ValueKey('tag-favorite-$normalized'),
+        size: CbButtonSize.xs,
+        icon: favorite ? PhosphorIconsFill.star : PhosphorIconsLight.star,
+        tooltip: favorite
+            ? l10n.removeTagFromFavorites
+            : l10n.addTagToFavorites,
+        onPressed: toggle == null ? null : () => toggle(normalized),
       ),
     );
   }
@@ -985,11 +1035,13 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
               child: row.hasChildren
                   ? InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        _singleTapTimer?.cancel();
-                        _pendingTapTag = null;
-                        _toggle(row.normalized);
-                      },
+                      onTap: _isFiltered
+                          ? null
+                          : () {
+                              _singleTapTimer?.cancel();
+                              _pendingTapTag = null;
+                              _toggle(row.normalized);
+                            },
                       child: Icon(
                         row.isExpanded
                             ? PhosphorIconsLight.caretDown
@@ -1035,6 +1087,7 @@ class _TagBrowseSectionState extends State<TagBrowseSection> {
               ),
             ],
             const SizedBox(width: 6),
+            _buildFavoriteButton(row.normalized),
             Icon(
               isSelected
                   ? PhosphorIconsLight.checkCircle

@@ -1,15 +1,13 @@
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
-import 'package:cb_file_manager/helpers/tags/tag_color_manager.dart';
-import 'package:cb_file_manager/helpers/tags/tag_hierarchy_manager.dart';
 import 'package:cb_file_manager/helpers/tags/tag_manager.dart';
-import 'package:cb_file_manager/helpers/tags/tag_thumbnail_manager.dart';
+import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:cb_file_manager/ui/widgets/tag_browse_section.dart';
-import 'package:cb_file_manager/ui/widgets/tag_input_helpers.dart';
+import 'package:cb_file_manager/utils/app_logger.dart';
 import 'package:flutter/widgets.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-enum _TagPickerTab { recent, popular, all }
+enum _TagPickerFilter { all, recent, popular, favorites }
 
 /// Tag choices shared by the modal and the docked tag editor.
 class TagEditorPicker extends StatefulWidget {
@@ -22,7 +20,6 @@ class TagEditorPicker extends StatefulWidget {
     this.browseMaxHeight = 260,
     this.browseRevision = 0,
     this.recentTags,
-    this.popularTags,
   });
 
   static const quickPickLimit = 16;
@@ -36,89 +33,95 @@ class TagEditorPicker extends StatefulWidget {
   final double browseMaxHeight;
   final int browseRevision;
   final Future<List<String>>? recentTags;
-  final Future<Map<String, int>>? popularTags;
 
   @override
   State<TagEditorPicker> createState() => _TagEditorPickerState();
 }
 
 class _TagEditorPickerState extends State<TagEditorPicker> {
+  static const _favoritesKey = 'favorite_tag_names';
+  static final _savingFavorites = ValueNotifier(false);
+
+  final _prefs = SharedPreferences.getInstance();
   late final _recentTags = TagManager.getRecentTags(
     limit: TagEditorPicker.quickPickLimit,
   );
-  late final _popularTags = TagManager.instance.getPopularTags(
-    limit: TagEditorPicker.quickPickLimit,
-  );
-  _TagPickerTab _tab = _TagPickerTab.recent;
-  bool _browseOpened = false;
+  Future<Iterable<String>>? _popularTags;
+  _TagPickerFilter _filter = _TagPickerFilter.all;
+
+  @override
+  void didUpdateWidget(TagEditorPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The docked editor provides a new recent-tags snapshot on file changes.
+    if (oldWidget.recentTags != widget.recentTags) _popularTags = null;
+  }
+
+  Future<void> _toggleFavorite(SharedPreferences prefs, String tag) async {
+    if (_savingFavorites.value) return;
+    final favorites = (prefs.getStringList(_favoritesKey) ?? []).toSet();
+    if (!favorites.add(tag)) favorites.remove(tag);
+
+    _savingFavorites.value = true;
+    try {
+      if (!await prefs.setStringList(_favoritesKey, favorites.toList())) {
+        throw StateError('Could not save favorite tags');
+      }
+    } catch (error, stackTrace) {
+      AppLogger.error(
+        '[TagEditorPicker] Could not save favorite tags',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        AppToast.error(context, AppLocalizations.of(context)!.operationFailed);
+      }
+      await prefs.reload();
+    } finally {
+      _savingFavorites.value = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final tabs = [
-      (
-        _TagPickerTab.recent,
-        PhosphorIconsLight.clockCounterClockwise,
-        l10n.recent,
-      ),
-      (_TagPickerTab.popular, PhosphorIconsLight.star, l10n.popularTags),
-      (_TagPickerTab.all, PhosphorIconsLight.treeView, l10n.allTags),
+    final filters = [
+      (_TagPickerFilter.all, l10n.allTags),
+      (_TagPickerFilter.recent, l10n.recent),
+      (_TagPickerFilter.popular, l10n.popularTags),
+      (_TagPickerFilter.favorites, l10n.favoritesSection),
     ];
+    if (_filter == _TagPickerFilter.popular) {
+      _popularTags ??= TagManager.instance
+          .getPopularTags(limit: TagEditorPicker.quickPickLimit)
+          .then((tags) => tags.keys);
+    }
     final colors = context.cbColors;
-    final results = Stack(
-      fit: widget.fillHeight ? StackFit.expand : StackFit.passthrough,
-      children: [
-        if (_browseOpened)
-          Visibility(
-            visible: _tab == _TagPickerTab.all,
-            maintainState: true,
-            child: TagBrowseSection(
-              selectedTags: widget.selectedTags,
-              onTagSelected: widget.onTagSelected,
-              onTagDeselected: widget.onTagDeselected,
-              maxHeight: widget.browseMaxHeight,
-              fillHeight: widget.fillHeight,
-              refreshVersion: widget.browseRevision,
-            ),
-          ),
-        if (_tab == _TagPickerTab.recent)
-          FutureBuilder<List<String>>(
-            future: widget.recentTags ?? _recentTags,
-            builder: (context, snapshot) => _quickPicks(
-              context,
-              snapshot.data ?? const [],
-              snapshot.connectionState == ConnectionState.done,
-            ),
-          ),
-        if (_tab == _TagPickerTab.popular)
-          FutureBuilder<Map<String, int>>(
-            future: widget.popularTags ?? _popularTags,
-            builder: (context, snapshot) => _quickPicks(
-              context,
-              snapshot.data?.keys.toList() ?? const [],
-              snapshot.connectionState == ConnectionState.done,
-              counts: snapshot.data,
-            ),
-          ),
-      ],
+    final results = FutureBuilder<SharedPreferences>(
+      future: _prefs,
+      builder: (context, preferences) => FutureBuilder<List<String>>(
+        future: widget.recentTags ?? _recentTags,
+        builder: (context, recent) => FutureBuilder<Iterable<String>>(
+          future: _popularTags,
+          builder: (context, popular) {
+            final tags = _filter == _TagPickerFilter.popular ? popular : recent;
+            return _buildBrowser(preferences.data, tags.data ?? const []);
+          },
+        ),
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: CbSurface(
-              color: colors.fillSubtle,
-              padding: const EdgeInsets.all(CbSpacing.xxs),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (tab, icon, label) in tabs)
-                    _buildTab(context, tab, icon, label),
-                ],
-              ),
+          child: CbSurface(
+            color: colors.fillSubtle,
+            padding: const EdgeInsets.all(CbSpacing.xxs),
+            child: Wrap(
+              children: [
+                for (final (filter, label) in filters)
+                  _buildTab(context, filter, label),
+              ],
             ),
           ),
         ),
@@ -128,18 +131,46 @@ class _TagEditorPickerState extends State<TagEditorPicker> {
     );
   }
 
+  Widget _buildBrowser(SharedPreferences? prefs, Iterable<String> tags) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _savingFavorites,
+      builder: (context, saving, _) {
+        final favorites = (prefs?.getStringList(_favoritesKey) ?? []).toSet();
+        final filterTags = switch (_filter) {
+          _TagPickerFilter.all => null,
+          _TagPickerFilter.recent || _TagPickerFilter.popular => {
+            for (final tag in tags) tag.trim().toLowerCase(),
+          },
+          _TagPickerFilter.favorites => favorites,
+        };
+        return TagBrowseSection(
+          selectedTags: widget.selectedTags,
+          onTagSelected: widget.onTagSelected,
+          onTagDeselected: widget.onTagDeselected,
+          maxHeight: widget.browseMaxHeight,
+          fillHeight: widget.fillHeight,
+          refreshVersion: widget.browseRevision,
+          filterTags: filterTags,
+          favoriteTags: favorites,
+          onToggleFavorite: prefs == null || saving
+              ? null
+              : (tag) => _toggleFavorite(prefs, tag),
+        );
+      },
+    );
+  }
+
   Widget _buildTab(
     BuildContext context,
-    _TagPickerTab tab,
-    IconData icon,
+    _TagPickerFilter filter,
     String label,
   ) {
     final colors = context.cbColors;
-    final selected = _tab == tab;
+    final selected = _filter == filter;
     return Semantics(
       selected: selected,
       child: CbSurface(
-        key: ValueKey('tag-picker-tab-${tab.name}'),
+        key: ValueKey('tag-picker-tab-${filter.name}'),
         selected: selected,
         semanticLabel: label,
         color: const Color(0x00000000),
@@ -148,117 +179,12 @@ class _TagEditorPickerState extends State<TagEditorPicker> {
           horizontal: CbSpacing.sm,
           vertical: CbSpacing.xs + CbSpacing.xxs,
         ),
-        onPressed: () => setState(() {
-          _tab = tab;
-          if (tab == _TagPickerTab.all) _browseOpened = true;
-        }),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: CbSizes.iconXs,
-              color: selected ? colors.icon : colors.iconSubtle,
-            ),
-            const SizedBox(width: CbSpacing.xs),
-            Text(
-              label,
-              style: CbTypography.label.copyWith(
-                fontWeight: selected
-                    ? CbTypography.semibold
-                    : CbTypography.medium,
-                color: selected ? colors.textPrimary : colors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _quickPicks(
-    BuildContext context,
-    List<String> tags,
-    bool loaded, {
-    Map<String, int>? counts,
-  }) {
-    if (tags.isNotEmpty) {
-      final selectedTags = widget.selectedTags
-          .map((tag) => tag.trim().toLowerCase())
-          .toSet();
-      final tagColors = TagColorManager.instance;
-      final colors = context.cbColors;
-      final list = ListenableBuilder(
-        listenable: tagColors,
-        builder: (context, _) => ListView.builder(
-          key: ValueKey(_tab),
-          padding: EdgeInsets.zero,
-          primary: false,
-          shrinkWrap: !widget.fillHeight,
-          itemCount: tags.length,
-          itemBuilder: (context, index) {
-            final tag = tags[index];
-            final selected = selectedTags.contains(tag.trim().toLowerCase());
-            final count = counts?[tag];
-            return Semantics(
-              selected: selected,
-              child: CbSurface(
-                selected: selected,
-                color: const Color(0x00000000),
-                onPressed: selected ? null : () => widget.onTagSelected(tag),
-                child: buildTagSuggestionItem(
-                  context,
-                  tag,
-                  false,
-                  tagColors.getTagColor(tag),
-                  thumbnailManager: TagThumbnailManager.instance,
-                  hierarchyManager: TagHierarchyManager.instance,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (count != null) ...[
-                        Text(
-                          '$count',
-                          style: CbTypography.labelSm.copyWith(
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(width: CbSpacing.sm),
-                      ],
-                      Icon(
-                        selected
-                            ? PhosphorIconsLight.check
-                            : PhosphorIconsLight.plus,
-                        size: CbSizes.iconSm,
-                        color: colors.iconSubtle,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      );
-      return widget.fillHeight
-          ? list
-          : ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxHeight: CbSizes.controlMd * 4,
-              ),
-              child: list,
-            );
-    }
-    return Align(
-      alignment: AlignmentDirectional.topStart,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: CbSpacing.xs),
+        onPressed: () => setState(() => _filter = filter),
         child: Text(
-          loaded
-              ? AppLocalizations.of(context)!.noTagsFound
-              : AppLocalizations.of(context)!.loadingTags,
-          style: CbTypography.bodySm.copyWith(
-            color: context.cbColors.textSecondary,
+          label,
+          style: CbTypography.label.copyWith(
+            fontWeight: selected ? CbTypography.semibold : CbTypography.medium,
+            color: selected ? colors.textPrimary : colors.textSecondary,
           ),
         ),
       ),

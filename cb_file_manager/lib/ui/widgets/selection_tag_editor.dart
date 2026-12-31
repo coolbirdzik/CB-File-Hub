@@ -34,7 +34,6 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
   final _thumbnails = TagThumbnailManager.instance;
   final _colors = TagColorManager.instance;
   late Future<List<String>> _recentTags;
-  late Future<Map<String, int>> _popularTags;
   Timer? _debounce;
   int _generation = 0;
   String _draft = '';
@@ -55,9 +54,6 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
     _recentTags = TagManager.getRecentTags(
       limit: TagEditorPicker.quickPickLimit,
     );
-    _popularTags = TagManager.instance.getPopularTags(
-      limit: TagEditorPicker.quickPickLimit,
-    );
   }
 
   @override
@@ -67,7 +63,7 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
     // blink), so an uncommitted draft is discarded here instead.
     if (!identical(_selection, widget.controller.paths)) {
       _selection = widget.controller.paths;
-      // Keep quick picks still while assigning tags. Take a fresh snapshot
+      // Keep the recent filter stable while assigning tags. Take a fresh snapshot
       // only when editing a different selection (or reopening the editor).
       _loadQuickPicks();
       _debounce?.cancel();
@@ -213,7 +209,6 @@ class _SelectionTagEditorState extends State<SelectionTagEditor> {
               const SizedBox(height: CbSpacing.sm),
               TagEditorPicker(
                 recentTags: _recentTags,
-                popularTags: _popularTags,
                 selectedTags: counts.keys.where(c.isCommon).toList(),
                 onTagSelected: _add,
                 onTagDeselected: (tag) => c.remove(tag),

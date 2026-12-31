@@ -3135,6 +3135,12 @@ class EnglishLocalizations implements AppLocalizations {
   String get pinnedSection => 'Pinned';
   @override
   String get favoritesSection => 'Favorites';
+
+  @override
+  String get addTagToFavorites => 'Add tag to favorites';
+
+  @override
+  String get removeTagFromFavorites => 'Remove tag from favorites';
   @override
   String get sidebarApplications => 'Applications';
   @override

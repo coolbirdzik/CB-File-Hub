@@ -1230,6 +1230,8 @@ abstract class AppLocalizations {
   String get unpinMenu;
   String get pinnedSection;
   String get favoritesSection;
+  String get addTagToFavorites;
+  String get removeTagFromFavorites;
   String get sidebarApplications;
   String get sidebarDesktop;
   String get sidebarPictures;
