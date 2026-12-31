@@ -2513,10 +2513,10 @@ class ChineseLocalizations implements AppLocalizations {
 
   // Permissions
   @override
-  String get grantPermissionsToContinue => '授予权限以继续';
+  String get permissionOnboardingTitle => '允许 CB File Hub 打开您的文件';
 
   @override
-  String get permissionsDescription => '为了流畅使用应用，请授予以下权限。您也可以先跳过，稍后在“设置”中授予。';
+  String get permissionsDescription => '您可以随时在“设置 > 系统 > 权限”中重新打开此页面。';
 
   @override
   String get storagePhotosPermission => '存储/照片权限';
@@ -2525,15 +2525,39 @@ class ChineseLocalizations implements AppLocalizations {
   String get storagePhotosDescription => '应用需要访问照片/文件，才能显示和播放本地内容。';
 
   @override
-  String get allFilesAccessPermission => '所有文件访问权限（重要）';
+  String get allFilesAccessPermission => '所有文件访问权限';
 
   @override
   String get allFilesAccessDescription =>
-      '需要此权限才能显示“下载”文件夹中的所有文件，包括 APK、文档和其他文件。';
+      '需要此权限才能显示设备上的所有文件，包括“下载”文件夹中的文档、压缩包和 APK。';
 
   @override
-  String get allFilesAccessDescriptionMacos =>
-      'macOS 需要“完全磁盘访问权限”，应用才能浏览所有文件夹和驱动器。点击“授予权限”，将 CB File Hub 图标拖入打开的列表，并通过 Touch ID 或密码确认，然后选择“退出并重新打开”。';
+  String get permissionsTitle => '权限';
+
+  @override
+  String get permissionsSubtitle => '检查或授予文件访问权限';
+
+  @override
+  String get fullDiskAccessPermission => '完全磁盘访问权限（推荐）';
+
+  @override
+  String get fullDiskAccessDescription =>
+      '如果不开启，macOS 会分别询问桌面、文稿、下载和外置驱动器的访问权限，并且无法打开废纸篓和其他应用的数据等位置。下一步会打开“系统设置”，并在旁边显示操作指南。';
+
+  @override
+  String get openSystemSettings => '打开系统设置';
+
+  @override
+  String get fullDiskAccessGuideTitle => '打开完全磁盘访问权限';
+
+  @override
+  List<String> get fullDiskAccessGuideSteps => const [
+    '在“隐私与安全性”中，点击“完全磁盘访问权限”(Full Disk Access)。',
+    '点击 +，然后在“应用程序”(Applications) 中选择 CB File Hub。如果列表中已有，只需打开其开关。',
+    '点击“绕过系统保护”(Bypass System Protections)，不要点击“选取文件夹”(Choose Folders)。',
+    '逐一点击每条警告旁的 OK，点击“打开完全磁盘访问”(Turn On Full Disk Access)，然后输入密码。',
+    '点击“现在退出”(Quit Now)，然后重新打开 CB File Hub。',
+  ];
 
   @override
   String get fullDiskAccessHelperTitle => '将 CB File Hub 拖入列表';
@@ -2543,34 +2567,10 @@ class ChineseLocalizations implements AppLocalizations {
       '将此图标拖入“完全磁盘访问权限”列表，然后通过 Touch ID 或密码确认。如果列表中已有 CB File Hub，只需将其打开即可。';
 
   @override
-  String get installPackagesPermission => '安装应用包 (APK)';
-
-  @override
-  String get installPackagesDescription => '需要此权限才能通过软件包安装程序打开并安装 APK 文件。';
-
-  @override
-  String get localNetworkPermission => '本地网络';
-
-  @override
-  String get localNetworkDescription => '允许访问本地网络，以浏览同一网络中的 SMB/NAS。';
-
-  @override
   String get notificationsPermission => '通知（可选）';
 
   @override
   String get notificationsDescription => '启用通知以接收播放更新和后台任务消息。';
-
-  @override
-  String get grantAllPermissions => '授予所有权限';
-
-  @override
-  String get grantingPermissions => '正在授予权限...';
-
-  @override
-  String get enterApp => '进入应用';
-
-  @override
-  String get skipEnterApp => '跳过，进入应用';
 
   @override
   String get granted => '已授予';

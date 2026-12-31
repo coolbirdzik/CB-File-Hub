@@ -7,7 +7,6 @@ import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/theme_provider.dart';
-import '../../../services/permission_state_service.dart';
 import '../../screens/onboarding/theme_onboarding_screen.dart';
 import '../../screens/onboarding/default_file_manager_onboarding_screen.dart';
 import '../../screens/permissions/permission_explainer_screen.dart';
@@ -176,7 +175,7 @@ class _TabMainScreenState extends State<TabMainScreen> {
       if (!mounted) return;
     }
 
-    // Desktop skips the permission screen, except macOS, where browsing needs
+    // Desktop skips the permission screen, except macOS, where some folders need
     // Full Disk Access. Secondary windows leave that to the primary one.
     if (_isDesktopPlatform() && !Platform.isMacOS) return;
     if (_isSecondaryDesktopWindow()) return;
@@ -186,7 +185,7 @@ class _TabMainScreenState extends State<TabMainScreen> {
     // the run is trying to exercise.
     if (kCbE2E) return;
 
-    await _showPermissionExplainerIfNeeded();
+    await PermissionExplainerScreen.showIfNeeded(context);
   }
 
   Future<void> _showThemeOnboardingIfNeeded() async {
@@ -256,33 +255,6 @@ class _TabMainScreenState extends State<TabMainScreen> {
     );
 
     await prefs.setBool(_themeOnboardingDoneKey, true);
-  }
-
-  Future<void> _showPermissionExplainerIfNeeded() async {
-    final hasStorage = await PermissionStateService.instance
-        .hasStorageOrPhotosPermission();
-    final hasAllFiles = (Platform.isAndroid || Platform.isMacOS)
-        ? await PermissionStateService.instance.hasAllFilesAccessPermission()
-        : true;
-    final hasInstallPackages = Platform.isAndroid
-        ? await PermissionStateService.instance.hasInstallPackagesPermission()
-        : true;
-    final hasLocal = await PermissionStateService.instance
-        .hasLocalNetworkPermission();
-    final needsExplainer =
-        !hasStorage ||
-        !hasAllFiles ||
-        !hasInstallPackages ||
-        (Platform.isIOS ? !hasLocal : false);
-
-    if (!needsExplainer || !mounted) return;
-
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const PermissionExplainerScreen(),
-        fullscreenDialog: true,
-      ),
-    );
   }
 
   @override

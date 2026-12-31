@@ -2679,11 +2679,11 @@ class VietnameseLocalizations implements AppLocalizations {
 
   // Permissions
   @override
-  String get grantPermissionsToContinue => 'Cấp quyền để tiếp tục';
+  String get permissionOnboardingTitle => 'Cho phép CB File Hub mở tệp của bạn';
 
   @override
   String get permissionsDescription =>
-      'Để sử dụng ứng dụng mượt mà, vui lòng cấp các quyền sau đây. Bạn có thể bỏ qua và cấp sau trong Cài đặt.';
+      'Bạn có thể mở lại trang này trong Cài đặt > Hệ thống > Quyền truy cập.';
 
   @override
   String get storagePhotosPermission => 'Quyền lưu trữ/ảnh';
@@ -2693,36 +2693,47 @@ class VietnameseLocalizations implements AppLocalizations {
       'Ứng dụng cần quyền truy cập Ảnh/Tệp để hiển thị và phát nội dung cục bộ.';
 
   @override
-  String get allFilesAccessPermission => 'Truy cập tất cả files (Quan trọng)';
+  String get allFilesAccessPermission => 'Truy cập tất cả tệp';
 
   @override
   String get allFilesAccessDescription =>
-      'Cần quyền này để hiển thị đầy đủ tất cả files bao gồm APK, documents và các file khác trong thư mục Download.';
+      'Cần để hiển thị mọi tệp trên thiết bị, gồm cả tài liệu, tệp nén và APK trong thư mục Download.';
 
   @override
-  String get allFilesAccessDescriptionMacos =>
-      'macOS cần quyền Truy cập toàn bộ ổ đĩa (Full Disk Access) để ứng dụng duyệt được mọi thư mục và ổ đĩa. Bấm Cấp quyền, kéo biểu tượng CB File Hub vào danh sách hiện ra và xác nhận bằng Touch ID hoặc mật khẩu, rồi chọn Thoát & Mở lại.';
+  String get permissionsTitle => 'Quyền truy cập';
+
+  @override
+  String get permissionsSubtitle => 'Kiểm tra hoặc cấp quyền truy cập tệp';
+
+  @override
+  String get fullDiskAccessPermission =>
+      'Quyền truy cập đầy đủ vào ổ đĩa (nên bật)';
+
+  @override
+  String get fullDiskAccessDescription =>
+      'Nếu không bật, macOS sẽ hỏi riêng cho Desktop, Documents, Downloads và ổ đĩa ngoài, còn những nơi như Thùng rác và dữ liệu của ứng dụng khác sẽ không mở được. Bước tiếp theo sẽ mở Cài đặt hệ thống kèm bảng hướng dẫn bên cạnh.';
+
+  @override
+  String get openSystemSettings => 'Mở Cài đặt hệ thống';
+
+  @override
+  String get fullDiskAccessGuideTitle => 'Bật Quyền truy cập đầy đủ vào ổ đĩa';
+
+  @override
+  List<String> get fullDiskAccessGuideSteps => const [
+    'Trong Quyền riêng tư & Bảo mật, bấm “Quyền truy cập đầy đủ vào ổ đĩa” (Full Disk Access).',
+    'Bấm +, rồi chọn CB File Hub trong Ứng dụng (Applications). Nếu đã có trong danh sách thì chỉ cần bật công tắc.',
+    'Bấm “Bỏ qua các biện pháp bảo vệ hệ thống” (Bypass System Protections), không bấm “Chọn các thư mục” (Choose Folders).',
+    'Bấm OK ở từng cảnh báo, bấm “Bật Quyền truy cập đầy đủ vào ổ đĩa” (Turn On Full Disk Access), rồi nhập mật khẩu.',
+    'Bấm “Thoát ngay bây giờ” (Quit Now), sau đó mở lại CB File Hub.',
+  ];
 
   @override
   String get fullDiskAccessHelperTitle => 'Kéo CB File Hub vào danh sách';
 
   @override
   String get fullDiskAccessHelperMessage =>
-      'Kéo biểu tượng này vào danh sách Truy cập toàn bộ ổ đĩa, rồi xác nhận bằng Touch ID hoặc mật khẩu. Nếu CB File Hub đã có trong danh sách thì chỉ cần bật công tắc.';
-
-  @override
-  String get installPackagesPermission => 'Cài đặt gói (APK)';
-
-  @override
-  String get installPackagesDescription =>
-      'Cần quyền này để mở và cài đặt các file APK thông qua Package Installer.';
-
-  @override
-  String get localNetworkPermission => 'Mạng cục bộ';
-
-  @override
-  String get localNetworkDescription =>
-      'Cho phép truy cập mạng nội bộ để duyệt SMB/NAS trong cùng mạng.';
+      'Kéo biểu tượng này vào danh sách Quyền truy cập đầy đủ vào ổ đĩa (Full Disk Access), rồi xác nhận bằng Touch ID hoặc mật khẩu. Nếu CB File Hub đã có trong danh sách thì chỉ cần bật công tắc.';
 
   @override
   String get notificationsPermission => 'Thông báo (tùy chọn)';
@@ -2730,18 +2741,6 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get notificationsDescription =>
       'Bật thông báo để nhận cập nhật phát và tác vụ nền.';
-
-  @override
-  String get grantAllPermissions => 'Cấp toàn bộ quyền';
-
-  @override
-  String get grantingPermissions => 'Đang cấp quyền...';
-
-  @override
-  String get enterApp => 'Vào app';
-
-  @override
-  String get skipEnterApp => 'Bỏ qua, vào app';
 
   @override
   String get granted => 'Đã cấp';

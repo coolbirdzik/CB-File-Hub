@@ -147,9 +147,15 @@ class MainFlutterWindow: NSWindow {
         result(self.layoutTrafficLights())
       case "showFullDiskAccessHelper":
         let args = call.arguments as? [String: Any]
-        FullDiskAccessHelperPanel.show(
-          title: args?["title"] as? String ?? "",
-          message: args?["message"] as? String ?? "")
+        if FullDiskAccessHelperPanel.usesGuidedGrant {
+          FullDiskAccessHelperPanel.show(
+            title: args?["guideTitle"] as? String ?? "",
+            steps: args?["guideSteps"] as? [String] ?? [])
+        } else {
+          FullDiskAccessHelperPanel.show(
+            title: args?["dragTitle"] as? String ?? "",
+            message: args?["dragMessage"] as? String ?? "")
+        }
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -325,29 +331,66 @@ private final class WindowGlassBackdrop: NSVisualEffectView {
 }
 
 /// Floating card shown beside System Settings while the user grants Full Disk
-/// Access. macOS lets no app add itself to that list, so the card holds the
-/// app's icon for the user to drag in; macOS then asks them to approve it with
-/// Touch ID or their password. It follows the Settings window and closes once
-/// access is granted or Settings quits.
+/// Access. macOS lets no app add itself to that list. Before 27.3 the card
+/// holds the app's icon for the user to drag in; from 27.3 the list takes no
+/// drops, so it spells out the steps instead. It follows the Settings windows
+/// and closes once access is granted or Settings quits.
 final class FullDiskAccessHelperPanel: NSPanel {
   private static var current: FullDiskAccessHelperPanel?
   private static let settingsBundleId = "com.apple.systempreferences"
-  private static let size = NSSize(width: 300, height: 190)
+  private static let width: CGFloat = 280
+  private static let bodyFont = NSFont.systemFont(ofSize: 12)
 
   private var watchTimer: Timer?
   private var sawSettings = false
   private var ticks = 0
+  private var placedAt: NSPoint?
+
+  /// macOS 27.3 or later. The Darwin release matches from macOS 27 on (26 was
+  /// Darwin 25), and unlike ProcessInfo it is never masked for apps built with
+  /// an older SDK.
+  static var usesGuidedGrant: Bool {
+    var size = 0
+    sysctlbyname("kern.osrelease", nil, &size, nil, 0)
+    guard size > 0 else { return false }
+    var release = [CChar](repeating: 0, count: size)
+    sysctlbyname("kern.osrelease", &release, &size, nil, 0)
+    return String(cString: release).compare("27.3", options: .numeric) != .orderedAscending
+  }
 
   static func show(title: String, message: String) {
+    let label = NSTextField(wrappingLabelWithString: message)
+    label.font = bodyFont
+    label.textColor = .secondaryLabelColor
+    label.alignment = .center
+    present(title: title, body: [label])
+  }
+
+  static func show(title: String, steps: [String]) {
+    let indent = NSMutableParagraphStyle()
+    indent.headIndent = 18
+    indent.tabStops = [NSTextTab(textAlignment: .left, location: 18)]
+    present(title: title, body: steps.enumerated().map { index, step in
+      let label = NSTextField(wrappingLabelWithString: "")
+      label.attributedStringValue = NSAttributedString(
+        string: "\(index + 1).\t\(step)",
+        attributes: [
+          .font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: indent,
+        ])
+      return label
+    })
+  }
+
+  private static func present(title: String, body: [NSTextField]) {
     current?.close()
-    let panel = FullDiskAccessHelperPanel(title: title, message: message)
+    let panel = FullDiskAccessHelperPanel(title: title, body: body)
     current = panel
     panel.startWatching()
   }
 
-  private init(title: String, message: String) {
+  private init(title: String, body: [NSTextField]) {
     super.init(
-      contentRect: NSRect(origin: .zero, size: Self.size),
+      contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 190),
       styleMask: [.titled, .closable, .nonactivatingPanel, .fullSizeContentView],
       backing: .buffered, defer: false)
     isFloatingPanel = true
@@ -373,25 +416,26 @@ final class FullDiskAccessHelperPanel: NSPanel {
     let titleLabel = NSTextField(wrappingLabelWithString: title)
     titleLabel.font = .boldSystemFont(ofSize: 13)
     titleLabel.alignment = .center
-    let messageLabel = NSTextField(wrappingLabelWithString: message)
-    messageLabel.font = .systemFont(ofSize: 11)
-    messageLabel.textColor = .secondaryLabelColor
-    messageLabel.alignment = .center
 
-    let stack = NSStackView(views: [icon, titleLabel, messageLabel])
+    let stack = NSStackView(views: [icon, titleLabel] + body)
     stack.orientation = .vertical
     stack.alignment = .centerX
     stack.spacing = 8
     stack.translatesAutoresizingMaskIntoConstraints = false
     background.addSubview(stack)
+    let textWidth = Self.width - 40
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 20),
-      stack.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -20),
+      stack.widthAnchor.constraint(equalToConstant: textWidth),
       stack.topAnchor.constraint(equalTo: background.topAnchor, constant: 28),
-      titleLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-      messageLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+      stack.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -20),
     ])
+    for label in [titleLabel] + body {
+      label.preferredMaxLayoutWidth = textWidth
+      label.widthAnchor.constraint(equalToConstant: textWidth).isActive = true
+    }
     contentView = background
+    setContentSize(NSSize(width: Self.width, height: background.fittingSize.height))
   }
 
   override func close() {
@@ -424,65 +468,74 @@ final class FullDiskAccessHelperPanel: NSPanel {
       return
     }
     sawSettings = true
-    guard let settingsFrame = Self.mainWindowFrame(of: settings.processIdentifier) else {
-      return
+    let windows = Self.windowFrames(of: settings.processIdentifier)
+    guard !windows.isEmpty else { return }
+    // Move only when Settings did, so the user can drag the card elsewhere.
+    let origin = origin(beside: windows)
+    if origin != placedAt {
+      placedAt = origin
+      setFrameOrigin(origin)
     }
-    setFrameOrigin(origin(beside: settingsFrame))
     if !isVisible { orderFrontRegardless() }
   }
 
-  /// Right of the Settings window, else left of it, else over its sidebar.
-  private func origin(beside settings: NSRect) -> NSPoint {
+  /// The first spot around the Settings [windows] (front to back) that is on
+  /// screen and leaves the front one, often an open panel, uncovered.
+  private func origin(beside windows: [NSRect]) -> NSPoint {
+    let front = windows[0]
+    let all = windows.reduce(front) { $0.union($1) }
     let screen =
-      NSScreen.screens.first { $0.frame.intersects(settings) }?.visibleFrame
-      ?? NSScreen.main?.visibleFrame ?? settings
-    let y = min(max(settings.midY - Self.size.height / 2, screen.minY), screen.maxY - Self.size.height)
-    if settings.maxX + 12 + Self.size.width <= screen.maxX {
-      return NSPoint(x: settings.maxX + 12, y: y)
-    }
-    if settings.minX - 12 - Self.size.width >= screen.minX {
-      return NSPoint(x: settings.minX - 12 - Self.size.width, y: y)
-    }
-    return NSPoint(x: settings.minX + 12, y: settings.minY + 12)
+      NSScreen.screens.first { $0.frame.intersects(front) }?.visibleFrame
+      ?? NSScreen.main?.visibleFrame ?? front
+    let gap: CGFloat = 12
+    let y = min(max(all.midY - frame.height / 2, screen.minY), screen.maxY - frame.height)
+    let corner = screen.maxX - frame.width - gap
+    let spots = [
+      NSPoint(x: all.maxX + gap, y: y),
+      NSPoint(x: all.minX - gap - frame.width, y: y),
+      NSPoint(x: front.maxX + gap, y: y),
+      NSPoint(x: front.minX - gap - frame.width, y: y),
+      NSPoint(x: corner, y: front.minY - gap - frame.height),
+      NSPoint(x: corner, y: front.maxY + gap),
+    ]
+    return spots.first {
+      let spot = NSRect(origin: $0, size: frame.size)
+      return screen.contains(spot) && !spot.intersects(front)
+    } ?? NSPoint(x: corner, y: screen.minY + gap)
   }
 
-  /// The Settings window's frame in Cocoa screen coordinates. Window bounds
-  /// are readable without Screen Recording permission (titles are not).
-  private static func mainWindowFrame(of pid: pid_t) -> NSRect? {
+  /// Frames of the Settings windows in Cocoa screen coordinates, front to
+  /// back, including its modal open panel. Window bounds are readable without
+  /// Screen Recording permission (titles are not).
+  private static func windowFrames(of pid: pid_t) -> [NSRect] {
     guard
       let infos = CGWindowListCopyWindowInfo(
         [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]],
       let primaryHeight = NSScreen.screens.first?.frame.height
-    else { return nil }
-    for info in infos {
+    else { return [] }
+    let levels = 0...Int(CGWindowLevelForKey(.modalPanelWindow))
+    return infos.compactMap { info in
       guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
-        (info[kCGWindowLayer as String] as? Int) == 0,
+        let level = info[kCGWindowLayer as String] as? Int, levels.contains(level),
         let bounds = info[kCGWindowBounds as String] as? NSDictionary,
         let rect = CGRect(dictionaryRepresentation: bounds),
         rect.width > 200
-      else { continue }
+      else { return nil }
       // CoreGraphics measures from the top of the primary screen, Cocoa from the bottom.
       return NSRect(
         x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
-    return nil
   }
 
   /// Same probe as PermissionStateService on the Dart side.
   private static func hasFullDiskAccess() -> Bool {
-    let home = NSHomeDirectory()
-    for path in [
-      "\(home)/Library/Application Support/com.apple.TCC/TCC.db",
-      "/Library/Application Support/com.apple.TCC/TCC.db",
-      "\(home)/Library/Safari/Bookmarks.plist",
-    ] where FileManager.default.fileExists(atPath: path) {
-      if let handle = FileHandle(forReadingAtPath: path) {
-        handle.closeFile()
-        return true
-      }
-    }
-    return false
+    guard
+      let handle = FileHandle(
+        forReadingAtPath: "/Library/Application Support/com.apple.TCC/TCC.db")
+    else { return false }
+    handle.closeFile()
+    return true
   }
 }
 

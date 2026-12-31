@@ -2693,11 +2693,11 @@ class EnglishLocalizations implements AppLocalizations {
 
   // Permissions
   @override
-  String get grantPermissionsToContinue => 'Grant Permissions to Continue';
+  String get permissionOnboardingTitle => 'Let CB File Hub open your files';
 
   @override
   String get permissionsDescription =>
-      'To use the app smoothly, please grant the following permissions. You can skip and grant them later in Settings.';
+      'You can come back to this page from Settings > System > Permissions.';
 
   @override
   String get storagePhotosPermission => 'Storage/Photos Permission';
@@ -2707,15 +2707,39 @@ class EnglishLocalizations implements AppLocalizations {
       'The app needs access to Photos/Files to display and play local content.';
 
   @override
-  String get allFilesAccessPermission => 'All Files Access (Important)';
+  String get allFilesAccessPermission => 'All files access';
 
   @override
   String get allFilesAccessDescription =>
-      'This permission is needed to display all files including APKs, documents and other files in the Download folder.';
+      'Needed to show everything on this device, including documents, archives and APK files in Downloads.';
 
   @override
-  String get allFilesAccessDescriptionMacos =>
-      'macOS needs Full Disk Access so the app can browse every folder and drive. Click Grant Permission, drag the CB File Hub icon into the list that opens and approve with Touch ID or your password, then choose Quit & Reopen.';
+  String get permissionsTitle => 'Permissions';
+
+  @override
+  String get permissionsSubtitle => 'Check or grant access to your files';
+
+  @override
+  String get fullDiskAccessPermission => 'Full Disk Access (recommended)';
+
+  @override
+  String get fullDiskAccessDescription =>
+      'Without it, macOS asks separately for Desktop, Documents, Downloads and external drives, and keeps places such as the Trash and other apps’ data closed. The next step opens System Settings with a guide beside it.';
+
+  @override
+  String get openSystemSettings => 'Open System Settings';
+
+  @override
+  String get fullDiskAccessGuideTitle => 'Turn on Full Disk Access';
+
+  @override
+  List<String> get fullDiskAccessGuideSteps => const [
+    'In Privacy & Security, click “Full Disk Access”.',
+    'Click +, then choose CB File Hub in Applications. If it is already in the list, just switch it on.',
+    'Click “Bypass System Protections”, not “Choose Folders”.',
+    'Click OK next to each warning, click “Turn On Full Disk Access”, then enter your password.',
+    'Click “Quit Now”, then open CB File Hub again.',
+  ];
 
   @override
   String get fullDiskAccessHelperTitle => 'Drag CB File Hub into the list';
@@ -2725,37 +2749,11 @@ class EnglishLocalizations implements AppLocalizations {
       'Drag this icon into the Full Disk Access list, then approve with Touch ID or your password. If CB File Hub is already listed, just switch it on.';
 
   @override
-  String get installPackagesPermission => 'Install Packages (APK)';
-
-  @override
-  String get installPackagesDescription =>
-      'This permission is needed to open and install APK files through Package Installer.';
-
-  @override
-  String get localNetworkPermission => 'Local Network';
-
-  @override
-  String get localNetworkDescription =>
-      'Allows access to local network to browse SMB/NAS on the same network.';
-
-  @override
   String get notificationsPermission => 'Notifications (Optional)';
 
   @override
   String get notificationsDescription =>
       'Enable notifications to receive playback updates and background tasks.';
-
-  @override
-  String get grantAllPermissions => 'Grant All Permissions';
-
-  @override
-  String get grantingPermissions => 'Granting permissions...';
-
-  @override
-  String get enterApp => 'Enter App';
-
-  @override
-  String get skipEnterApp => 'Skip, Enter App';
 
   @override
   String get granted => 'Granted';

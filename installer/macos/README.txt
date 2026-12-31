@@ -12,12 +12,18 @@ ENGLISH
 4. Confirm with "Open Anyway" and your password. From then on the app opens
    normally.
 
-5. When the app asks for Full Disk Access, click "Grant Permission". System
-   Settings opens on the Full Disk Access list with a CB File Hub icon
-   beside it: drag the icon into the list, approve with Touch ID or your
-   password, then choose "Quit & Reopen". If CB File Hub is already listed,
-   just switch it on. If it is already on and the app still asks, remove it
-   with the "-" button and add it again.
+5. When the app suggests Full Disk Access, click "Open System Settings" and
+   follow the guide beside it. "Not now" is fine too: come back later from
+   Settings > System > Permissions.
+   - macOS 27.3 or later: click "Full Disk Access", click "+" and choose
+     CB File Hub in Applications. Click "Bypass System Protections" (not
+     "Choose Folders"), confirm each warning, click "Turn On Full Disk
+     Access" and enter your password. Then click "Quit Now" and open the app
+     again.
+   - Earlier macOS: drag the CB File Hub icon into the list, approve with
+     Touch ID or your password, then choose "Quit & Reopen".
+   If CB File Hub is already listed, just switch it on. If it is already on
+   and the app still asks, remove it with the "-" button and add it again.
 
 Why: the app is not notarized with a paid Apple Developer ID, so macOS asks
 you to allow it once.
@@ -38,11 +44,18 @@ TIẾNG VIỆT
 4. Xác nhận "Open Anyway" và nhập mật khẩu. Từ lần sau ứng dụng mở bình
    thường.
 
-5. Khi ứng dụng xin quyền Full Disk Access (Truy cập toàn bộ ổ đĩa), bấm
-   "Cấp quyền". Cài đặt hệ thống mở danh sách Full Disk Access, bên cạnh có
-   biểu tượng CB File Hub: kéo biểu tượng vào danh sách, xác nhận bằng
-   Touch ID hoặc mật khẩu, rồi chọn "Quit & Reopen" (Thoát & Mở lại). Nếu
-   CB File Hub đã có trong danh sách thì chỉ cần bật công tắc. Nếu công tắc
+5. Khi ứng dụng gợi ý bật Full Disk Access (Quyền truy cập đầy đủ vào ổ đĩa),
+   bấm "Mở Cài đặt hệ thống" rồi làm theo bảng hướng dẫn bên cạnh. Bạn cũng có
+   thể chọn "Để sau" và quay lại từ Cài đặt > Hệ thống > Quyền truy cập.
+   - macOS 27.3 trở lên: bấm "Full Disk Access", bấm "+" rồi chọn CB File Hub
+     trong Applications (Ứng dụng). Bấm "Bypass System Protections" (Bỏ qua
+     các biện pháp bảo vệ hệ thống), không bấm "Choose Folders" (Chọn các thư
+     mục), xác nhận từng cảnh báo, bấm "Turn On Full Disk Access" (Bật Quyền
+     truy cập đầy đủ vào ổ đĩa) và nhập mật khẩu. Sau đó bấm "Quit Now" (Thoát
+     ngay bây giờ) và mở lại ứng dụng.
+   - macOS cũ hơn: kéo biểu tượng CB File Hub vào danh sách, xác nhận bằng
+     Touch ID hoặc mật khẩu, rồi chọn "Quit & Reopen" (Thoát & Mở lại).
+   Nếu CB File Hub đã có trong danh sách thì chỉ cần bật công tắc. Nếu công tắc
    đã bật mà ứng dụng vẫn xin quyền, xoá nó bằng nút "-" rồi thêm lại.
 
 Lý do: ứng dụng chưa được notarize bằng Apple Developer ID trả phí, nên macOS

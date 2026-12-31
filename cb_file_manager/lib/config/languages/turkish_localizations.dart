@@ -2705,11 +2705,11 @@ class TurkishLocalizations implements AppLocalizations {
 
   // Permissions
   @override
-  String get grantPermissionsToContinue => 'Devam etmek için izin verin';
+  String get permissionOnboardingTitle => 'CB File Hub dosyalarınızı açabilsin';
 
   @override
   String get permissionsDescription =>
-      'Uygulamayı sorunsuz kullanmak için lütfen aşağıdaki izinleri verin. Atlayıp daha sonra Ayarlar\'dan verebilirsiniz.';
+      'Bu sayfaya Ayarlar > Sistem > İzinler bölümünden geri dönebilirsiniz.';
 
   @override
   String get storagePhotosPermission => 'Depolama/Fotoğraflar izni';
@@ -2719,15 +2719,39 @@ class TurkishLocalizations implements AppLocalizations {
       'Uygulamanın yerel içeriği görüntüleyip oynatabilmesi için Fotoğraflar/Dosyalar erişimine ihtiyacı var.';
 
   @override
-  String get allFilesAccessPermission => 'Tüm dosyalara erişim (Önemli)';
+  String get allFilesAccessPermission => 'Tüm dosyalara erişim';
 
   @override
   String get allFilesAccessDescription =>
-      'Bu izin, İndirilenler klasöründeki APK\'lar, belgeler ve diğer dosyalar dahil tüm dosyaları göstermek için gereklidir.';
+      'İndirilenler klasöründeki belgeler, arşivler ve APK dosyaları dahil bu cihazdaki her şeyi göstermek için gereklidir.';
 
   @override
-  String get allFilesAccessDescriptionMacos =>
-      'macOS, uygulamanın her klasöre ve sürücüye göz atabilmesi için Tam Disk Erişimi gerektirir. İzin Ver\'e tıklayın, açılan listeye CB File Hub simgesini sürükleyin ve Touch ID veya parolanızla onaylayın, ardından Çık ve Yeniden Aç\'ı seçin.';
+  String get permissionsTitle => 'İzinler';
+
+  @override
+  String get permissionsSubtitle => 'Dosya erişimini denetleyin veya verin';
+
+  @override
+  String get fullDiskAccessPermission => 'Tam Disk Erişimi (önerilir)';
+
+  @override
+  String get fullDiskAccessDescription =>
+      'Bu izin olmadan macOS; Masaüstü, Belgeler, İndirilenler ve harici sürücüler için ayrı ayrı sorar, Çöp Sepeti ve diğer uygulamaların verileri gibi yerler ise kapalı kalır. Sonraki adım, Sistem Ayarları\'nı yanında bir kılavuzla açar.';
+
+  @override
+  String get openSystemSettings => 'Sistem Ayarları\'nı aç';
+
+  @override
+  String get fullDiskAccessGuideTitle => 'Tam Disk Erişimini açın';
+
+  @override
+  List<String> get fullDiskAccessGuideSteps => const [
+    'Gizlilik ve Güvenlik bölümünde “Tam Disk Erişimi” (Full Disk Access) seçeneğini tıklayın.',
+    '+ düğmesini tıklayın, ardından Uygulamalar (Applications) klasöründe CB File Hub\'ı seçin. Zaten listedeyse yalnızca anahtarını açın.',
+    '“Klasörleri Seç” (Choose Folders) yerine “Sistem Korumalarını Atla” (Bypass System Protections) düğmesini tıklayın.',
+    'Her uyarının yanındaki OK düğmesini tıklayın, “Tam Disk Erişimini Aç” (Turn On Full Disk Access) düğmesini tıklayın, ardından parolanızı girin.',
+    '“Şimdi Çık” (Quit Now) düğmesini tıklayın, ardından CB File Hub\'ı yeniden açın.',
+  ];
 
   @override
   String get fullDiskAccessHelperTitle => 'CB File Hub\'ı listeye sürükleyin';
@@ -2737,37 +2761,11 @@ class TurkishLocalizations implements AppLocalizations {
       'Bu simgeyi Tam Disk Erişimi listesine sürükleyin, ardından Touch ID veya parolanızla onaylayın. CB File Hub zaten listedeyse yalnızca açın.';
 
   @override
-  String get installPackagesPermission => 'Paket yükleme (APK)';
-
-  @override
-  String get installPackagesDescription =>
-      'Bu izin, APK dosyalarını açıp Paket Yükleyici ile yüklemek için gereklidir.';
-
-  @override
-  String get localNetworkPermission => 'Yerel ağ';
-
-  @override
-  String get localNetworkDescription =>
-      'Aynı ağdaki SMB/NAS cihazlarına göz atmak için yerel ağa erişime izin verir.';
-
-  @override
   String get notificationsPermission => 'Bildirimler (İsteğe bağlı)';
 
   @override
   String get notificationsDescription =>
       'Oynatma güncellemelerini ve arka plan görevlerini almak için bildirimleri etkinleştirin.';
-
-  @override
-  String get grantAllPermissions => 'Tüm izinleri ver';
-
-  @override
-  String get grantingPermissions => 'İzinler veriliyor...';
-
-  @override
-  String get enterApp => 'Uygulamaya gir';
-
-  @override
-  String get skipEnterApp => 'Atla, uygulamaya gir';
 
   @override
   String get granted => 'Verildi';

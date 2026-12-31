@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cb_file_manager/config/languages/app_localizations.dart';
 import 'package:cb_file_manager/e2e/cb_e2e_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -37,8 +38,8 @@ class PermissionStateService {
 
     if (Platform.isIOS) {
       try {
-        final photos = await Permission.photos.isGranted;
-        return photos;
+        final photos = await Permission.photos.status;
+        return photos.isGranted || photos.isLimited;
       } catch (e) {
         debugPrint('Error checking iOS photos permission: $e');
         return false;
@@ -49,53 +50,39 @@ class PermissionStateService {
     return true;
   }
 
-  Future<bool> hasAllFilesAccessPermission() async {
+  /// The one permission browsing depends on: all-files access on Android,
+  /// Photos on iOS and Full Disk Access on macOS.
+  Future<bool> hasFileAccess() async {
+    if (kCbE2E) return true;
+    if (Platform.isMacOS) return _hasMacosFullDiskAccess();
     if (Platform.isAndroid) {
       try {
-        final manage = await Permission.manageExternalStorage.isGranted;
-        return manage;
+        final allFiles = await Permission.manageExternalStorage.status;
+        // Android 10 and older have no all-files access; storage covers it.
+        if (allFiles.isRestricted) return await Permission.storage.isGranted;
+        return allFiles.isGranted;
       } catch (e) {
-        debugPrint(
-          'Error checking Android manage external storage permission: $e',
-        );
+        debugPrint('Error checking Android all-files access: $e');
         return false;
       }
     }
-    if (Platform.isMacOS) return _hasMacosFullDiskAccess();
-    // iOS doesn't have this permission
-    return true;
+    return hasStorageOrPhotosPermission();
   }
 
-  /// macOS has no API to query Full Disk Access, so probe files that TCC only
-  /// lets FDA apps open. Stat still works without it, so a probe that exists
-  /// but cannot be opened means access is missing.
+  /// macOS has no API to query Full Disk Access, so probe the system TCC
+  /// database, which only apps with full access can open. Stat still works
+  /// without it. The per-user database moved in macOS 27, and files such as
+  /// Safari's can be shared on their own since 27.3, so neither proves it.
   bool _hasMacosFullDiskAccess() {
-    final home = Platform.environment['HOME'] ?? '';
-    final probes = <String>[
-      '$home/Library/Application Support/com.apple.TCC/TCC.db',
-      '/Library/Application Support/com.apple.TCC/TCC.db',
-      '$home/Library/Safari/Bookmarks.plist',
-    ];
-    var probed = false;
-    for (final path in probes) {
-      final file = File(path);
-      if (!file.existsSync()) continue;
-      probed = true;
-      try {
-        file.openSync().closeSync();
-        return true;
-      } on FileSystemException {
-        continue;
-      }
-    }
+    final probe = File('/Library/Application Support/com.apple.TCC/TCC.db');
     // Nothing to probe: do not block the user on a check we cannot make.
-    return !probed;
-  }
-
-  Future<bool> hasLocalNetworkPermission() async {
-    // Not directly supported by permission_handler; treat as granted.
-    // iOS Local Network permission is declared via Info.plist and prompted by sockets.
-    return true;
+    if (!probe.existsSync()) return true;
+    try {
+      probe.openSync().closeSync();
+      return true;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   Future<bool> hasNotificationsPermission() async {
@@ -105,20 +92,6 @@ class PermissionStateService {
     } catch (_) {
       return false;
     }
-  }
-
-  Future<bool> hasInstallPackagesPermission() async {
-    if (Platform.isAndroid) {
-      try {
-        final status = await Permission.requestInstallPackages.isGranted;
-        return status;
-      } catch (e) {
-        debugPrint('Error checking Android install packages permission: $e');
-        return false;
-      }
-    }
-    // iOS doesn't have this permission
-    return true;
   }
 
   Future<bool> requestStorageOrPhotos() async {
@@ -162,58 +135,55 @@ class PermissionStateService {
     return true;
   }
 
-  /// On macOS, [macosHelperTitle] and [macosHelperMessage] label the card
-  /// that walks the user through dragging the app into the settings list.
-  Future<bool> requestAllFilesAccess({
-    String? macosHelperTitle,
-    String? macosHelperMessage,
-  }) async {
-    if (Platform.isAndroid) {
-      try {
-        final manage = await Permission.manageExternalStorage.request();
-        if (manage.isGranted) return true;
-
-        // If not granted, open settings for manual grant
-        await openAppSettings();
-        return false;
-      } catch (e) {
-        debugPrint(
-          'Error requesting Android manage external storage permission: $e',
-        );
-        await openAppSettings();
-        return false;
-      }
-    }
+  /// Asks for what [hasFileAccess] checks. Returns whether it was granted on
+  /// the spot; access given in a settings app shows up in the next check.
+  Future<bool> requestFileAccess(AppLocalizations l10n) async {
     if (Platform.isMacOS) {
       if (_hasMacosFullDiskAccess()) return true;
-      // No app may add itself to Full Disk Access. Open the list and float a
-      // draggable app icon beside it (macos/Runner/MainFlutterWindow.swift);
-      // dropping it in makes macOS ask the user to approve with Touch ID.
-      try {
-        await launchUrl(
-          Uri.parse(
-            'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
-          ),
-        );
-        await _macosWindowChannel.invokeMethod<void>(
-          'showFullDiskAccessHelper',
-          <String, String>{
-            'title': macosHelperTitle ?? '',
-            'message': macosHelperMessage ?? '',
-          },
-        );
-      } catch (e) {
-        debugPrint('Error opening macOS Full Disk Access settings: $e');
-      }
+      await _guideMacosFullDiskAccess(l10n);
       return false;
     }
-    // iOS doesn't have this permission
-    return true;
+    try {
+      final bool granted;
+      if (Platform.isAndroid) {
+        final allFiles = await Permission.manageExternalStorage.status;
+        final permission = allFiles.isRestricted
+            ? Permission.storage
+            : Permission.manageExternalStorage;
+        granted = await permission.request().isGranted;
+      } else {
+        granted = await requestStorageOrPhotos();
+      }
+      if (!granted) await openAppSettings();
+      return granted;
+    } catch (e) {
+      debugPrint('Error requesting file access: $e');
+      await openAppSettings();
+      return false;
+    }
   }
 
-  Future<bool> requestLocalNetwork() async {
-    // No direct runtime request available; networking attempt will trigger prompt on iOS.
-    return true;
+  /// No app may add itself to Full Disk Access, so open System Settings and
+  /// float a guide beside it (macos/Runner/MainFlutterWindow.swift). From
+  /// macOS 27.3 this link stops at Privacy & Security and the list no longer
+  /// takes a dropped app; the guide picks the steps that fit the system.
+  Future<void> _guideMacosFullDiskAccess(AppLocalizations l10n) async {
+    try {
+      await launchUrl(
+        Uri.parse(
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
+        ),
+      );
+      await _macosWindowChannel
+          .invokeMethod<void>('showFullDiskAccessHelper', <String, Object>{
+            'dragTitle': l10n.fullDiskAccessHelperTitle,
+            'dragMessage': l10n.fullDiskAccessHelperMessage,
+            'guideTitle': l10n.fullDiskAccessGuideTitle,
+            'guideSteps': l10n.fullDiskAccessGuideSteps,
+          });
+    } catch (e) {
+      debugPrint('Error opening macOS Full Disk Access settings: $e');
+    }
   }
 
   Future<bool> requestNotifications() async {
@@ -223,19 +193,5 @@ class PermissionStateService {
     } catch (_) {
       return false;
     }
-  }
-
-  Future<bool> requestInstallPackages() async {
-    if (Platform.isAndroid) {
-      try {
-        final status = await Permission.requestInstallPackages.request();
-        return status.isGranted;
-      } catch (e) {
-        debugPrint('Error requesting Android install packages permission: $e');
-        return false;
-      }
-    }
-    // iOS doesn't have this permission
-    return true;
   }
 }

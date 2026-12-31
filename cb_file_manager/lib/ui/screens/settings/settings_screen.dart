@@ -42,6 +42,7 @@ import 'package:cb_file_manager/ui/screens/settings/ai_settings_section.dart';
 import 'package:cb_file_manager/ui/screens/settings/local_ai_advisor_settings_section.dart';
 import 'package:cb_file_manager/ui/screens/settings/settings_navigation.dart';
 import 'package:cb_file_manager/ui/screens/settings/context_menu_layout_settings_screen.dart';
+import 'package:cb_file_manager/ui/screens/permissions/permission_explainer_screen.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -907,6 +908,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const KeyboardShortcutsScreen(),
+                ),
+              );
+            },
+          ),
+        if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)
+          _buildCompactSettingTile(
+            title: l10n.permissionsTitle,
+            subtitle: l10n.permissionsSubtitle,
+            icon: PhosphorIconsLight.shieldCheck,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  fullscreenDialog: true,
+                  builder: (_) => const PermissionExplainerScreen(),
                 ),
               );
             },

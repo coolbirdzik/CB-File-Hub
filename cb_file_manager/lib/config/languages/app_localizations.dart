@@ -1323,25 +1323,28 @@ abstract class AppLocalizations {
   String get searchShortcutsDesc;
 
   // Permissions
-  String get grantPermissionsToContinue;
+  String get permissionOnboardingTitle;
   String get permissionsDescription;
+  String get permissionsTitle;
+  String get permissionsSubtitle;
   String get storagePhotosPermission;
   String get storagePhotosDescription;
   String get allFilesAccessPermission;
   String get allFilesAccessDescription;
-  String get allFilesAccessDescriptionMacos;
+  String get fullDiskAccessPermission;
+  String get fullDiskAccessDescription;
+  String get openSystemSettings;
+
+  /// Steps for macOS 27.3 and later. Button names also appear in English
+  /// because System Settings may use another language than the app.
+  String get fullDiskAccessGuideTitle;
+  List<String> get fullDiskAccessGuideSteps;
+
+  /// Drag-and-drop card for macOS before 27.3.
   String get fullDiskAccessHelperTitle;
   String get fullDiskAccessHelperMessage;
-  String get installPackagesPermission;
-  String get installPackagesDescription;
-  String get localNetworkPermission;
-  String get localNetworkDescription;
   String get notificationsPermission;
   String get notificationsDescription;
-  String get grantAllPermissions;
-  String get grantingPermissions;
-  String get enterApp;
-  String get skipEnterApp;
   String get granted;
   String get grantPermission;
 

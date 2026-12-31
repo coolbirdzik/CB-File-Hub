@@ -12,7 +12,11 @@ The universal DMG supports Apple Silicon and Intel on macOS 12 or later.
 
 1. Download the DMG from [GitHub Releases](https://github.com/coolbirdzik/cb-file-hub/releases/latest), open it, and drag **CB File Hub** into **Applications**.
 2. Open the app. If macOS cannot verify it, click **Done**, then open **System Settings → Privacy & Security → Open Anyway** and confirm.
-3. When the app requests Full Disk Access, click **Grant Permission**. Drag the CB File Hub icon into the Full Disk Access list, approve the change, and choose **Quit & Reopen**.
+3. When the app suggests Full Disk Access, click **Open System Settings** and follow the guide that floats beside it:
+   - **macOS 27.3 or later:** click **Full Disk Access**, click **+** and choose CB File Hub in Applications. Click **Bypass System Protections** (not **Choose Folders**), confirm each warning, click **Turn On Full Disk Access**, and enter your password. Then click **Quit Now** and open the app again.
+   - **Earlier versions:** drag the CB File Hub icon into the Full Disk Access list, approve the change, and choose **Quit & Reopen**.
+
+You can also choose **Not now** and return later from **Settings → System → Permissions**.
 
 Without Full Disk Access, macOS may request access to Desktop, Documents, Downloads, and drives separately; some folders remain inaccessible. The app is not notarized. See the [DMG installation notes](../../installer/macos/README.txt) for troubleshooting and the [signing guide](../technical/10-macos-code-signing.md) for how signing affects permission persistence.
 

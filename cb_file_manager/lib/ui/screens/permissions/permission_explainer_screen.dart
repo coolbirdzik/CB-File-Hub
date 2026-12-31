@@ -1,15 +1,44 @@
-import 'dart:io';
-
-import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/languages/app_localizations.dart';
+import '../../../config/translation_helper.dart';
+import '../../../design_system/cb_design_system.dart';
 import '../../../services/permission_state_service.dart';
 
+/// Asks for the access browsing needs. Permissions only one feature uses, such
+/// as installing APKs, are left to the system prompt when that feature runs.
 class PermissionExplainerScreen extends StatefulWidget {
-  const PermissionExplainerScreen({super.key});
+  static const skippedKey = 'permission_onboarding_skipped_v1';
+
+  final PermissionStateService? service;
+
+  const PermissionExplainerScreen({super.key, this.service});
+
+  static Future<void> showIfNeeded(
+    BuildContext context, {
+    PermissionStateService? service,
+  }) async {
+    final permissions = service ?? PermissionStateService.instance;
+    if (await permissions.hasFileAccess()) return;
+    // macOS opens most folders without Full Disk Access, so "Not now" is a
+    // lasting answer there. Settings can still bring this page back.
+    final canSkipForGood = defaultTargetPlatform == TargetPlatform.macOS;
+    final preferences = await SharedPreferences.getInstance();
+    if (canSkipForGood && preferences.getBool(skippedKey) == true) return;
+    if (!context.mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => PermissionExplainerScreen(service: service),
+      ),
+    );
+    if (canSkipForGood && !await permissions.hasFileAccess()) {
+      await preferences.setBool(skippedKey, true);
+    }
+  }
 
   @override
   State<PermissionExplainerScreen> createState() =>
@@ -18,18 +47,18 @@ class PermissionExplainerScreen extends StatefulWidget {
 
 class _PermissionExplainerScreenState extends State<PermissionExplainerScreen>
     with WidgetsBindingObserver {
-  bool _checking = true;
-  bool _hasStorage = false;
-  bool _hasAllFilesAccess = false;
-  bool _hasInstallPackages = false;
-  bool _hasLocalNet = true; // default true except iOS
-  bool _notifGranted = false;
+  late final _service = widget.service ?? PermissionStateService.instance;
+  // Null until the first check finishes.
+  bool? _hasFileAccess;
+  bool _hasNotifications = false;
+
+  final bool _isMacos = defaultTargetPlatform == TargetPlatform.macOS;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _refreshStates();
+    _refresh();
   }
 
   @override
@@ -38,285 +67,194 @@ class _PermissionExplainerScreenState extends State<PermissionExplainerScreen>
     super.dispose();
   }
 
-  // Permissions granted in System Settings only show up once the user is back.
+  // Access granted in a settings app only shows up once the user is back.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshStates();
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
-  Future<void> _refreshStates() async {
-    setState(() => _checking = true);
-    final svc = PermissionStateService.instance;
-    final s = await svc.hasStorageOrPhotosPermission();
-    final a = await svc.hasAllFilesAccessPermission();
-    final i = await svc.hasInstallPackagesPermission();
-    final n = await svc.hasNotificationsPermission();
-    final ln = await svc.hasLocalNetworkPermission();
+  Future<void> _refresh() async {
+    final files = await _service.hasFileAccess();
+    // permission_handler has no macOS implementation.
+    final notifications =
+        !_isMacos && await _service.hasNotificationsPermission();
     if (!mounted) return;
     setState(() {
-      _hasStorage = s;
-      _hasAllFilesAccess = a;
-      _hasInstallPackages = i;
-      _notifGranted = n;
-      _hasLocalNet = ln;
-      _checking = false;
+      _hasFileAccess = files;
+      _hasNotifications = notifications;
     });
   }
 
-  bool get _mandatorySatisfied {
-    final storageOk = _hasStorage;
-    final allFilesOk = (Platform.isAndroid || Platform.isMacOS)
-        ? _hasAllFilesAccess
-        : true;
-    final installOk = Platform.isAndroid ? _hasInstallPackages : true;
-    final localOk = Platform.isIOS ? _hasLocalNet : true;
-    return storageOk && allFilesOk && installOk && localOk;
+  Future<void> _requestFileAccess() async {
+    await _service.requestFileAccess(context.tr);
+    await _refresh();
   }
 
-  Future<void> _requestStorage() async {
-    final ok = await PermissionStateService.instance.requestStorageOrPhotos();
-    if (!ok) {
-      await _openSettings();
-    }
-    await _refreshStates();
+  Future<void> _requestNotifications() async {
+    await _service.requestNotifications();
+    await _refresh();
   }
 
-  Future<void> _requestAllFilesAccess() async {
-    final l10n = AppLocalizations.of(context)!;
-    final ok = await PermissionStateService.instance.requestAllFilesAccess(
-      macosHelperTitle: l10n.fullDiskAccessHelperTitle,
-      macosHelperMessage: l10n.fullDiskAccessHelperMessage,
+  Widget _fileAccessTile(AppLocalizations l10n, bool granted) {
+    final (title, description) = switch (defaultTargetPlatform) {
+      TargetPlatform.macOS => (
+        l10n.fullDiskAccessPermission,
+        l10n.fullDiskAccessDescription,
+      ),
+      TargetPlatform.iOS => (
+        l10n.storagePhotosPermission,
+        l10n.storagePhotosDescription,
+      ),
+      _ => (l10n.allFilesAccessPermission, l10n.allFilesAccessDescription),
+    };
+    return _PermissionTile(
+      title: title,
+      description: description,
+      granted: granted,
+      requestVariant: CbButtonVariant.primary,
+      requestLabel: _isMacos ? l10n.openSystemSettings : l10n.grantPermission,
+      onRequest: _requestFileAccess,
     );
-    // On macOS the request itself already opened System Settings.
-    if (!ok && !Platform.isMacOS) {
-      await _openSettings();
-    }
-    await _refreshStates();
-  }
-
-  Future<void> _requestInstallPackages() async {
-    final ok = await PermissionStateService.instance.requestInstallPackages();
-    if (!ok) {
-      await _openSettings();
-    }
-    await _refreshStates();
-  }
-
-  Future<void> _requestLocalNet() async {
-    final ok = await PermissionStateService.instance.requestLocalNetwork();
-    if (!ok) {
-      await _openSettings();
-    }
-    await _refreshStates();
-  }
-
-  Future<void> _requestNotif() async {
-    await PermissionStateService.instance.requestNotifications();
-    await _refreshStates();
-  }
-
-  Future<void> _requestAllPermissions() async {
-    final l10n = AppLocalizations.of(context)!;
-    setState(() => _checking = true);
-
-    final svc = PermissionStateService.instance;
-
-    // Request all permissions sequentially
-    await svc.requestStorageOrPhotos();
-    if (Platform.isAndroid) {
-      await svc.requestAllFilesAccess();
-      await svc.requestInstallPackages();
-    }
-    if (Platform.isMacOS) {
-      await svc.requestAllFilesAccess(
-        macosHelperTitle: l10n.fullDiskAccessHelperTitle,
-        macosHelperMessage: l10n.fullDiskAccessHelperMessage,
-      );
-    }
-    if (Platform.isIOS) {
-      await svc.requestLocalNetwork();
-    }
-    await svc.requestNotifications();
-
-    await _refreshStates();
-  }
-
-  Future<void> _openSettings() async {
-    final uri = Platform.isIOS
-        ? Uri.parse('app-settings:')
-        : Uri.parse('package:');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-
-    final cards = <Widget>[
-      _PermissionCard(
-        title: l10n.storagePhotosPermission,
-        description: l10n.storagePhotosDescription,
-        granted: _hasStorage,
-        onRequest: _requestStorage,
-      ),
-      if (Platform.isAndroid || Platform.isMacOS)
-        _PermissionCard(
-          title: l10n.allFilesAccessPermission,
-          description: Platform.isMacOS
-              ? l10n.allFilesAccessDescriptionMacos
-              : l10n.allFilesAccessDescription,
-          granted: _hasAllFilesAccess,
-          onRequest: _requestAllFilesAccess,
-        ),
-      if (Platform.isAndroid)
-        _PermissionCard(
-          title: l10n.installPackagesPermission,
-          description: l10n.installPackagesDescription,
-          granted: _hasInstallPackages,
-          onRequest: _requestInstallPackages,
-        ),
-      if (Platform.isIOS)
-        _PermissionCard(
-          title: l10n.localNetworkPermission,
-          description: l10n.localNetworkDescription,
-          granted: _hasLocalNet,
-          onRequest: _requestLocalNet,
-        ),
-      _PermissionCard(
-        title: l10n.notificationsPermission,
-        description: l10n.notificationsDescription,
-        granted: _notifGranted,
-        onRequest: _requestNotif,
-      ),
-    ];
-
+    final theme = Theme.of(context);
+    final l10n = context.tr;
+    final hasFileAccess = _hasFileAccess;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.grantPermissionsToContinue),
-        // Clear the traffic lights; the buttons below close the page.
-        automaticallyImplyLeading: !Platform.isMacOS,
-        titleSpacing: Platform.isMacOS ? 84 : null,
-      ),
-      body: _checking
-          ? const Center(child: CbLoadingText())
-          : Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.permissionsDescription,
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: ListView.separated(
-                      itemCount: cards.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (_, i) => cards[i],
-                    ),
-                  ),
-                  // Grant All Permissions button
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _checking ? null : _requestAllPermissions,
-                      icon: _checking
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CbLoadingText(compact: true),
-                            )
-                          : const Icon(PhosphorIconsLight.shieldCheck),
-                      label: Text(
-                        _checking
-                            ? l10n.grantingPermissions
-                            : l10n.grantAllPermissions,
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(
-                          context,
-                        ).colorScheme.onPrimary,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
+      backgroundColor: theme.scaffoldBackgroundColor.withValues(alpha: 1),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: hasFileAccess == null
+                ? const Center(child: CbLoadingText())
+                : Column(
                     children: [
                       Expanded(
-                        child: ElevatedButton(
-                          onPressed: _mandatorySatisfied
-                              ? () => Navigator.of(context).maybePop()
-                              : null,
-                          child: Text(l10n.enterApp),
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Icon(
+                                  PhosphorIconsLight.shieldCheck,
+                                  size: 48,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(height: 20),
+                                Text(
+                                  l10n.permissionOnboardingTitle,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  l10n.permissionsDescription,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyLarge,
+                                ),
+                                const SizedBox(height: 24),
+                                _fileAccessTile(l10n, hasFileAccess),
+                                if (!_isMacos) ...[
+                                  const SizedBox(height: 12),
+                                  _PermissionTile(
+                                    title: l10n.notificationsPermission,
+                                    description: l10n.notificationsDescription,
+                                    granted: _hasNotifications,
+                                    requestVariant: CbButtonVariant.secondary,
+                                    requestLabel: l10n.grantPermission,
+                                    onRequest: _requestNotifications,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          child: Text(l10n.skipEnterApp),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                        child: CbButton(
+                          label: hasFileAccess
+                              ? l10n.themeOnboardingContinue
+                              : l10n.defaultFileManagerOnboardingLater,
+                          variant: hasFileAccess
+                              ? CbButtonVariant.primary
+                              : CbButtonVariant.secondary,
+                          size: CbButtonSize.lg,
+                          expand: true,
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _PermissionCard extends StatelessWidget {
+class _PermissionTile extends StatelessWidget {
   final String title;
   final String description;
   final bool granted;
+  final String requestLabel;
+  final CbButtonVariant requestVariant;
   final VoidCallback onRequest;
 
-  const _PermissionCard({
+  const _PermissionTile({
     required this.title,
     required this.description,
     required this.granted,
+    required this.requestLabel,
+    required this.requestVariant,
     required this.onRequest,
   });
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Card(
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: CbRadii.lgAll,
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              granted
-                  ? PhosphorIconsLight.checkCircle
-                  : PhosphorIconsLight.warningCircle,
-              color: granted
-                  ? Theme.of(context).colorScheme.tertiary
-                  : Theme.of(context).colorScheme.secondary,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 6),
-                  Text(description),
-                ],
+            Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(width: 12),
-            ElevatedButton(
-              onPressed: onRequest,
-              child: Text(granted ? l10n.granted : l10n.grantPermission),
-            ),
+            const SizedBox(height: 6),
+            Text(description, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 12),
+            if (granted)
+              Row(
+                children: [
+                  Icon(
+                    PhosphorIconsLight.checkCircle,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(context.tr.granted),
+                ],
+              )
+            else
+              CbButton(
+                label: requestLabel,
+                variant: requestVariant,
+                onPressed: onRequest,
+              ),
           ],
         ),
       ),
