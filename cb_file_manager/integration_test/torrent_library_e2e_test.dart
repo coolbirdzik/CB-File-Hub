@@ -6,6 +6,7 @@ import 'package:cb_file_manager/services/torrent/torrent_launch_request.dart';
 import 'package:cb_file_manager/services/torrent/bencode_reader.dart';
 import 'package:cb_file_manager/services/torrent/windows_qbittorrent_process.dart';
 import 'package:cb_file_manager/services/torrent/torrent_metainfo.dart';
+import 'package:cb_file_manager/ui/components/common/browser_like_file_surface.dart';
 import 'package:cb_file_manager/ui/components/common/search_text_field.dart';
 import 'package:cb_file_manager/ui/components/common/soft_checkbox.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
@@ -293,7 +294,7 @@ void main() {
     );
 
     testWidgets(
-      'F5 imports new source files, skips existing names, and supports paging views search and sort',
+      'F5 imports new source files, skips existing names, and supports loading more, views, search and sort',
       (tester) async {
         final f = await TorrentE2EFixture.create();
         final et = E2ETester(tester);
@@ -302,29 +303,35 @@ void main() {
             await f.torrent('Item${i.toString().padLeft(3, '0')}.bin');
           }
           await f.start(tester);
-          await et.init('Torrent Library F5 pagination views search sort');
+          await et.init('Torrent Library F5 load more views search sort');
           await refresh(tester, f, 85);
-          expect(find.text('1–80 of 85 torrents'), findsOneWidget);
-          await tap(tester, 'torrent-page-size');
-          await waitForTorrentWidget(tester, find.text('20').last);
-          await tester.tap(find.text('20').last);
-          await waitForTorrentWidget(tester, find.text('1–20 of 85 torrents'));
+          int loadedCount() => tester
+              .widget<BrowserLikeFileSurface>(
+                find.byType(BrowserLikeFileSurface),
+              )
+              .keyboardFolderListState!
+              .files
+              .length;
+          expect(find.text('85 torrents'), findsOneWidget);
+          expect(loadedCount(), 80);
           expect(find.byKey(const ValueKey('torrent-toolbar')), findsOneWidget);
-          final l = AppLocalizations.of(
-            tester.element(find.byType(TorrentScreen)),
-          )!;
-          final nextPage = find.byWidgetPredicate(
-            (widget) => widget is CbButton && widget.tooltip == l.nextPage,
+          final results = tester
+              .stateList<ScrollableState>(
+                find.descendant(
+                  of: keyed('torrent-file-browser'),
+                  matching: find.byType(Scrollable),
+                ),
+              )
+              .first
+              .position;
+          results.jumpTo(results.maxScrollExtent);
+          await waitForTorrentCondition(
+            tester,
+            () => loadedCount() == 85,
+            reason: 'Scrolling should load the remaining torrents',
           );
-          await tester.tap(nextPage);
-          await waitForTorrentWidget(tester, find.text('21–40 of 85 torrents'));
-          await tester.tap(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is CbButton && widget.tooltip == l.previousPage,
-            ),
-          );
-          await waitForTorrentWidget(tester, find.text('1–20 of 85 torrents'));
+          results.jumpTo(0);
+          await tester.pump();
           final duplicate = File(
             p.join(f.sources, 'nested', 'Item000.bin.torrent'),
           );
@@ -343,7 +350,8 @@ void main() {
           expect((await f.repository.get(qbitHash))!.name, 'FromQbit.bin');
           expect(f.service.scan.failed, 0);
           expect(f.service.scan.duplicates, greaterThanOrEqualTo(85));
-          expect(find.text('1–20 of 87 torrents'), findsOneWidget);
+          expect(find.text('87 torrents'), findsOneWidget);
+          expect(loadedCount(), 87);
           await waitForFileRowVisible(
             tester,
             (await f.entry(newest)).torrentPath,
@@ -396,26 +404,27 @@ void main() {
             matching: find.byType(EditableText),
           );
           await tester.enterText(search, 'Item042');
-          await waitForTorrentWidget(tester, find.text('1–1 of 1 torrents'));
+          await waitForTorrentWidget(tester, find.text('1 / 87 torrents'));
           expect(find.text('Item042.bin'), findsWidgets);
           await tester.enterText(search, '');
-          await waitForTorrentWidget(tester, find.text('1–20 of 87 torrents'));
-          // Duplicate checks must include entries outside the current page.
-          final offPage = await f.entry(
+          await waitForTorrentWidget(tester, find.text('87 torrents'));
+          expect(loadedCount(), 80);
+          // Duplicate checks still include entries beyond the loaded results.
+          final unloaded = await f.entry(
             File(p.join(f.sources, 'Item084.bin.torrent')),
           );
           expect(
-            find.byKey(ValueKey('file-item-${offPage.torrentPath}')),
+            find.byKey(ValueKey('file-item-${unloaded.torrentPath}')),
             findsNothing,
           );
           await f.launch(
             tester,
-            'magnet:?xt=urn:btih:${offPage.hash}&dn=AlreadyIndexed',
+            'magnet:?xt=urn:btih:${unloaded.hash}&dn=AlreadyIndexed',
           );
           await tap(tester, 'torrent-merge-cancel');
           expect((await f.repository.page()).total, 87);
           expect(find.byType(TorrentDownloadDialog), findsNothing);
-          await et.screenshot('shared browser controls and bounded page');
+          await et.screenshot('shared browser controls and load more');
         } finally {
           await f.close(tester);
         }

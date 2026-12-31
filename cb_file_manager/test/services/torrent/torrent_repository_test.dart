@@ -23,6 +23,44 @@ void main() {
   });
   tearDown(() => db.close());
 
+  test('newest-first cursor seeks across 32000 indexed rows', () async {
+    // Simulate a library created before the cursor bookkeeping was added.
+    for (final action in ['insert', 'delete', 'update']) {
+      await db.execute('DROP TRIGGER torrent_newest_$action');
+    }
+    await db.execute('DROP TABLE torrent_newest_revision');
+    await db.execute('''
+      WITH RECURSIVE ids(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM ids WHERE i < 31999)
+      INSERT INTO torrents (hash, name, torrent_path, category, total_bytes,
+        file_count, added_at)
+      SELECT printf('%040x', i), 'Torrent ' || i, '/' || i || '.torrent',
+        'video', i, 1, i / 8 FROM ids''');
+    await repo.initialize();
+    final prefix = await repo.page(offset: 30000, limit: 3);
+    final revision = prefix.newestRevision!;
+
+    Future<List<String>?> next() async {
+      final page = await repo.nextNewestPage(
+        after: prefix.entries.last,
+        revision: revision,
+        total: prefix.total,
+        limit: 80,
+      );
+      return page?.entries.map((entry) => entry.hash).toList();
+    }
+
+    final expected = await repo.page(offset: 30003, limit: 80);
+    expect(prefix.total, 32000);
+    expect(await next(), expected.entries.map((entry) => entry.hash));
+
+    final hash = prefix.entries.last.hash;
+    await repo.update(hash, {'download_speed': 300, 'status': 'active'});
+    expect(await next(), expected.entries.map((entry) => entry.hash));
+
+    await repo.update(hash, {'modified_at': 50000});
+    expect(await next(), isNull);
+  });
+
   test('ready startup and pages do not wait for another writer', () async {
     final root = await Directory.systemTemp.createTemp('cb-startup-lock-');
     final databasePath = p.join(root.path, 'startup.sqlite');
@@ -449,6 +487,7 @@ void main() {
       );
       final filtered = await repo.page(status: 'complete', category: 'video');
       expect(filtered.total, 834);
+      expect(filtered.libraryTotal, 5000);
       expect(
         filtered.entries.every(
           (e) => e.category == 'video' && e.status == 'complete',
@@ -457,6 +496,10 @@ void main() {
       );
       expect((await repo.page(offset: 4990)).entries.length, 10);
       expect((await repo.page(limit: 100000)).entries.length, 1000);
+      final visible = await repo.page(limit: 1040, allowLargeResult: true);
+      expect(visible.total, 5000);
+      expect(visible.entries, hasLength(1040));
+      expect(visible.entries.last.name, 'Torrent 3960');
       final largeFirst = await repo.page(limit: 1000);
       final largeSecond = await repo.page(limit: 1000, offset: 1000);
       expect(largeFirst.entries, hasLength(1000));
@@ -483,6 +526,7 @@ void main() {
         limit: 20,
       );
       expect(regex.total, 500);
+      expect(regex.libraryTotal, 5000);
       expect(regex.entries.first.name, 'Torrent 4199');
       expect(regex.entries.last.name, 'Torrent 4009');
       final byProperty = await repo.page(
@@ -491,12 +535,39 @@ void main() {
         detailSort: const TorrentSort('torrentCreated', ascending: false),
         category: 'video',
         offset: 501,
-        limit: 1000,
+        limit: 1040,
+        allowLargeResult: true,
       );
       expect(byProperty.total, 2500);
       expect(byProperty.entries.map((e) => e.name), [
-        for (var i = 0; i < 1000; i++) 'Torrent ${3996 - i * 2}',
+        for (var i = 0; i < 1040; i++) 'Torrent ${3996 - i * 2}',
       ]);
+      for (final useRegex in [false, true]) {
+        final prefix = await repo.page(
+          query: 'Torrent',
+          category: 'video',
+          useRegex: useRegex,
+          limit: 2,
+        );
+        final hashes = prefix.entries.map((entry) => entry.hash).toList();
+        for (final matches in [true, false]) {
+          final tail = await repo.page(
+            query: 'Torrent',
+            category: 'video',
+            useRegex: useRegex,
+            offset: 2,
+            limit: 2,
+            expectedPrefix: (matches ? hashes : hashes.reversed).join(','),
+          );
+          expect(tail.prefixMatches, matches);
+          expect(tail.entries.map((entry) => entry.name), [
+            'Torrent 4994',
+            'Torrent 4992',
+          ]);
+          expect(tail.total, 2500);
+          expect(tail.libraryTotal, 5000);
+        }
+      }
       var checks = 0;
       final cancelled = await repo.page(
         query: 'Torrent',

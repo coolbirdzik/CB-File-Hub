@@ -1,4 +1,5 @@
 import 'package:cb_file_manager/design_system/primitives/cb_popover_transition.dart';
+import 'package:cb_file_manager/design_system/primitives/cb_decorations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/config/languages/app_localizations.dart';
@@ -20,8 +21,10 @@ class AddressBarMenu extends StatelessWidget {
       popUpAnimationStyle: CbPopoverTransition.menuStyleOf(context),
       icon: Icon(
         PhosphorIconsLight.dotsThree,
-        size: 20,
-        color: Theme.of(context).colorScheme.primary,
+        size: CbDecorations.desktop ? null : 20,
+        color: CbDecorations.desktop
+            ? null
+            : Theme.of(context).colorScheme.primary,
       ),
       tooltip: tooltip ?? AppLocalizations.of(context)?.moreOptions,
       onSelected: (item) {

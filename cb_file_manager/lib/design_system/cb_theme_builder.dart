@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'cb_page_transitions.dart';
 import 'cb_tokens.dart';
 import 'primitives/cb_decorations.dart';
+import 'primitives/cb_toolbar_icon_theme.dart';
 import 'tokens/cb_color_tokens.dart';
 import 'tokens/cb_geometry_tokens.dart';
 import 'tokens/cb_motion_tokens.dart';
@@ -108,7 +109,10 @@ class CbThemeBuilder {
         centerTitle: false,
         titleTextStyle: CbTypography.headingMd.copyWith(color: c.textPrimary),
         iconTheme: IconThemeData(color: c.icon, size: CbSizes.iconLg),
-        actionsIconTheme: IconThemeData(color: c.icon, size: CbSizes.iconLg),
+        actionsIconTheme: IconThemeData(
+          color: c.icon,
+          size: desktop ? CbSizes.iconMd : CbSizes.iconLg,
+        ),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -155,24 +159,36 @@ class CbThemeBuilder {
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: ButtonStyle(
-          iconSize: const WidgetStatePropertyAll(CbSizes.iconMd),
-          iconColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) return c.textDisabled;
-            if (states.contains(WidgetState.hovered)) return c.textPrimary;
-            return c.icon;
-          }),
-          backgroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.pressed)) return c.surfacePressed;
-            if (states.contains(WidgetState.hovered)) return c.surfaceHover;
-            return Colors.transparent;
-          }),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          shape: const WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
-          ),
-          padding: const WidgetStatePropertyAll(EdgeInsets.all(CbSpacing.xs)),
-        ),
+        style: desktop
+            ? CbToolbarIconTheme.desktopStyle(tokens)
+            : ButtonStyle(
+                iconSize: const WidgetStatePropertyAll(CbSizes.iconMd),
+                iconColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.disabled)) {
+                    return c.textDisabled;
+                  }
+                  if (states.contains(WidgetState.hovered)) {
+                    return c.textPrimary;
+                  }
+                  return c.icon;
+                }),
+                backgroundColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return c.surfacePressed;
+                  }
+                  if (states.contains(WidgetState.hovered)) {
+                    return c.surfaceHover;
+                  }
+                  return Colors.transparent;
+                }),
+                overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                shape: const WidgetStatePropertyAll(
+                  RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
+                ),
+                padding: const WidgetStatePropertyAll(
+                  EdgeInsets.all(CbSpacing.xs),
+                ),
+              ),
       ),
 
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -231,6 +247,8 @@ class CbThemeBuilder {
       // ─── Menus and popovers ──────────────────────────────────────────────
       // Floating layers: a hairline edge plus a soft, wide shadow.
       popupMenuTheme: PopupMenuThemeData(
+        iconColor: desktop ? c.icon : null,
+        iconSize: desktop ? CbSizes.iconMd : null,
         color: c.surfaceOverlay,
         surfaceTintColor: Colors.transparent,
         elevation: _floatingElevation,

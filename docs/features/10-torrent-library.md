@@ -81,9 +81,9 @@ action) routes directly to the queued Torrent dialog inside CB File Hub. It does
 not depend on the Windows default application. Selecting one file in **Import
 → Import .torrent** uses this same destination/start dialog; multiple-file
 selection remains a bulk library import. Individual imports notify open library
-tabs after the index commit. The unfiltered newest-first view returns to its
-first page immediately so the new row is visible without F5; explicit searches
-and filters are retained.
+tabs after the index commit. The unfiltered newest-first view scrolls to the
+top to show the new row. The view also retains any explicit searches and
+filters.
 
 If an app window is already running, the request is sent to it (preferring the
 download engine owner). Existing active/queued/paused tasks reuse their recorded
@@ -147,13 +147,14 @@ metainfo on disk off the UI isolate (`TorrentMetainfo.listFiles`); it is not
 stored in the index. Magnets without metainfo show their fetch state with
 **Fetch file list**, **Cancel** or **Retry**. When a magnet's metainfo arrives,
 its library row changes from a virtual path to the metainfo path; the selection
-follows it by info hash. The list button in the torrent command row and the
+follows it by info hash. The list button in the desktop browser bar and the
 pane's close button toggle it (`torrent.filesPane`); drag its top edge to resize
 (`torrent.filesPaneHeight`).
 
-**Import** is a toolbar dropdown with `.torrent` file selection and client
-imports. qBittorrent keeps its dedicated backup/recovery and confirmed cleanup
-flow. µTorrent and BitTorrent (Windows), Transmission and Deluge offer profile
+**Import** is a toolbar dropdown with `.torrent` file selection, folder and
+drive scans on desktop, and client imports. qBittorrent keeps its dedicated
+backup/recovery and confirmed cleanup flow. µTorrent and BitTorrent (Windows),
+Transmission and Deluge offer profile
 discovery plus manual folder selection for portable/custom installations. These
 additional clients import saved `.torrent` files using the current index/copy/move
 mode and register the chosen folder as a scan source; their resume databases and
@@ -171,8 +172,7 @@ The context menu offers **Copy magnet link** for both metainfo files and magnet
 entries. Local/HTTP-imported metainfo exports its indexed v1 hash, encoded display
 name and available trackers; an existing matching magnet keeps its parameters.
 Multiple selection copies one magnet per line. Opening/importing a torrent or
-link refreshes the current library page without replacing search/filter state
-with a search for that torrent alone.
+link refreshes the loaded results using the current search and filters.
 
 Interactive file/link imports detect an existing v1 info hash before changing
 metadata or moving a source, then ask whether to merge. Merging unions trackers
@@ -180,9 +180,9 @@ and source links while preserving the existing task, destination, counters and
 meaningful display name. Declining does not import, move or start a download.
 Explicit magnet imports/merges update the modified time so retained old entries
 can appear among recent items; unattended source scans keep their fast skip rules.
-A saved-entry notice offers **Show in list**, which clears filters only when
-clicked and selects the entry on its page in the full library, without a
-single-hash filter. Original source links are retained in the index and Details.
+A saved-entry notice offers **Show in list**, which clears filters, loads the
+list through the saved entry and selects it. Original source links are retained
+in the index and Details.
 
 ## Storage and organization
 
@@ -289,7 +289,7 @@ Details, Tree and desktop Columns therefore use the same layout, file icons,
 selection behavior, keyboard navigation, grid sizing and preview as file browsing.
 Details includes the normal 24px file icon, configurable columns, sortable headers
 and the column settings button. Column visibility and preview are remembered.
-File tags follow the browser preference and are loaded for the current page.
+File tags follow the browser preference and are loaded for the listed results.
 Friendly indexed names are displayed even when the stored filename is a hash;
 physical file commands still use the real metainfo path. Size is indexed payload
 size and dates come from the index, so rendering does not stat the entire library.
@@ -301,7 +301,7 @@ torrent-specific sort preference. Further explicit sort choices are remembered.
 The view and grid size initially use the browser defaults and are saved separately.
 
 Name, size, content category and date sorting apply to the entire index before
-pagination, with stable info-hash tie breaking. Modified date is the imported
+results are loaded, with stable info-hash tie breaking. Modified date is the imported
 metainfo's source timestamp; created date (including the **Torrent created**
 column) is when the entry first joined CB File Hub. This timestamp never changes
 on merges, reimports, metadata updates or qBittorrent imports; source metainfo
@@ -322,8 +322,8 @@ sort. Numeric values use their raw units; unavailable values stay last in both
 directions. Tracker sort keys are backfilled from the index without rereading
 source files or requiring SQLite JSON extensions.
 
-Each view builds visible items lazily and queries 80 records per page with SQL
-search/filtering. Only one page and bounded regex batches are kept in memory.
+Each view builds visible items lazily and starts with up to 80 records from the
+current search and filters.
 The normal file context menu is extended with download, pause/resume, stop,
 open destination, group, torrent properties and removal actions as applicable.
 Selected tasks show live status/progress above the file view. Removing from the
@@ -332,7 +332,7 @@ file. Magnets use virtual entries: native file menus, clipboard file operations
 and file drags never receive their virtual paths. Paste is disabled in the index,
 which combines files from multiple folders rather than providing a destination.
 Pending download restoration uses batches of 64 with a hash cursor, independently
-of the visible page.
+of the visible list.
 
 F5 and the Refresh button only add new `.torrent` filenames from source folders,
 then reload the index once. Each refresh rediscovers existing standard client
@@ -349,7 +349,7 @@ files follow the selected index/copy/move policy.
 F5 does not organize existing files, repair archives, backfill metadata or wait
 for the download engine; explicit scans and organization handle maintenance.
 Download status continues to update on its normal timer. Scan progress does not
-re-query the visible library page repeatedly. Scanning never starts a download.
+re-query the loaded results repeatedly. Scanning never starts a download.
 The existing progress, cancellation and error log remain available.
 
 Refresh checks the index migration once per schema version. A service retained by hot
@@ -360,17 +360,21 @@ icon helper, including virtual magnet entries. List, Details and Grid icon sizes
 are warmed per extension with concurrent requests coalesced. Explicit refresh
 invalidates the `.torrent` icon cache to pick up association changes.
 
-The standard file-browser bar stays at the top, reusing its navigation/search
-bar and shared view/sort/column/preview/refresh controls. A separate torrent
-command row sits directly below it with import, folder/system scans, magnet,
-filters and settings. This row scrolls horizontally at narrow widths and never
-wraps. Status and content category filters share a popup. Ctrl+F opens the shared
-search bar above the torrent commands.
+The desktop file-browser bar groups search, status and category filters, sort,
+view controls, the files pane toggle, and refresh. Search and Filters stay
+visible at narrow widths. The torrent command row below groups **Import**,
+**Add torrent from link**, **Organize**, and **Settings**. This row scrolls
+horizontally at narrow widths. Ctrl+F opens the shared search bar.
 
-The pagination footer lets users choose 20, 50, 80 (default), 100, 200, 500 or
-1,000 files per page. The choice is remembered across restarts. Changing it
-returns to the first page and clears selection while retaining search, filters
-and sort. Queries stay bounded and the file views remain lazy.
+The command row shows the total number of indexed torrents alongside storage and
+scan information. With a search or filter applied, it shows the matching count
+alongside the library total.
+
+Scrolling near the end loads the next 80 results and keeps the current scroll
+position and selection. In the default newest-first view, SQLite seeks from the
+last loaded row. The browser refreshes the loaded range if its order has changed.
+Changing the search, filters or sort starts the list over. Refresh keeps the
+expanded list.
 
 ## Downloading
 
@@ -449,7 +453,7 @@ They do not download from public swarms. E2E requires explicit authorization.
 
 Windows association launches forward directly to a ready shell before starting
 another Flutter engine. The shell reuses its Torrent tab and opens the download
-dialog without waiting for the library page or OS focus calls. A standalone
+dialog without waiting for the library query or OS focus calls. A standalone
 Win32 unit test covers cross-process forwarding, owner/primary selection,
 unready-window fallback and payload validation. Run it from Visual Studio
 Developer PowerShell at the repository root:
@@ -461,9 +465,9 @@ Developer PowerShell at the repository root:
 The Windows Torrent E2E suite runs the real app, SQLite index, window IPC and
 bundled aria2 subprocess. It covers file/magnet opening, destination and start
 choices, focus/tab reuse, duplicate merging, clipboard links, F5 imports,
-pagination, shared views/search/sort, storage-mode confirmation and qBittorrent
-backup recovery. Download verification uses generated private metainfo and a
-loopback HTTP web seed, then checks the downloaded bytes. Peer discovery is
+automatic loading, shared views/search/sort, storage-mode confirmation and
+qBittorrent backup recovery. Download verification uses generated private
+metainfo and a loopback HTTP web seed, then checks the downloaded bytes. Peer discovery is
 disabled for this test engine. App data and client backup fixtures use temporary
 directories; the suite never imports the user's actual client backup.
 

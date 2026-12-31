@@ -699,8 +699,8 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String get torrentFilesPerPage => '每页文件数';
   @override
-  String torrentPageSummary(int first, int last, int total) =>
-      '第 $first–$last 个，共 $total 个种子';
+  String torrentLibraryCount(int total, {int? matching}) =>
+      '${matching == null ? '' : '$matching / '}$total 个种子';
   @override
   String get galleryNsfwLabel => 'NSFW 内容';
   @override

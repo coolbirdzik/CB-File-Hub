@@ -287,14 +287,24 @@ class CbButton extends StatelessWidget {
           child: Row(
             mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
-            children: _content(paint.foreground),
+            children: _content(
+              paint.foreground,
+              iconColor:
+                  CbDecorations.desktop &&
+                      !state.disabled &&
+                      (variant == CbButtonVariant.secondary ||
+                          variant == CbButtonVariant.subtle ||
+                          variant == CbButtonVariant.ghost)
+                  ? c.icon
+                  : paint.foreground,
+            ),
           ),
         );
       },
     );
   }
 
-  List<Widget> _content(Color foreground) {
+  List<Widget> _content(Color foreground, {required Color iconColor}) {
     final children = <Widget>[];
 
     if (loading && label == null) {
@@ -310,7 +320,7 @@ class CbButton extends StatelessWidget {
         ),
       );
     } else if (icon != null) {
-      children.add(Icon(icon, size: _iconSize, color: foreground));
+      children.add(Icon(icon, size: _iconSize, color: iconColor));
     }
 
     if (label != null) {
@@ -338,7 +348,7 @@ class CbButton extends StatelessWidget {
     if (trailingIcon != null) {
       children
         ..add(const SizedBox(width: CbSpacing.xs))
-        ..add(Icon(trailingIcon, size: _iconSize, color: foreground));
+        ..add(Icon(trailingIcon, size: _iconSize, color: iconColor));
     }
 
     return children;

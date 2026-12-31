@@ -2093,8 +2093,8 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
       popUpAnimationStyle: CbPopoverTransition.menuStyleOf(context),
       icon: Icon(
         PhosphorIconsLight.squaresFour,
-        color: theme.colorScheme.onSurfaceVariant,
-        size: 20,
+        color: _isDesktop ? null : theme.colorScheme.onSurfaceVariant,
+        size: _isDesktop ? null : 20,
       ),
       tooltip: localizations.adjustGridSizeTooltip,
       offset: const Offset(0, 50),
@@ -2131,8 +2131,8 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
       onSelected: _changeSortCriteria,
       icon: Icon(
         PhosphorIconsLight.sortAscending,
-        size: 20,
-        color: theme.colorScheme.onSurfaceVariant,
+        size: _isDesktop ? null : 20,
+        color: _isDesktop ? null : theme.colorScheme.onSurfaceVariant,
       ),
       itemBuilder: (context) => [
         _buildSortMenuItem(
@@ -2162,8 +2162,8 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
       popUpAnimationStyle: CbPopoverTransition.menuStyleOf(context),
       icon: Icon(
         PhosphorIconsLight.eye,
-        color: theme.colorScheme.onSurfaceVariant,
-        size: 20,
+        color: _isDesktop ? null : theme.colorScheme.onSurfaceVariant,
+        size: _isDesktop ? null : 20,
       ),
       tooltip: localizations.viewModeTooltip,
       offset: const Offset(0, 50),
@@ -2830,11 +2830,14 @@ class _TagManagementScreenState extends State<TagManagementScreen> {
         IconButton(
           icon: Icon(
             PhosphorIconsLight.funnel,
-            size: 20,
-            color: hasActive
+            size: _isDesktop ? null : 20,
+            color: _isDesktop
+                ? null
+                : hasActive
                 ? theme.colorScheme.primary
                 : theme.colorScheme.onSurfaceVariant,
           ),
+          isSelected: _isDesktop ? hasActive : null,
           tooltip: context.tr.tagFilterTitle,
           onPressed: _showFilterDialog,
         ),

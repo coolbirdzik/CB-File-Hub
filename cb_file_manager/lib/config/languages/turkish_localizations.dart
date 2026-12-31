@@ -772,8 +772,8 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String get torrentFilesPerPage => 'Sayfa başına dosya';
   @override
-  String torrentPageSummary(int first, int last, int total) =>
-      '$total torrentin $first–$last arası';
+  String torrentLibraryCount(int total, {int? matching}) =>
+      '${matching == null ? '' : '$matching / '}$total torrent';
   @override
   String get galleryNsfwLabel => 'NSFW içerik';
   @override

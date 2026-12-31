@@ -133,7 +133,9 @@ class TabbedFolderKeyboardController {
   }
 
   void pruneItemKeys(Iterable<String> visiblePaths) {
-    final visible = visiblePaths.toSet();
+    final visible = visiblePaths is Set<String>
+        ? visiblePaths
+        : visiblePaths.toSet();
     _itemKeys.removeWhere((path, _) => !visible.contains(path));
     _immediateSelectionNotifiers.removeWhere(
       (path, _) => !visible.contains(path),

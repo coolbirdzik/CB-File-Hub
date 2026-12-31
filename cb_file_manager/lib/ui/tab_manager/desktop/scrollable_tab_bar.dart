@@ -1302,11 +1302,19 @@ class _CaptionStyleAddTabButtonState extends State<_CaptionStyleAddTabButton> {
   Widget build(BuildContext context) {
     // Neutral, Raycast-style: a quiet glyph that gains a grey wash on hover.
     final cs = widget.theme.colorScheme;
-    final iconColor = _isHovered ? cs.onSurface : cs.onSurfaceVariant;
+    final colors = widget.theme.cb.colors;
+    final desktop = CbDecorations.desktop;
+    final iconColor = desktop
+        ? colors.icon
+        : _isHovered
+        ? cs.onSurface
+        : cs.onSurfaceVariant;
     const idleBg = Colors.transparent;
-    final hoverBg = cs.onSurface.withValues(
-      alpha: widget.theme.brightness == Brightness.dark ? 0.08 : 0.06,
-    );
+    final hoverBg = desktop
+        ? colors.surfaceHover
+        : cs.onSurface.withValues(
+            alpha: widget.theme.brightness == Brightness.dark ? 0.08 : 0.06,
+          );
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1325,7 +1333,11 @@ class _CaptionStyleAddTabButtonState extends State<_CaptionStyleAddTabButton> {
             color: _isHovered ? hoverBg : idleBg,
             borderRadius: CbRadii.mdAll,
           ),
-          child: Icon(PhosphorIconsLight.plus, size: 16, color: iconColor),
+          child: Icon(
+            PhosphorIconsLight.plus,
+            size: CbSizes.iconMd,
+            color: iconColor,
+          ),
         ),
       ),
     );

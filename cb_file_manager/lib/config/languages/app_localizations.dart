@@ -289,7 +289,7 @@ abstract class AppLocalizations {
     int failed,
   );
   String get torrentFilesPerPage;
-  String torrentPageSummary(int first, int last, int total);
+  String torrentLibraryCount(int total, {int? matching});
   static AppLocalizations? of(BuildContext context) {
     return Localizations.of<AppLocalizations>(context, AppLocalizations);
   }

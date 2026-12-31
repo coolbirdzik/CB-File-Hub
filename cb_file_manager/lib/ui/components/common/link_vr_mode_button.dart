@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:cb_file_manager/config/translation_helper.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_popover_transition.dart';
+import 'package:cb_file_manager/design_system/cb_tokens.dart';
+import 'package:cb_file_manager/design_system/primitives/cb_decorations.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_tooltip.dart';
 import 'package:cb_file_manager/design_system/tokens/cb_geometry_tokens.dart';
 import 'package:cb_file_manager/services/quest/link_vr_panel.dart';
@@ -224,6 +226,7 @@ class _LinkVrModeButtonState extends State<LinkVrModeButton> {
     return Builder(
       builder: (context) {
         final theme = Theme.of(context);
+        final desktop = CbDecorations.desktop;
         final active = _panel.isActive;
         final tooltip = !active
             ? context.tr.linkVrMode
@@ -232,13 +235,19 @@ class _LinkVrModeButtonState extends State<LinkVrModeButton> {
             : context.tr.linkVrMode;
         final icon = Icon(
           PhosphorIconsLight.virtualReality,
-          color: active
+          color: desktop
+              ? context.cbColors.icon
+              : active
               ? theme.colorScheme.primary
               : theme.colorScheme.onSurfaceVariant,
-          size: 20,
+          size: desktop ? CbSizes.iconMd : 20,
         );
         final background = active
-            ? theme.colorScheme.primary.withValues(alpha: 0.12)
+            ? desktop
+                  ? CbDecorations.selectionFill(context.cb)
+                  : theme.colorScheme.primary.withValues(alpha: 0.12)
+            : desktop
+            ? null
             : Colors.transparent;
         void onPressed() => _onPressed(context);
         final Widget button;
@@ -251,7 +260,9 @@ class _LinkVrModeButtonState extends State<LinkVrModeButton> {
                 shape: const WidgetStatePropertyAll(
                   RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
                 ),
-                backgroundColor: WidgetStatePropertyAll(background),
+                backgroundColor: background == null
+                    ? null
+                    : WidgetStatePropertyAll(background),
               ),
               iconButtonMode: fluent.IconButtonMode.small,
               onPressed: onPressed,

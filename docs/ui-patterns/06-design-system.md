@@ -109,6 +109,12 @@ rings for actual measured progress, and skeletons for content placeholders.
 
 ## Library toolbar actions
 
+Desktop toolbar controls use the same neutral icon token and icon size in both
+themes. Selected controls use a tonal background, keyboard focus uses the focus
+ring, and disabled controls use the disabled foreground. `ScreenScaffold`
+applies `CbToolbarIconTheme` to its command buttons. Independent desktop
+screens inherit the same icon states from `CbThemeBuilder`.
+
 Image Gallery, Albums and album contents keep their create/add action on the
 top toolbar, immediately before the more menu. Video Gallery puts **Create
 video library** beside refresh on the same bar. Media screens do not duplicate

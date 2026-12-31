@@ -96,7 +96,17 @@ class TorrentEntry {
 class TorrentPage {
   final List<TorrentEntry> entries;
   final int total;
-  const TorrentPage(this.entries, this.total);
+  final int libraryTotal;
+  final bool prefixMatches;
+  final int? newestRevision;
+
+  const TorrentPage(
+    this.entries,
+    this.total, {
+    int? libraryTotal,
+    this.prefixMatches = true,
+    this.newestRevision,
+  }) : libraryTotal = libraryTotal ?? total;
 }
 
 class TorrentScanProgress {

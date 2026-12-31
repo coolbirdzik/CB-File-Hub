@@ -1,5 +1,6 @@
 import 'package:sqflite_common/sqlite_api.dart';
 import 'dart:convert';
+import 'dart:math' show max;
 import 'package:path/path.dart' as p;
 
 import '../../helpers/core/text_utils.dart';
@@ -13,9 +14,9 @@ import 'magnet_link.dart';
 import 'qbittorrent_resume.dart';
 
 /// The index lives in the app database; metainfo and payloads may live on any
-/// user-selected volume. Queries never materialize the whole library.
+/// user-selected volume. List queries fetch a caller-requested range.
 class TorrentRepository {
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
   static const _additionalColumns = {
     'upload_speed': 'INTEGER NOT NULL DEFAULT 0',
     'uploaded_bytes': 'INTEGER',
@@ -97,6 +98,29 @@ class TorrentRepository {
               : ConflictAlgorithm.ignore,
         );
       }
+      // Track changes to the unfiltered newest-first order independently
+      // of download progress, including writes from other app windows.
+      await txn.execute('''CREATE TABLE IF NOT EXISTS torrent_newest_revision (
+        id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL)''');
+      await txn.execute(
+        'INSERT OR IGNORE INTO torrent_newest_revision VALUES (1, 0)',
+      );
+      for (final (name, event, condition) in [
+        ('insert', 'INSERT', ''),
+        ('delete', 'DELETE', ''),
+        (
+          'update',
+          'UPDATE OF hash, modified_at, added_at',
+          'WHEN OLD.hash IS NOT NEW.hash OR '
+              'COALESCE(OLD.modified_at, OLD.added_at) IS NOT '
+              'COALESCE(NEW.modified_at, NEW.added_at)',
+        ),
+      ]) {
+        await txn.execute('''CREATE TRIGGER IF NOT EXISTS torrent_newest_$name
+          AFTER $event ON torrents $condition BEGIN
+            UPDATE torrent_newest_revision SET revision = revision + 1 WHERE id = 1;
+          END''');
+      }
       return (await txn.query(
         'torrent_index_migrations',
         columns: ['name'],
@@ -148,6 +172,10 @@ class TorrentRepository {
       'torrent_search',
       'torrent_type_sort',
       'torrent_source_hash',
+      'torrent_newest_revision',
+      'torrent_newest_insert',
+      'torrent_newest_delete',
+      'torrent_newest_update',
     };
     final found = await db.rawQuery(
       'SELECT name FROM sqlite_master WHERE name IN '
@@ -556,9 +584,57 @@ class TorrentRepository {
     return count.single['n'] as int;
   }
 
+  /// Seeks from a loaded row while its newest-first snapshot is still valid.
+  /// Returns null if an import, removal or date change invalidated the cursor.
+  Future<TorrentPage?> nextNewestPage({
+    required TorrentEntry after,
+    required int revision,
+    required int total,
+    required int limit,
+  }) async {
+    // Seek the two ranges separately to use the mixed DESC/ASC index. Each
+    // range reads at most one batch, even when the dates are heavily tied.
+    final rows = await db.rawQuery(
+      '''WITH version AS (SELECT revision FROM torrent_newest_revision WHERE id = 1),
+        tied AS (SELECT * FROM torrents INDEXED BY torrent_search
+          WHERE (SELECT revision FROM version) = ?4
+            AND COALESCE(modified_at, added_at) = ?1 AND hash > ?2
+          ORDER BY hash LIMIT ?3),
+        older AS (SELECT * FROM torrents INDEXED BY torrent_search
+          WHERE (SELECT revision FROM version) = ?4
+            AND COALESCE(modified_at, added_at) < ?1
+          ORDER BY COALESCE(modified_at, added_at) DESC, hash LIMIT ?3),
+        page AS (SELECT * FROM (SELECT * FROM tied UNION ALL SELECT * FROM older)
+          ORDER BY COALESCE(modified_at, added_at) DESC, hash LIMIT ?3)
+      SELECT page.*, version.revision AS _newest_revision FROM version LEFT JOIN page ON 1
+      ORDER BY COALESCE(modified_at, added_at) DESC, hash''',
+      [
+        after.modifiedAt.millisecondsSinceEpoch,
+        after.hash,
+        limit.clamp(1, maxPageSize),
+        revision,
+      ],
+    );
+    if (rows.first['_newest_revision'] != revision) return null;
+    return TorrentPage(
+      [
+        for (final row in rows)
+          if (row['hash'] != null) TorrentEntry.fromMap(row),
+      ],
+      total,
+      newestRevision: revision,
+    );
+  }
+
+  /// Fetches one sorted range and its matching total in the same snapshot.
+  /// [allowLargeResult] lets the browser refresh its full loaded range.
+  /// [expectedPrefix] checks the comma-separated hashes before [offset]
+  /// against that snapshot so the browser can safely append the range.
   Future<TorrentPage> page({
     int offset = 0,
     int limit = 80,
+    bool allowLargeResult = false,
+    String? expectedPrefix,
     String query = '',
     String? status,
     String? category,
@@ -624,18 +700,20 @@ class TorrentRepository {
           _ => '$nameOrder ASC',
         };
     final start = offset < 0 ? 0 : offset;
-    final take = limit.clamp(1, maxPageSize);
+    final take = allowLargeResult ? max(1, limit) : limit.clamp(1, maxPageSize);
     if (regex != null) {
       final trimmed = query.trim().toLowerCase();
       final hashPrefix = _isHashPrefix(trimmed) ? trimmed : null;
+      final includeHash = hashPrefix != null || expectedPrefix != null;
       return db.runAppTransaction((txn) async {
         if (isCancelled?.call() ?? false) return const TorrentPage([], 0);
         // Run the ordered scan once. In particular, a property sort must not
         // sort the entire library again for each buffer of candidate names.
         final ids = <int>[];
+        final prefix = expectedPrefix == null ? null : StringBuffer();
         var count = 0;
         final cursor = await txn.rawQueryCursor(
-          'SELECT rowid AS id, name, group_name${hashPrefix == null ? '' : ', hash'} '
+          'SELECT rowid AS id, name, group_name${includeHash ? ', hash' : ''} '
           'FROM torrents $clause ORDER BY $order, hash',
           args,
           bufferSize: 512,
@@ -652,14 +730,21 @@ class TorrentRepository {
                     ))) {
               continue;
             }
-            if (count >= start && ids.length < take) ids.add(row['id'] as int);
+            if (count < start) {
+              if (prefix != null) {
+                if (count > 0) prefix.write(',');
+                prefix.write(row['hash']);
+              }
+            } else if (ids.length < take) {
+              ids.add(row['id'] as int);
+            }
             count++;
           }
         } finally {
           await cursor.close();
         }
         // Fetch wide rows only for this page, in the same snapshot. Stay
-        // below the SQLite variable limit even with a 1000-row page.
+        // below the SQLite variable limit for large result sets.
         final entries = <int, TorrentEntry>{};
         for (var i = 0; i < ids.length; i += 500) {
           if (isCancelled?.call() ?? false) return const TorrentPage([], 0);
@@ -673,22 +758,49 @@ class TorrentRepository {
             entries[row['id'] as int] = TorrentEntry.fromMap(row);
           }
         }
-        return TorrentPage([for (final id in ids) entries[id]!], count);
+        final library = await txn.rawQuery(
+          'SELECT COUNT(*) AS n FROM torrents',
+        );
+        return TorrentPage(
+          [for (final id in ids) entries[id]!],
+          count,
+          libraryTotal: library.single['n'] as int,
+          prefixMatches: prefix == null || prefix.toString() == expectedPrefix,
+        );
       });
     }
     // One SELECT keeps count/page on the same snapshot without BEGIN IMMEDIATE.
     // Numbered parameters let both subqueries reuse the filters' bindings.
-    final pageIndex = detailSort == null && sort == SortOption.dateDesc
+    final newest = detailSort == null && sort == SortOption.dateDesc;
+    final unfilteredNewest = newest && where.isEmpty;
+    final pageIndex = unfilteredNewest
+        ? 'INDEXED BY torrent_search'
+        : newest
         ? searchIndex
         : '';
+    final revisionColumn = unfilteredNewest
+        ? ', (SELECT revision FROM torrent_newest_revision WHERE id = 1) AS _newest_revision'
+        : '';
+    final libraryCount = where.isEmpty
+        ? ''
+        : ', (SELECT COUNT(*) FROM torrents) AS _library_total';
+    // Compare the ordered hashes in SQLite so only the requested wide rows
+    // cross to Dart even when the browser has loaded a large prefix.
+    final prefixCheck = expectedPrefix == null
+        ? ''
+        : '''
+        , COALESCE((SELECT group_concat(hash) FROM (
+            SELECT hash FROM torrents $pageIndex $clause ORDER BY $order, hash
+            LIMIT ?${args.length + 2}
+          )), '') = ?${args.length + 3} AS _prefix_matches''';
     final rows = await db.rawQuery(
       '''WITH total AS (SELECT COUNT(*) AS n FROM torrents $searchIndex $clause),
       page AS (SELECT * FROM torrents $pageIndex $clause ORDER BY $order, hash
         LIMIT ?${args.length + 1} OFFSET ?${args.length + 2})
-      SELECT page.*, total.n AS _page_total
+      SELECT page.*, total.n AS _page_total $libraryCount $prefixCheck $revisionColumn
       FROM total LEFT JOIN page ON 1
       ORDER BY $order, hash''',
-      [...args, take, start],
+      [...args, take, start, ?expectedPrefix],
     );
     return TorrentPage(
       rows
@@ -696,6 +808,9 @@ class TorrentRepository {
           .map(TorrentEntry.fromMap)
           .toList(),
       rows.first['_page_total'] as int,
+      libraryTotal: rows.first['_library_total'] as int?,
+      prefixMatches: (rows.first['_prefix_matches'] as int? ?? 1) == 1,
+      newestRevision: rows.first['_newest_revision'] as int?,
     );
   }
 

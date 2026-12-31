@@ -1,6 +1,7 @@
 import '../../../bloc/selection/selection.dart';
 import '../../../design_system/fluent_chrome_surface.dart';
 import '../../../design_system/fluent_surface_tokens.dart';
+import '../../../design_system/primitives/cb_toolbar_icon_theme.dart';
 import '../../tab_manager/components/index.dart' as tab_components;
 import 'package:material_ui/material_ui.dart';
 import '../../../config/design_system_config.dart';
@@ -49,6 +50,9 @@ class ScreenScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final toolbarActions = isDesktop
+        ? [for (final action in actions) CbToolbarIconTheme(child: action)]
+        : actions;
     final bool useSelectionAppBar =
         selectionState.isSelectionMode && !isDesktop;
     final Widget? fab = selectionState.isSelectionMode
@@ -91,9 +95,9 @@ class ScreenScaffold extends StatelessWidget {
                                   ? searchBar
                                   : pathNavigationBar,
                             ),
-                            if (actions.isNotEmpty) ...[
+                            if (toolbarActions.isNotEmpty) ...[
                               const SizedBox(width: 8),
-                              for (final action in actions) action,
+                              ...toolbarActions,
                             ],
                           ],
                         ),
@@ -140,7 +144,7 @@ class ScreenScaffold extends StatelessWidget {
               backgroundColor: isDesktop ? Colors.transparent : null,
               elevation: isDesktop ? 0 : null,
               title: showSearchBar ? searchBar : pathNavigationBar,
-              actions: actions,
+              actions: toolbarActions,
             )
           : null,
       body: body,

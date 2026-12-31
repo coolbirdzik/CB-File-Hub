@@ -717,8 +717,8 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String get torrentFilesPerPage => 'Số file mỗi trang';
   @override
-  String torrentPageSummary(int first, int last, int total) =>
-      '$first–$last / $total torrent';
+  String torrentLibraryCount(int total, {int? matching}) =>
+      '${matching == null ? '' : '$matching / '}$total torrent';
   @override
   String get galleryNsfwLabel => 'Nội dung NSFW';
   @override

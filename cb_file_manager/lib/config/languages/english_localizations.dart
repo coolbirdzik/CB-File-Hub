@@ -769,8 +769,8 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String get torrentFilesPerPage => 'Files per page';
   @override
-  String torrentPageSummary(int first, int last, int total) =>
-      '$first–$last of $total torrents';
+  String torrentLibraryCount(int total, {int? matching}) =>
+      '${matching == null ? '' : '$matching / '}$total ${total == 1 ? 'torrent' : 'torrents'}';
   @override
   String get galleryNsfwLabel => 'NSFW content';
   @override

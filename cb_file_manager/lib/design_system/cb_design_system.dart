@@ -44,6 +44,7 @@ export 'primitives/cb_slider.dart';
 export 'primitives/cb_surface.dart';
 export 'primitives/cb_text_field.dart';
 export 'primitives/cb_tooltip.dart';
+export 'primitives/cb_toolbar_icon_theme.dart';
 export 'tokens/cb_color_tokens.dart';
 export 'tokens/cb_elevation_tokens.dart';
 export 'tokens/cb_geometry_tokens.dart';

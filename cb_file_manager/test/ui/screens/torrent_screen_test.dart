@@ -155,8 +155,8 @@ class _Repository extends TorrentRepository {
   SortOption? lastSort;
   TorrentSort? lastDetailSort;
   bool? lastRegex;
-  int? lastOffset;
   int? lastLimit;
+  int? lastOffset;
   String taskStatus = 'library';
   String? taskError;
   int completedBytes = 0;
@@ -171,6 +171,8 @@ class _Repository extends TorrentRepository {
   Future<TorrentPage> page({
     int offset = 0,
     int limit = 80,
+    bool allowLargeResult = false,
+    String? expectedPrefix,
     String query = '',
     String? status,
     String? category,
@@ -183,8 +185,8 @@ class _Repository extends TorrentRepository {
     lastSort = sort;
     lastDetailSort = detailSort;
     lastRegex = useRegex;
-    lastOffset = offset;
     lastLimit = limit;
+    lastOffset = offset;
     if (held.containsKey(query)) return held[query]!.future;
     final all =
         List.generate(
@@ -218,7 +220,18 @@ class _Repository extends TorrentRepository {
     if (sort == SortOption.dateDesc) {
       all.sort((a, b) => b.modifiedAt.compareTo(a.modifiedAt));
     }
-    return TorrentPage(all.skip(offset).take(limit).toList(), all.length);
+    final take = allowLargeResult
+        ? limit
+        : limit.clamp(1, TorrentRepository.maxPageSize);
+    return TorrentPage(
+      all.skip(offset).take(take).toList(),
+      all.length,
+      libraryTotal: count + (importedEntry == null ? 0 : 1),
+      prefixMatches:
+          expectedPrefix == null ||
+          all.take(offset).map((entry) => entry.hash).join(',') ==
+              expectedPrefix,
+    );
   }
 }
 
@@ -454,6 +467,47 @@ void main() {
   late _Repository repo;
   late TorrentService service;
   late TabManagerBloc tabs;
+
+  List<FileSystemEntity> loadedFiles(WidgetTester tester) => tester
+      .widget<BrowserLikeFileSurface>(find.byType(BrowserLikeFileSurface))
+      .keyboardFolderListState!
+      .files;
+
+  void expectLoaded(WidgetTester tester, int loaded, String count) {
+    expect(loadedFiles(tester), hasLength(loaded));
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('torrent-library-count')))
+          .data,
+      count,
+    );
+  }
+
+  ScrollPosition resultsPosition(WidgetTester tester) {
+    final scrollables = tester.stateList<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const ValueKey('torrent-file-browser')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    return scrollables
+        .firstWhere(
+          (scrollable) => scrollable.position.axis == Axis.vertical,
+          orElse: () => scrollables.first,
+        )
+        .position;
+  }
+
+  Future<void> scrollNearEnd(WidgetTester tester, {bool settle = true}) async {
+    final position = resultsPosition(tester);
+    position.jumpTo(position.maxScrollExtent - 120);
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
+  }
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({'torrent.autoImport': false});
     locator.registerSingleton(OperationProgressController());
@@ -1058,12 +1112,7 @@ void main() {
         );
         await mount(tester);
         final torrentTabId = tabs.state.activeTabId;
-        await tester.tap(
-          find.byWidgetPredicate(
-            (w) => w is CbButton && w.tooltip == 'Next Page',
-          ),
-        );
-        await tester.pumpAndSettle();
+        await scrollNearEnd(tester);
         expect(repo.lastOffset, 80);
         const source = '/new-file.TORRENT';
         if (entryPoint == 'browser') {
@@ -1104,8 +1153,8 @@ void main() {
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(find.text('New torrent.iso'), findsOneWidget);
-        expect(find.text('1–80 of 181 torrents'), findsOneWidget);
-        expect(repo.lastOffset, 0);
+        expectLoaded(tester, 160, '181 torrents');
+        expect(repo.lastLimit, 160);
         expect(repo.queries, everyElement(''));
         expect(fake.importRefreshes, 0);
         expect(fake.downloads, isEmpty);
@@ -1126,6 +1175,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('torrent-import-files-action')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('torrent-scan-folder-action')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('torrent-scan-system-action')).hitTestable(),
         findsOneWidget,
       );
       for (final client in ['transmission', 'deluge']) {
@@ -1554,7 +1611,7 @@ void main() {
       expect((service as _Service).downloads, isEmpty);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.text('1–80 of 180 torrents'), findsOneWidget);
+      expectLoaded(tester, 80, '180 torrents');
       expect(find.byType(SearchTextField), findsNothing);
       expect(repo.queries, everyElement(''));
       expect(tester.takeException(), isNull);
@@ -1630,7 +1687,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TorrentDownloadDialog), findsNothing);
       expect(fake.downloads, isEmpty);
-      expect(find.text('1–80 of 180 torrents'), findsOneWidget);
+      expectLoaded(tester, 80, '180 torrents');
       expect(find.byType(SearchTextField), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -1761,7 +1818,7 @@ void main() {
       expect(fake.importRefreshes, 1);
       expect(fake.syncs, 0);
       expect(find.text('Torrent 180.mp4'), findsOneWidget);
-      expect(find.text('1–80 of 181 torrents'), findsOneWidget);
+      expectLoaded(tester, 80, '181 torrents');
       final refresh = find.byKey(const ValueKey('shared-refresh-action'));
       await tester.ensureVisible(refresh);
       await tester.tap(refresh);
@@ -1787,6 +1844,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 850));
     expect(loading, findsOneWidget);
     expect(repo.queries.length, queriesBeforeScan);
+    final count = find.byKey(const ValueKey('torrent-library-count'));
+    final scanSummary = find.textContaining('1 torrents checked');
+    expect(scanSummary, findsOneWidget);
+    expect(tester.getCenter(scanSummary).dy, tester.getCenter(count).dy);
+    expect(
+      tester.getCenter(count).dy,
+      tester.getCenter(find.byKey(const ValueKey('torrent-import-action'))).dy,
+    );
 
     fake.refreshGate = Completer<void>();
     await tester.sendKeyEvent(LogicalKeyboardKey.f5);
@@ -1805,7 +1870,7 @@ void main() {
   });
 
   testWidgets(
-    'repeated F5 coalesces imports and torrent commands stay one row below the shared browser bar',
+    'F5 coalesces imports and browsing controls stay in the top bar',
     (tester) async {
       await mount(tester);
       final fake = service as _Service;
@@ -1836,21 +1901,22 @@ void main() {
               .dy,
           browserY,
         );
-        final positions = [
+        final filter = find.byKey(const ValueKey('torrent-filter-menu'));
+        expect(filter.hitTestable(), findsOneWidget);
+        expect(tester.getCenter(filter).dy, browserY);
+        final files = find.byKey(const ValueKey('torrent-files-pane-toggle'));
+        expect(tester.getCenter(files).dy, browserY);
+        final import = find.byKey(const ValueKey('torrent-import-action'));
+        final addLink = find.byKey(const ValueKey('torrent-add-link-action'));
+        final commandsY = tester.getCenter(import).dy;
+        expect(commandsY, greaterThan(browserY));
+        expect(tester.getCenter(addLink).dy, commandsY);
+        expect(
           tester
-              .getCenter(find.byKey(const ValueKey('torrent-import-action')))
+              .getCenter(find.byKey(const ValueKey('torrent-library-count')))
               .dy,
-          tester
-              .getCenter(
-                find.byKey(const ValueKey('torrent-scan-folder-action')),
-              )
-              .dy,
-          tester
-              .getCenter(find.byKey(const ValueKey('torrent-filter-menu')))
-              .dy,
-        ];
-        expect(positions.toSet(), hasLength(1));
-        expect(positions.first, greaterThan(browserY));
+          commandsY,
+        );
         expect(
           find.descendant(
             of: toolbar,
@@ -1863,6 +1929,82 @@ void main() {
       }
     },
   );
+
+  testWidgets('filter stays accessible with search open at narrow widths', (
+    tester,
+  ) async {
+    await mount(tester, width: 390, locale: 'vi', brightness: Brightness.dark);
+    await tester.tap(find.byKey(const ValueKey('shared-search-action')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchTextField), findsOneWidget);
+    final filter = find.byKey(const ValueKey('torrent-filter-menu'));
+    expect(filter.hitTestable(), findsOneWidget);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    final paused = find.byWidgetPredicate(
+      (widget) =>
+          widget is CheckedPopupMenuItem<String> &&
+          widget.value == 'status:paused',
+    );
+    await tester.tap(paused);
+    await tester.pumpAndSettle();
+    final activeFilter = tester.widget<PopupMenuButton<String>>(filter);
+    expect((activeFilter.icon as Icon).color, isNull);
+    expect(activeFilter.style?.backgroundColor?.resolve({}), isNotNull);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckedPopupMenuItem<String>>(paused).checked, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'top toolbar icons share one style in ${brightness.name} mode',
+      (tester) async {
+        await mount(tester, brightness: brightness);
+        for (final key in [
+          'shared-search-action',
+          'torrent-filter-menu',
+          'shared-sort-menu',
+          'torrent-files-pane-toggle',
+          'shared-view-mode-menu',
+          'shared-refresh-action',
+          'shared-more-action',
+        ]) {
+          final button = find.byKey(ValueKey(key));
+          final icon = find.descendant(of: button, matching: find.byType(Icon));
+          final context = tester.element(icon);
+          final widget = tester.widget<Icon>(icon);
+          final iconTheme = IconTheme.of(context);
+          expect(
+            widget.color ?? iconTheme.color,
+            context.cbColors.icon,
+            reason: key,
+          );
+          expect(widget.size ?? iconTheme.size, CbSizes.iconMd, reason: key);
+          expect(
+            tester.getSize(button),
+            const Size.square(CbSizes.controlLg),
+            reason: key,
+          );
+        }
+        final paneToggle = find.byKey(
+          const ValueKey('torrent-files-pane-toggle'),
+        );
+        final active = tester.widget<IconButton>(paneToggle);
+        expect(active.isSelected, isTrue);
+        final style = IconButtonTheme.of(tester.element(paneToggle)).style!;
+        expect(
+          style.backgroundColor!.resolve({WidgetState.selected}),
+          isNot(Colors.transparent),
+        );
+        await tester.tap(paneToggle);
+        await tester.pumpAndSettle();
+        expect(tester.widget<IconButton>(paneToggle).isSelected, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final link in [
     'https://example.com/download?id=1',
@@ -1891,7 +2033,7 @@ void main() {
       expect(fake.downloads, isEmpty);
       await tester.tap(find.text('Hủy bỏ'));
       await tester.pumpAndSettle();
-      expect(find.text('1–80 / 180 torrent'), findsOneWidget);
+      expectLoaded(tester, 80, '180 torrent');
       expect(find.byType(SearchTextField), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1923,7 +2065,7 @@ void main() {
     },
   );
 
-  testWidgets('pages through a large index without building every row', (
+  testWidgets('scrolling near the end loads more and preserves position', (
     tester,
   ) async {
     await (await SharedPreferences.getInstance()).setString(
@@ -1931,22 +2073,93 @@ void main() {
       'nameAsc',
     );
     await mount(tester);
-    expect(find.text('1–80 of 180 torrents'), findsOneWidget);
+    expectLoaded(tester, 80, '180 torrents');
     expect(repo.lastSort, SortOption.dateDesc);
     expect(find.text('Torrent 179.mp4'), findsOneWidget);
     expect(find.text('Torrent 0.mp4'), findsNothing);
-    // Locate by tooltip rather than depending on the icon font implementation.
-    final button = find.byWidgetPredicate(
-      (w) => w is CbButton && w.tooltip == 'Next Page',
-    );
-    expect(button, findsOneWidget);
-    await tester.tap(button);
+    final position = resultsPosition(tester);
+    final target = position.maxScrollExtent - 120;
+    await scrollNearEnd(tester);
+    expectLoaded(tester, 160, '180 torrents');
+    expect(repo.lastOffset, 80);
+    expect(repo.lastLimit, 80);
+    expect(position.pixels, target);
+    expect(find.text('Torrent 0.mp4'), findsNothing);
+    await scrollNearEnd(tester);
+    expectLoaded(tester, 180, '180 torrents');
+    expect(repo.lastOffset, 160);
+    expect(repo.lastLimit, 80);
+    final queryCount = repo.queries.length;
+    await scrollNearEnd(tester);
+    expect(repo.queries, hasLength(queryCount));
+    position.jumpTo(0);
     await tester.pumpAndSettle();
-    expect(find.text('81–160 of 180 torrents'), findsOneWidget);
-    expect(find.text('Torrent 99.mp4'), findsOneWidget);
-    expect(find.text('Torrent 179.mp4'), findsNothing);
+    expect(find.text('Torrent 179.mp4'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('load more refreshes a reordered prefix with the same count', (
+    tester,
+  ) async {
+    await mount(tester);
+    repo.count--;
+    repo.importedEntry = TorrentEntry.fromMap({
+      'hash': 'f' * 40,
+      'name': 'New arrival',
+      'torrent_path': '/new.torrent',
+      'category': 'other',
+      'group_name': '',
+      'total_bytes': 100,
+      'file_count': 1,
+      'status': 'library',
+      'completed_bytes': 0,
+      'download_speed': 0,
+      'added_at': 181,
+      'modified_at': 181,
+    });
+
+    await scrollNearEnd(tester);
+
+    expectLoaded(tester, 160, '180 torrents');
+    expect(repo.lastOffset, 0);
+    expect(repo.lastLimit, 160);
+    final paths = loadedFiles(tester).map((file) => file.path).toList();
+    expect(paths.first, '/new.torrent');
+    expect(paths, isNot(contains('/179.torrent')));
+    expect(paths.toSet(), hasLength(160));
+  });
+
+  testWidgets(
+    'scrolling to the end during a refresh still loads the next batch',
+    (tester) async {
+      await mount(tester);
+      final current = await repo.page(sort: SortOption.dateDesc);
+      final refresh = repo.held[''] = Completer<TorrentPage>();
+      (service as _Service).emitChange();
+      await tester.pump(const Duration(milliseconds: 710));
+
+      await scrollNearEnd(tester, settle: false);
+      expect(repo.lastOffset, 0);
+
+      repo.held.remove('');
+      refresh.complete(current);
+      await tester.pumpAndSettle();
+      expectLoaded(tester, 160, '180 torrents');
+      expect(repo.lastOffset, 80);
+    },
+  );
+
+  for (final mode in [ViewMode.tree, ViewMode.columns]) {
+    testWidgets('scrolling loads more in ${mode.name} view', (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('torrent.viewMode', mode.name);
+      await mount(tester);
+      expect(repo.lastLimit, 80);
+      await scrollNearEnd(tester);
+      expectLoaded(tester, 160, '180 torrents');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('live search coalesces typing and defers progress refresh', (
     tester,
@@ -1973,7 +2186,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 710));
     await tester.pumpAndSettle();
     expect(repo.queries, ['Torrent 17', 'Torrent 17']);
-    expect(find.text('1–11 of 11 torrents'), findsOneWidget);
+    expectLoaded(tester, 11, '11 / 180 torrents');
   });
 
   testWidgets('live search ignores selection changes and drops stale replies', (
@@ -1996,10 +2209,10 @@ void main() {
     controller.text = 'Torrent 17';
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expect(find.text('1–11 of 11 torrents'), findsOneWidget);
+    expectLoaded(tester, 11, '11 / 180 torrents');
     repo.held['old']!.complete(const TorrentPage([], 0));
     await tester.pumpAndSettle();
-    expect(find.text('1–11 of 11 torrents'), findsOneWidget);
+    expectLoaded(tester, 11, '11 / 180 torrents');
     expect(tester.takeException(), isNull);
   });
 
@@ -2077,12 +2290,24 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Để nguyên tại nơi tìm thấy'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('torrent-storage-bar')),
+        matching: find.text('Giữ tại chỗ'),
+      ),
+      findsOneWidget,
+    );
     final organize = find.byKey(const ValueKey('torrent-organize-action'));
     await tester.ensureVisible(organize);
     await tester.tap(organize);
     await tester.pumpAndSettle();
-    expect(find.text('Giữ tại chỗ'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(CbDialog),
+        matching: find.text('Giữ tại chỗ'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Sắp xếp file torrent'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byKey(const ValueKey('torrent-organize-cancel')));
@@ -2166,22 +2391,17 @@ void main() {
   );
 
   testWidgets(
-    'sort resets pagination, persists and details headings toggle direction',
+    'sort resets the loaded range, persists and details headings toggle direction',
     (tester) async {
       await mount(tester);
-      await tester.tap(
-        find.byWidgetPredicate(
-          (w) => w is CbButton && w.tooltip == 'Next Page',
-        ),
-      );
-      await tester.pumpAndSettle();
+      await scrollNearEnd(tester);
       expect(repo.lastOffset, 80);
       await tester.tap(find.byKey(const ValueKey('shared-sort-menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Size (Largest First)'));
       await tester.pumpAndSettle();
       expect(repo.lastSort, SortOption.sizeDesc);
-      expect(repo.lastOffset, 0);
+      expect(repo.lastLimit, 80);
       expect(
         (await SharedPreferences.getInstance()).getString(
           'torrent.browserSortOption',
@@ -2208,17 +2428,12 @@ void main() {
   );
 
   testWidgets(
-    'torrent metadata headers sort, reset the page and restore preferences',
+    'torrent metadata headers sort, reset the loaded range and restore preferences',
     (tester) async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('torrent.viewMode', 'details');
       await mount(tester);
-      await tester.tap(
-        find.byWidgetPredicate(
-          (w) => w is CbButton && w.tooltip == 'Next Page',
-        ),
-      );
-      await tester.pumpAndSettle();
+      await scrollNearEnd(tester);
       expect(repo.lastOffset, 80);
       final progress = find.byKey(const ValueKey('details-header-progress'));
       await tester.ensureVisible(progress);
@@ -2226,7 +2441,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.lastDetailSort!.field, 'progress');
       expect(repo.lastDetailSort!.ascending, isTrue);
-      expect(repo.lastOffset, 0);
+      expect(repo.lastLimit, 80);
       await tester.tap(progress);
       await tester.pumpAndSettle();
       expect(repo.lastDetailSort!.ascending, isFalse);
@@ -2281,7 +2496,7 @@ void main() {
       expect(find.byType(SearchTextField), findsNothing);
       expect(repo.queries.last, '');
       expect(repo.lastRegex, isFalse);
-      expect(find.text('1–80 of 180 torrents'), findsOneWidget);
+      expectLoaded(tester, 80, '180 torrents');
       expect(tester.takeException(), isNull);
     },
   );
@@ -2366,7 +2581,7 @@ void main() {
     },
   );
 
-  testWidgets('opening a new source preserves search, page and row position', (
+  testWidgets('opening a source preserves search, loaded rows and scroll', (
     tester,
   ) async {
     (service as _Service).openStatus = 'library';
@@ -2379,15 +2594,14 @@ void main() {
     controller.text = 'Torrent';
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byWidgetPredicate((w) => w is CbButton && w.tooltip == 'Next Page'),
-    );
+    await scrollNearEnd(tester);
+    resultsPosition(tester).jumpTo(0);
     await tester.pumpAndSettle();
     expect(repo.lastOffset, 80);
-    final firstRow = find.text('Torrent 99.mp4');
+    final firstRow = find.text('Torrent 179.mp4');
     final rowPosition = tester.getTopLeft(firstRow);
     final currentPage = await repo.page(
-      offset: 80,
+      limit: 160,
       query: 'Torrent',
       sort: SortOption.dateDesc,
     );
@@ -2420,8 +2634,8 @@ void main() {
     expect(tester.getTopLeft(firstRow), rowPosition);
     expect(controller.text, 'Torrent');
     expect(repo.queries.last, 'Torrent');
-    expect(repo.lastOffset, 80);
-    expect(find.text('81–160 of 180 torrents'), findsOneWidget);
+    expect(repo.lastLimit, 160);
+    expectLoaded(tester, 160, '180 torrents');
     expect(tester.takeException(), isNull);
   });
 
@@ -2466,8 +2680,8 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Hiện trong danh sách'));
           await tester.pumpAndSettle();
-          expect(repo.lastOffset, 160);
-          expect(find.text('161–180 / 180 torrent'), findsOneWidget);
+          expect(repo.lastLimit, 240);
+          expectLoaded(tester, 180, '180 torrent');
           expect(find.text('Torrent 0.mp4'), findsOneWidget);
           expect(find.byType(SearchTextField), findsNothing);
           expect(
@@ -2481,7 +2695,7 @@ void main() {
           );
         } else {
           expect(find.byType(TorrentDownloadDialog), findsNothing);
-          expect(find.text('1–80 / 180 torrent'), findsOneWidget);
+          expectLoaded(tester, 80, '180 torrent');
         }
         expect(fake.downloads, isEmpty);
         expect(tester.takeException(), isNull);
@@ -2593,7 +2807,7 @@ void main() {
   });
 
   testWidgets(
-    'browser selection, range selection, keyboard and pagination stay consistent',
+    'loading more preserves selection and keyboard select-all includes new rows',
     (tester) async {
       await mount(tester);
       SelectionState selection() => tester
@@ -2621,115 +2835,54 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(selection().selectedFilePaths, hasLength(80));
-      await tester.tap(
-        find.byWidgetPredicate(
-          (w) => w is CbButton && w.tooltip == 'Next Page',
-        ),
-      );
+      await scrollNearEnd(tester);
+      expect(selection().selectedFilePaths, hasLength(80));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(selection().selectedFilePaths, isEmpty);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.pumpAndSettle();
-      expect(selection().selectedFilePaths, {'/98.torrent'});
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyT, character: 'T');
-      await tester.pumpAndSettle();
-      expect(selection().selectedFilePaths, {'/99.torrent'});
+      expect(selection().selectedFilePaths, hasLength(160));
+      expect(selection().selectedFilePaths, contains('/99.torrent'));
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('page size changes reset the page and selection, and persist', (
+  testWidgets('search discards load-more results from the previous query', (
     tester,
   ) async {
-    await mount(tester, width: 390, locale: 'vi');
+    await mount(tester, width: 390, locale: 'vi', brightness: Brightness.dark);
     expect(repo.lastLimit, 80);
-    await tester.tap(
-      find.byWidgetPredicate((w) => w is CbButton && w.tooltip == 'Trang sau'),
-    );
-    await tester.pumpAndSettle();
+    final pending = repo.held[''] = Completer<TorrentPage>();
+    await scrollNearEnd(tester, settle: false);
     expect(repo.lastOffset, 80);
+    expect(repo.lastLimit, 80);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final controller = tester
+        .widget<SearchTextField>(find.byType(SearchTextField))
+        .controller!;
+    controller.text = 'Torrent 179';
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<BrowserLikeFileSurface>(find.byType(BrowserLikeFileSurface))
-          .selectionState
-          .selectedFilePaths,
-      isNotEmpty,
-    );
-    await tester.tap(find.byKey(const ValueKey('torrent-page-size')));
+    expect(repo.lastLimit, 80);
+    expectLoaded(tester, 1, '1 / 180 torrent');
+    pending.complete(const TorrentPage([], 0));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('50'));
-    await tester.pumpAndSettle();
-    expect(repo.lastLimit, 50);
-    expect(repo.lastOffset, 0);
-    expect(
-      tester
-          .widget<BrowserLikeFileSurface>(find.byType(BrowserLikeFileSurface))
-          .selectionState
-          .selectedFilePaths,
-      isEmpty,
-    );
-    expect(
-      (await SharedPreferences.getInstance()).getInt('torrent.pageSize'),
-      50,
-    );
-    expect(tester.takeException(), isNull);
-    await tester.tap(
-      find.byWidgetPredicate((w) => w is CbButton && w.tooltip == 'Trang sau'),
-    );
-    await tester.pumpAndSettle();
-    expect(repo.lastOffset, 50);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-    await mount(tester);
-    expect(repo.lastLimit, 50);
-    expect(repo.lastOffset, 0);
-    expect(
-      tester
-          .widget<CbSelect<int>>(
-            find.byKey(const ValueKey('torrent-page-size')),
-          )
-          .value,
-      50,
-    );
+    expectLoaded(tester, 1, '1 / 180 torrent');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'large page size is passed to the query and disables the last page',
-    (tester) async {
-      repo.count = 1250;
-      await mount(tester);
-      await tester.tap(find.byKey(const ValueKey('torrent-page-size')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('1000'));
-      await tester.pumpAndSettle();
-      expect(repo.lastLimit, 1000);
-      expect(find.text('1–1000 of 1250 torrents'), findsOneWidget);
-      await tester.tap(
-        find.byWidgetPredicate(
-          (w) => w is CbButton && w.tooltip == 'Next Page',
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(repo.lastOffset, 1000);
-      expect(find.text('1001–1250 of 1250 torrents'), findsOneWidget);
-      expect(
-        tester
-            .widget<CbButton>(
-              find.byWidgetPredicate(
-                (w) => w is CbButton && w.tooltip == 'Next Page',
-              ),
-            )
-            .onPressed,
-        isNull,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('can load results beyond the old 1000-row limit', (tester) async {
+    repo.count = 1050;
+    await mount(tester);
+    for (var loaded = 80; loaded < repo.count; loaded += 80) {
+      await scrollNearEnd(tester);
+    }
+    expectLoaded(tester, 1050, '1050 torrents');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Details column dialog and preview use the browser controls and persist',

@@ -96,6 +96,24 @@ void main() {
           expect(inputs.enabledBorder!.borderSide.color, Colors.transparent);
           expect(inputs.focusedBorder!.borderSide.color, c.focusRing);
           expect(inputs.focusedErrorBorder!.borderSide.color, c.status.danger);
+          final icons = theme.iconButtonTheme.style!;
+          expect(icons.iconColor!.resolve({}), c.icon);
+          expect(icons.iconColor!.resolve({WidgetState.hovered}), c.icon);
+          expect(icons.iconColor!.resolve({WidgetState.selected}), c.icon);
+          expect(
+            icons.iconColor!.resolve({WidgetState.disabled}),
+            c.textDisabled,
+          );
+          expect(
+            icons.side!.resolve({WidgetState.focused})!.color,
+            c.focusRing,
+          );
+          expect(
+            icons.backgroundColor!.resolve({WidgetState.selected}),
+            CbDecorations.selectionFill(theme.cb),
+          );
+          expect(theme.popupMenuTheme.iconColor, c.icon);
+          expect(theme.popupMenuTheme.iconSize, CbSizes.iconMd);
           expect(CbDecorations.fieldEdge(c, hovered: true), Colors.transparent);
           expect(
             CbDecorations.fieldEdge(c, focused: true, error: true),
@@ -472,6 +490,58 @@ void main() {
       expect(size.width, size.height);
       expect(find.byTooltip('Close'), findsOneWidget);
     });
+
+    testWidgets('desktop neutral buttons share the toolbar icon color', (
+      tester,
+    ) async {
+      for (final brightness in Brightness.values) {
+        final theme = CbThemeBuilder.build(
+          brightness: brightness,
+          accent: Colors.teal,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Row(
+                children: [
+                  IconButton(icon: const Icon(Icons.search), onPressed: () {}),
+                  CbButton(
+                    label: 'Open',
+                    icon: Icons.folder_open,
+                    onPressed: () {},
+                  ),
+                  CbButton.icon(
+                    icon: Icons.close,
+                    tooltip: 'Close',
+                    onPressed: () {},
+                  ),
+                  CbButton(
+                    label: 'Add',
+                    icon: Icons.add,
+                    variant: CbButtonVariant.primary,
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final glyph in [Icons.search, Icons.folder_open, Icons.close]) {
+          final icon = find.byIcon(glyph);
+          final widget = tester.widget<Icon>(icon);
+          expect(
+            widget.color ?? IconTheme.of(tester.element(icon)).color,
+            theme.cb.colors.icon,
+          );
+        }
+        expect(
+          tester.widget<Icon>(find.byIcon(Icons.add)).color,
+          theme.cb.colors.accent.onBase,
+        );
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
   });
 
   group('CbExpander', () {

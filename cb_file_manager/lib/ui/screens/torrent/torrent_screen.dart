@@ -53,6 +53,8 @@ import '../../tab_manager/core/tab_manager.dart';
 import '../../tab_manager/core/tabbed_folder/tabbed_folder_drag_selection_controller.dart';
 import '../../tab_manager/core/tabbed_folder/tabbed_folder_keyboard_controller.dart';
 import '../../widgets/file_list_view_builder.dart';
+import '../../widgets/file_tree_view.dart';
+import '../../widgets/miller_columns_view.dart';
 import '../../widgets/selection_summary_tooltip.dart';
 import '../../widgets/slim_progress_bar.dart';
 import '../../controllers/file_operations_handler.dart';
@@ -125,6 +127,13 @@ class _TorrentScreenState extends State<TorrentScreen> {
     ViewMode.columns,
   };
   TorrentPage _data = const TorrentPage([], 0);
+  List<File> _listedFiles = const [];
+  Set<String> _listedPaths = {};
+  Map<String, TorrentEntry> _entriesByPath = {};
+  Map<String, String> _namesByPath = {};
+  Map<String, FileStat> _statsByPath = {};
+  Set<String> _virtualPaths = {};
+  int _tagEpoch = 0;
   String? _error;
   Future<void> _errorDialogs = Future<void>.value();
   final _queuedErrors = <String>{};
@@ -133,9 +142,12 @@ class _TorrentScreenState extends State<TorrentScreen> {
   bool _storageBusy = false;
   String _status = '', _category = '';
   bool _ready = false, _loading = true;
-  int _offset = 0;
-  static const _pageSizes = [20, 50, 80, 100, 200, 500, 1000];
-  int _pageSize = 80;
+  bool _fetching = false;
+  static const _batchSize = 80;
+  static const _loadAheadDistance = 400.0;
+  int _visibleLimit = _batchSize;
+  bool _loadMoreScheduled = false;
+  ScrollableState? _resultsScrollable;
   Timer? _debounce, _refresh;
   AppLocalizations get l => AppLocalizations.of(context)!;
   bool get _desktop =>
@@ -165,8 +177,6 @@ class _TorrentScreenState extends State<TorrentScreen> {
     _showFileTags = await defaults.getShowFileTags();
     final defaultZoom = await defaults.getGridZoomLevel();
     if (!mounted) return;
-    final savedPageSize = prefs.getInt('torrent.pageSize');
-    _pageSize = _pageSizes.contains(savedPageSize) ? savedPageSize! : 80;
     _viewMode = _viewModes.firstWhere(
       (v) => v.name == prefs.getString('torrent.viewMode'),
       orElse: () =>
@@ -208,7 +218,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
     unawaited(_service.claimEngine());
     setState(() => _ready = true);
     _checkServiceError();
-    // Opening an association must not wait for a large/filtered library page.
+    // Opening an association must not wait for the library query.
     unawaited(_load());
     _schedulePendingSources();
     if (mounted && widget.initialSource != null) {
@@ -255,9 +265,20 @@ class _TorrentScreenState extends State<TorrentScreen> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  void _resetVisibleLimit() {
+    _visibleLimit = _batchSize;
+    final scrollable = _resultsScrollable;
+    if (scrollable != null && scrollable.mounted) {
+      scrollable.position.jumpTo(0);
+    }
+  }
+
   void _queryChanged(String query) {
-    _query = query;
-    _offset = 0;
+    setState(() {
+      _query = query;
+      _loading = true;
+    });
+    _resetVisibleLimit();
     _clearSelection();
     _debounce?.cancel();
     // Immediately invalidate earlier requests, including during debounce.
@@ -279,8 +300,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
       _showSearch = false;
       _useRegex = false;
       _query = '';
-      _offset = 0;
     });
+    _resetVisibleLimit();
     unawaited(_load());
   }
 
@@ -288,8 +309,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
     setState(() {
       _sort = sort;
       _detailSort = null;
-      _offset = 0;
     });
+    _resetVisibleLimit();
     unawaited(_preferences?.setString('torrent.browserSortOption', sort.name));
     unawaited(_preferences?.remove('torrent.detailSortField'));
     unawaited(_load());
@@ -302,8 +323,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
     );
     setState(() {
       _detailSort = sort;
-      _offset = 0;
     });
+    _resetVisibleLimit();
     unawaited(_preferences?.setString('torrent.detailSortField', field));
     unawaited(
       _preferences?.setBool('torrent.detailSortAscending', sort.ascending),
@@ -379,8 +400,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
     if (!mounted || !_ready) return;
     _checkServiceError();
     setState(() {});
-    // Scan progress must not re-query/rebuild the library page every 700 ms.
-    // F5 loads its page once after import; explicit scans refresh on completion.
+    // Scan progress must not re-query the library every 700 ms.
+    // F5 and explicit scans refresh the list after importing.
     if (_service.scan.running || _importing) return;
     _scheduleRefresh();
   }
@@ -390,7 +411,13 @@ class _TorrentScreenState extends State<TorrentScreen> {
       _refresh = null;
       if (!mounted || _service.scan.running || _importing) return;
       // Download notifications must not invalidate an in-flight user search.
-      if (_loading || (_debounce?.isActive ?? false)) {
+      final scrollable = _resultsScrollable;
+      if (_loading ||
+          _fetching ||
+          (_debounce?.isActive ?? false) ||
+          (scrollable != null &&
+              scrollable.mounted &&
+              scrollable.position.isScrollingNotifier.value)) {
         _scheduleRefresh();
         return;
       }
@@ -469,44 +496,64 @@ class _TorrentScreenState extends State<TorrentScreen> {
     }
   }
 
-  Future<void> _load({bool background = false}) async {
+  Future<void> _load({bool background = false, bool append = false}) async {
     if (!_ready) return;
-    _debounce?.cancel();
-    _refresh?.cancel();
-    _refresh = null;
+    if (!append) {
+      _debounce?.cancel();
+      _refresh?.cancel();
+      _refresh = null;
+    }
     final generation = _requests.begin();
-    if (!background && mounted) setState(() => _loading = true);
+    _fetching = true;
+    if (!background && !append && mounted) setState(() => _loading = true);
+    Future<TorrentPage> queryPage(
+      int limit, {
+      int offset = 0,
+      String? expectedPrefix,
+    }) => _service.repository.page(
+      limit: limit,
+      offset: offset,
+      allowLargeResult: true,
+      expectedPrefix: expectedPrefix,
+      query: _query,
+      sort: _sort,
+      detailSort: _detailSort,
+      useRegex: _useRegex,
+      isCancelled: () => !_requests.isCurrent(generation),
+      status: _status.isEmpty ? null : _status,
+      category: _category.isEmpty ? null : _category,
+    );
     try {
-      var result = await _service.repository.page(
-        offset: _offset,
-        limit: _pageSize,
-        query: _query,
-        sort: _sort,
-        detailSort: _detailSort,
-        useRegex: _useRegex,
-        isCancelled: () => !_requests.isCurrent(generation),
-        status: _status.isEmpty ? null : _status,
-        category: _category.isEmpty ? null : _category,
-      );
-      if (!mounted || !_requests.isCurrent(generation)) return;
-      if (_offset >= result.total && _offset > 0) {
-        _offset = result.total == 0
-            ? 0
-            : ((result.total - 1) ~/ _pageSize) * _pageSize;
-        result = await _service.repository.page(
-          offset: _offset,
-          limit: _pageSize,
-          query: _query,
-          sort: _sort,
-          detailSort: _detailSort,
-          useRegex: _useRegex,
-          isCancelled: () => !_requests.isCurrent(generation),
-          status: _status.isEmpty ? null : _status,
-          category: _category.isEmpty ? null : _category,
+      final revision = _data.newestRevision;
+      TorrentPage? next;
+      if (append && revision != null) {
+        next = await _service.repository.nextNewestPage(
+          after: _data.entries.last,
+          revision: revision,
+          total: _data.total,
+          limit: _batchSize,
         );
+        if (!mounted || !_requests.isCurrent(generation)) return;
       }
+      var result =
+          next ??
+          await (append
+              ? queryPage(
+                  _batchSize,
+                  offset: _data.entries.length,
+                  expectedPrefix: _data.entries
+                      .map((entry) => entry.hash)
+                      .join(','),
+                )
+              : queryPage(_visibleLimit));
       if (!mounted || !_requests.isCurrent(generation)) return;
-      if (result.entries.isNotEmpty) {
+      final canAppend = append && result.prefixMatches;
+      if (append && !canAppend) {
+        // Active downloads and imports can reorder the previous results.
+        result = await queryPage(_visibleLimit);
+        if (!mounted || !_requests.isCurrent(generation)) return;
+      }
+      if (!append && result.entries.isNotEmpty) {
         // Native icons must not hold up the index or the refresh spinner.
         unawaited(
           Future.wait([
@@ -517,17 +564,28 @@ class _TorrentScreenState extends State<TorrentScreen> {
           }),
         );
       }
-      if (!mounted || !_requests.isCurrent(generation)) return;
+      final changedEntries = result.entries;
       setState(() {
-        _data = result;
-        _fileTags = {};
-        _drag.clearItemPositions();
+        _updateListedFiles(changedEntries, append: canAppend);
+        if (canAppend) {
+          _data = TorrentPage(
+            [..._data.entries, ...changedEntries],
+            result.total,
+            libraryTotal: result.libraryTotal,
+            newestRevision: result.newestRevision,
+          );
+        } else {
+          _data = result;
+          _fileTags = {};
+          _tagEpoch++;
+          _drag.clearItemPositions();
+        }
         _loading = false;
         _error = null;
       });
       _lastLoadError = null;
-      if (_showFileTags) unawaited(_loadPageTags(result, generation));
-      for (final entry in result.entries) {
+      if (_showFileTags) unawaited(_loadPageTags(changedEntries, _tagEpoch));
+      for (final entry in changedEntries) {
         final error = entry.status == 'error' ? entry.error : null;
         if (error == null || error.isEmpty) {
           _taskErrors.remove(entry.hash);
@@ -538,15 +596,17 @@ class _TorrentScreenState extends State<TorrentScreen> {
           }
         }
       }
-      final visiblePaths = result.entries.map(_filePath).toSet();
-      if (_remapFetchedMagnets(
-        result.entries,
-        visiblePaths,
-      ).any((path) => !visiblePaths.contains(path))) {
-        _clearSelection();
+      if (!canAppend && _selection.state.selectedCount > 0) {
+        if (_remapFetchedMagnets(
+          changedEntries,
+          _listedPaths,
+        ).any((path) => !_listedPaths.contains(path))) {
+          _clearSelection();
+        }
       }
     } catch (e, stack) {
       if (mounted && _requests.isCurrent(generation)) {
+        _fetching = false;
         setState(() {
           _error = '$e';
           _loading = false;
@@ -558,19 +618,27 @@ class _TorrentScreenState extends State<TorrentScreen> {
           }
         }
       }
+    } finally {
+      if (_requests.isCurrent(generation)) {
+        _fetching = false;
+        final scrollable = _resultsScrollable;
+        if (mounted && scrollable != null && scrollable.mounted) {
+          _scheduleLoadMore(scrollable);
+        }
+      }
     }
   }
 
-  Future<void> _loadPageTags(TorrentPage page, int generation) async {
-    final paths = page.entries
+  Future<void> _loadPageTags(List<TorrentEntry> entries, int epoch) async {
+    final paths = entries
         .map(_filePath)
         .where((path) => !path.startsWith('#torrents/'))
         .toList();
     if (paths.isEmpty) return;
     try {
       final tags = await TagManager.getTagsForFiles(paths);
-      if (mounted && _requests.isCurrent(generation) && tags.isNotEmpty) {
-        setState(() => _fileTags = tags);
+      if (mounted && _tagEpoch == epoch && tags.isNotEmpty) {
+        setState(() => _fileTags = {..._fileTags, ...tags});
       }
     } catch (error) {
       debugPrint('Failed to load torrent tags: $error');
@@ -669,89 +737,77 @@ class _TorrentScreenState extends State<TorrentScreen> {
     }
   }
 
-  /// Where the library's .torrent files live. Read-only: the Organize tool
-  /// in the toolbar changes it.
+  /// Storage and scan information in the torrent command row.
   Widget _storageBar() {
     final c = context.cbColors;
     final mode = _service.storageMode;
-    final folder = _service.libraryDirectory;
-    final body = CbTypography.body;
-    final primary = Theme.of(context).colorScheme.primary;
-    final Widget location;
-    if (mode == 'index') {
-      location = Text(
-        l.torrentStorageInPlace,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: body.copyWith(color: c.textPrimary),
-      );
-    } else if (folder == null) {
-      location = Text(
-        l.torrentNoStorage,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: body.copyWith(color: c.status.warning),
-      );
-    } else {
-      location = Flexible(
-        child: CbTooltip(
-          message: '${l.openFolder}\n$folder',
-          child: InkWell(
-            key: const ValueKey('torrent-storage-folder'),
-            borderRadius: BorderRadius.circular(CbRadii.xs),
-            onTap: () => _run(() async {
-              await OpenFilex.open(folder);
-            }),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: CbSpacing.xs),
-              child: Text(
-                folder,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: body.copyWith(
-                  color: primary,
-                  decoration: TextDecoration.underline,
-                  decorationColor: primary,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    return Padding(
-      key: const ValueKey('torrent-storage-bar'),
-      padding: const EdgeInsets.fromLTRB(
-        CbSpacing.lg,
-        0,
-        CbSpacing.lg,
-        CbSpacing.sm,
+    final folder = mode == 'index' ? null : _service.libraryDirectory;
+    final modeLabel = l.torrentStorageMode(mode);
+    final location =
+        folder ?? (mode == 'index' ? modeLabel : l.torrentNoStorage);
+    final scan = _service.scan;
+    final showScan = scan.running || scan.imported > 0 || scan.failed > 0;
+    final style = CbTypography.caption.copyWith(color: c.textSecondary);
+    final linkColor = Theme.of(context).colorScheme.primary;
+    final locationLabel = Text(
+      location,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style.copyWith(
+        color: folder != null
+            ? linkColor
+            : mode != 'index'
+            ? c.status.warning
+            : null,
+        decoration: folder != null ? TextDecoration.underline : null,
+        decorationColor: linkColor,
       ),
+    );
+    return SizedBox(
+      key: const ValueKey('torrent-storage-bar'),
+      width: showScan ? 330 : (folder == null && mode == 'index' ? 120 : 220),
       child: Row(
         spacing: CbSpacing.sm,
         children: [
           Icon(
             PhosphorIconsLight.folderSimple,
-            size: CbSizes.iconMd,
+            size: CbSizes.iconSm,
             color: c.textSecondary,
           ),
-          Flexible(
-            child: Text(
-              l.torrentStorageLocation,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: body.copyWith(color: c.textSecondary),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: CbTooltip(
+                message: folder == null ? location : '$modeLabel\n$folder',
+                child: folder == null
+                    ? locationLabel
+                    : InkWell(
+                        key: const ValueKey('torrent-storage-folder'),
+                        borderRadius: BorderRadius.circular(CbRadii.xs),
+                        onTap: () => _run(() async {
+                          await OpenFilex.open(folder);
+                        }),
+                        child: locationLabel,
+                      ),
+              ),
             ),
           ),
-          if (location is Flexible) location else Flexible(child: location),
-          if (mode != 'index')
-            Flexible(
-              child: Text(
-                '· ${l.torrentStorageMode(mode)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: body.copyWith(color: c.textSecondary),
-              ),
+          if (showScan) Expanded(flex: 2, child: _scanProgress(scan)),
+          if (scan.running)
+            CbButton.icon(
+              icon: PhosphorIconsLight.x,
+              tooltip: l.cancel,
+              size: CbButtonSize.sm,
+              onPressed: _service.cancelScan,
+            ),
+          if (scan.failed > 0)
+            CbButton.icon(
+              icon: PhosphorIconsLight.warning,
+              tooltip: l.torrentScanLog,
+              size: CbButtonSize.sm,
+              onPressed: () => _run(() async {
+                await OpenFilex.open(_service.scanLogPath);
+              }),
             ),
         ],
       ),
@@ -819,9 +875,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
         _category.isEmpty &&
         _sort == SortOption.dateDesc &&
         _detailSort == null;
-    if (showNewest) setState(() => _offset = 0);
-    // Refresh the full library, retaining explicit searches/filters. In the
-    // default newest-first view, return to the first page to show new imports.
+    // In the default newest-first view, scroll to the new import.
     final loaded = _load().then((_) {
       if (mounted && showNewest && _scroll.hasClients) _scroll.jumpTo(0);
     });
@@ -840,8 +894,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
     }
   }
 
-  /// A new row on screen speaks for itself. Only when search, filters or
-  /// paging hide it, the app's standard toast offers to jump to it.
+  /// Offer to reveal a row outside the loaded results.
   void _announceIfHidden(TorrentEntry entry) {
     if (!mounted || _data.entries.any((item) => item.hash == entry.hash)) {
       return;
@@ -931,7 +984,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
       _category = '';
       _sort = SortOption.dateDesc;
       _detailSort = null;
-      _offset = rank ~/ _pageSize * _pageSize;
+      _visibleLimit = (rank ~/ _batchSize + 1) * _batchSize;
     });
     _clearSelection();
     await _load();
@@ -1304,23 +1357,36 @@ class _TorrentScreenState extends State<TorrentScreen> {
     unawaited(_preferences?.setBool('torrent.filesPane', _filesPaneVisible));
   }
 
-  TorrentEntry? _entryForPath(String path) {
-    for (final entry in _data.entries) {
-      if (_filePath(entry) == path) return entry;
+  void _updateListedFiles(List<TorrentEntry> entries, {required bool append}) {
+    if (!append) {
+      _listedPaths = {};
+      _entriesByPath = {};
+      _namesByPath = {};
+      _statsByPath = {};
+      _virtualPaths = {};
     }
-    return null;
+    final files = <File>[if (append) ..._listedFiles];
+    for (final entry in entries) {
+      final path = _filePath(entry);
+      files.add(File(path));
+      _listedPaths.add(path);
+      _entriesByPath.putIfAbsent(path, () => entry);
+      _namesByPath[path] = entry.name;
+      _statsByPath[path] = _TorrentFileStat(entry);
+      if (entry.torrentPath.isEmpty) _virtualPaths.add(path);
+    }
+    _listedFiles = files;
   }
+
+  TorrentEntry? _entryForPath(String path) => _entriesByPath[path];
 
   FolderListState _folderState() => FolderListState(
     '#torrents',
-    files: [for (final entry in _data.entries) File(_filePath(entry))],
+    files: _listedFiles,
     viewMode: _viewMode,
     sortOption: _sort,
     gridZoomLevel: _zoom,
-    fileStatsCache: {
-      for (final entry in _data.entries)
-        _filePath(entry): _TorrentFileStat(entry),
-    },
+    fileStatsCache: _statsByPath,
     fileTags: _fileTags,
   );
 
@@ -1331,7 +1397,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
 
   void _selectAll() => _selection.add(
     SelectAll(
-      allFilePaths: _data.entries.map(_filePath).toList(),
+      allFilePaths: _listedFiles.map((file) => file.path).toList(),
       allFolderPaths: const [],
     ),
   );
@@ -1362,7 +1428,9 @@ class _TorrentScreenState extends State<TorrentScreen> {
       shiftSelect: shiftSelect,
       previousSelectedPath: previous,
     );
-    final paths = _data.entries.map(_filePath).toList();
+    final paths = shiftSelect
+        ? _listedFiles.map((file) => file.path).toList()
+        : const <String>[];
     // Like Explorer, Shift+click spans from the anchor (the last plain or
     // Ctrl pick), not from the previous Shift+click.
     final anchor = [
@@ -1413,7 +1481,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
 
   List<FileDetailsColumn> get _detailsColumns => TorrentDetailsColumns.build(
     l: l,
-    entries: {for (final e in _data.entries) _filePath(e): e},
+    entries: _entriesByPath,
     visible: _torrentColumns,
     formatSize: _size,
     onSort: _setDetailSort,
@@ -1692,25 +1760,43 @@ class _TorrentScreenState extends State<TorrentScreen> {
     onSearchWithOptions: (query, regex) {
       _query = query;
       _useRegex = regex;
-      _offset = 0;
+      _resetVisibleLimit();
       unawaited(_load());
     },
   );
 
   List<Widget> _browserActions(List<Widget> actions, double width) {
-    final materialActions = actions
+    final orderedActions = _desktop
+        ? [
+            actions.first,
+            _filterMenu(),
+            actions[1],
+            _filesPaneAction(),
+            ...actions.skip(2),
+          ]
+        : actions;
+    final materialActions = orderedActions
         .map(
           (action) => Material(type: MaterialType.transparency, child: action),
         )
         .toList();
     if (width >= 760) return materialActions;
+    final pinned = _desktop ? 2 : 0;
+    final actionWidth = width * (_showSearch ? 0.36 : 0.55);
+    final scrollWidth = actionWidth - pinned * CbSizes.controlLg;
     return [
+      ...materialActions.take(pinned),
       SizedBox(
-        width: width * (_showSearch ? 0.36 : 0.55),
+        width: _desktop && scrollWidth < CbSizes.controlLg
+            ? CbSizes.controlLg
+            : scrollWidth,
         child: SingleChildScrollView(
           controller: _browserActionsScroll,
           scrollDirection: Axis.horizontal,
-          child: Row(mainAxisSize: MainAxisSize.min, children: materialActions),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: materialActions.skip(pinned).toList(),
+          ),
         ),
       ),
     ];
@@ -1720,76 +1806,98 @@ class _TorrentScreenState extends State<TorrentScreen> {
     height: 48,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: CbSpacing.md),
-      child: Scrollbar(
-        controller: _toolbarScroll,
-        thumbVisibility: true,
-        interactive: true,
-        scrollbarOrientation: ScrollbarOrientation.bottom,
-        child: SingleChildScrollView(
-          key: const ValueKey('torrent-toolbar'),
-          controller: _toolbarScroll,
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _importMenu(),
-              const SizedBox(width: CbSpacing.sm),
-              CbButton(
-                key: const ValueKey('torrent-scan-folder-action'),
-                label: l.torrentScanFolder,
-                icon: PhosphorIconsLight.folder,
-                onPressed: !_ready || _service.scan.running
+      child: Row(
+        spacing: CbSpacing.md,
+        children: [
+          if (_ready)
+            Text(
+              l.torrentLibraryCount(
+                _data.libraryTotal,
+                matching: _data.total == _data.libraryTotal
                     ? null
-                    : _scanFolder,
+                    : _data.total,
               ),
-              if (_desktop) ...[
-                const SizedBox(width: CbSpacing.sm),
-                CbButton(
-                  key: const ValueKey('torrent-add-link-action'),
-                  label: l.torrentAddLink,
-                  icon: PhosphorIconsLight.link,
-                  onPressed: !_ready ? null : _addLink,
-                ),
-                const SizedBox(width: CbSpacing.sm),
-                CbButton(
-                  label: l.torrentScanSystem,
-                  icon: PhosphorIconsLight.hardDrives,
-                  onPressed: !_ready || _service.scan.running
-                      ? null
-                      : _scanSystem,
-                ),
-              ],
-              const SizedBox(width: CbSpacing.sm),
-              CbButton(
-                key: const ValueKey('torrent-organize-action'),
-                label: l.torrentOrganize,
-                icon: PhosphorIconsLight.folders,
-                onPressed: !_ready || _service.scan.running || _storageBusy
-                    ? null
-                    : () => unawaited(_openOrganizeTool()),
+              key: const ValueKey('torrent-library-count'),
+              maxLines: 1,
+              style: CbTypography.caption.copyWith(
+                color: context.cbColors.textPrimary,
               ),
-              _filterMenu(),
-              CbButton.icon(
-                key: const ValueKey('torrent-files-pane-toggle'),
-                icon: PhosphorIconsLight.listBullets,
-                tooltip: l.torrentToggleFiles,
-                variant: _filesPaneVisible
-                    ? CbButtonVariant.secondary
-                    : CbButtonVariant.ghost,
-                onPressed: !_ready ? null : _toggleFilesPane,
-              ),
-              CbButton.icon(
-                key: const ValueKey('torrent-settings-action'),
-                icon: PhosphorIconsLight.gear,
-                tooltip: l.settings,
-                onPressed: !_ready ? null : () => unawaited(_openSettings()),
-              ),
-            ],
-          ),
-        ),
+            ),
+          Expanded(child: _torrentCommands()),
+        ],
       ),
     ),
   );
+
+  Widget _torrentCommands() => Scrollbar(
+    controller: _toolbarScroll,
+    thumbVisibility: true,
+    interactive: true,
+    scrollbarOrientation: ScrollbarOrientation.bottom,
+    child: SingleChildScrollView(
+      key: const ValueKey('torrent-toolbar'),
+      controller: _toolbarScroll,
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _importMenu(),
+          if (!_desktop) ...[
+            const SizedBox(width: CbSpacing.sm),
+            CbButton(
+              key: const ValueKey('torrent-scan-folder-action'),
+              label: l.torrentScanFolder,
+              icon: PhosphorIconsLight.folder,
+              onPressed: !_ready || _service.scan.running ? null : _scanFolder,
+            ),
+          ] else ...[
+            const SizedBox(width: CbSpacing.sm),
+            CbButton(
+              key: const ValueKey('torrent-add-link-action'),
+              label: l.torrentAddLink,
+              icon: PhosphorIconsLight.link,
+              onPressed: !_ready ? null : _addLink,
+            ),
+          ],
+          const SizedBox(width: CbSpacing.sm),
+          CbButton(
+            key: const ValueKey('torrent-organize-action'),
+            label: l.torrentOrganize,
+            icon: PhosphorIconsLight.folders,
+            onPressed: !_ready || _service.scan.running || _storageBusy
+                ? null
+                : () => unawaited(_openOrganizeTool()),
+          ),
+          if (!_desktop) ...[_filterMenu(), _filesPaneAction()],
+          CbButton.icon(
+            key: const ValueKey('torrent-settings-action'),
+            icon: PhosphorIconsLight.gear,
+            tooltip: l.settings,
+            onPressed: !_ready ? null : () => unawaited(_openSettings()),
+          ),
+          if (_ready) ...[const SizedBox(width: CbSpacing.md), _storageBar()],
+        ],
+      ),
+    ),
+  );
+
+  Widget _filesPaneAction() => _desktop
+      ? IconButton(
+          key: const ValueKey('torrent-files-pane-toggle'),
+          icon: const Icon(PhosphorIconsLight.listBullets),
+          tooltip: l.torrentToggleFiles,
+          isSelected: _filesPaneVisible,
+          onPressed: !_ready ? null : _toggleFilesPane,
+        )
+      : CbButton.icon(
+          key: const ValueKey('torrent-files-pane-toggle'),
+          icon: PhosphorIconsLight.listBullets,
+          tooltip: l.torrentToggleFiles,
+          variant: _filesPaneVisible
+              ? CbButtonVariant.secondary
+              : CbButtonVariant.ghost,
+          onPressed: !_ready ? null : _toggleFilesPane,
+        );
 
   Widget _importMenu() => Material(
     type: MaterialType.transparency,
@@ -1818,6 +1926,18 @@ class _TorrentScreenState extends State<TorrentScreen> {
           child: Text(l.torrentImport),
         ),
         if (_desktop) ...[
+          MenuItemButton(
+            key: const ValueKey('torrent-scan-folder-action'),
+            leadingIcon: const Icon(PhosphorIconsLight.folder),
+            onPressed: _scanFolder,
+            child: Text(l.torrentScanFolder),
+          ),
+          MenuItemButton(
+            key: const ValueKey('torrent-scan-system-action'),
+            leadingIcon: const Icon(PhosphorIconsLight.hardDrives),
+            onPressed: _scanSystem,
+            child: Text(l.torrentScanSystem),
+          ),
           const Divider(height: 1),
           if (Platform.isWindows)
             MenuItemButton(
@@ -1841,13 +1961,18 @@ class _TorrentScreenState extends State<TorrentScreen> {
     ),
   );
 
+  bool get _hasFilters => _status.isNotEmpty || _category.isNotEmpty;
+
   Widget _filterMenu() => PopupMenuButton<String>(
     popUpAnimationStyle: CbPopoverTransition.menuStyleOf(context),
     key: const ValueKey('torrent-filter-menu'),
     tooltip: l.torrentColumn('filters'),
+    style: _desktop && _hasFilters
+        ? CbToolbarIconTheme.activeMenuStyle(context)
+        : null,
     icon: Icon(
       PhosphorIconsLight.funnel,
-      color: _status.isNotEmpty || _category.isNotEmpty
+      color: !_desktop && _hasFilters
           ? Theme.of(context).colorScheme.primary
           : null,
     ),
@@ -1880,8 +2005,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
       setState(() {
         if (value.startsWith('status:')) _status = value.substring(7);
         if (value.startsWith('category:')) _category = value.substring(9);
-        _offset = 0;
       });
+      _resetVisibleLimit();
       unawaited(_load());
     },
   );
@@ -1925,13 +2050,8 @@ class _TorrentScreenState extends State<TorrentScreen> {
             hasCustomSort: _detailSort != null,
             allowedBaseSortOptions: TorrentRepository.sortOptions,
             child: FileEntryPresentation(
-              virtualPaths: {
-                for (final entry in _data.entries)
-                  if (entry.torrentPath.isEmpty) _filePath(entry),
-              },
-              names: {
-                for (final entry in _data.entries) _filePath(entry): entry.name,
-              },
+              virtualPaths: _virtualPaths,
+              names: _namesByPath,
               child: FileContextMenuExtension(
                 sections: _torrentMenuSections,
                 allowPaste: false,
@@ -1939,16 +2059,14 @@ class _TorrentScreenState extends State<TorrentScreen> {
                 onOpen: (file) => _activateFile(file),
                 child: BrowserLikeFileSurface(
                   selectionState: selection,
-                  selectionTotalSize: _data.entries
-                      .where(
-                        (entry) => selection.selectedFilePaths.contains(
-                          _filePath(entry),
-                        ),
-                      )
-                      .fold<int>(0, (total, entry) => total + entry.totalBytes),
+                  selectionTotalSize: selection.selectedFilePaths.fold<int>(
+                    0,
+                    (total, path) =>
+                        total + (_entriesByPath[path]?.totalBytes ?? 0),
+                  ),
                   viewMode: _viewMode,
                   isDesktop: _desktop,
-                  visiblePaths: state.files.map((file) => file.path),
+                  visiblePaths: _listedPaths,
                   onClearSelection: _clearSelection,
                   showRemoveTagsDialog: (_) {},
                   showManageAllTagsDialog: (_) {},
@@ -2001,17 +2119,11 @@ class _TorrentScreenState extends State<TorrentScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _torrentToolbar(),
-                          if (_ready) _storageBar(),
                           if (!_desktop)
                             Padding(
                               padding: const EdgeInsets.all(12),
                               child: Text(l.torrentDesktopOnly),
                             ),
-                          if (_ready &&
-                              (_service.scan.running ||
-                                  _service.scan.visited > 0 ||
-                                  _service.scan.failed > 0))
-                            _scanProgress(),
                           if (_error != null ||
                               _ready && _service.lastError != null)
                             Padding(
@@ -2037,11 +2149,15 @@ class _TorrentScreenState extends State<TorrentScreen> {
                                     ),
                                   )
                                 else
-                                  _fileBrowser(
-                                    context,
-                                    state,
-                                    selection,
-                                    keyboard,
+                                  NotificationListener<Notification>(
+                                    key: const ValueKey('torrent-file-browser'),
+                                    onNotification: _onBrowserScroll,
+                                    child: _fileBrowser(
+                                      context,
+                                      state,
+                                      selection,
+                                      keyboard,
+                                    ),
                                   ),
                                 if (_loading ||
                                     _importing ||
@@ -2085,18 +2201,9 @@ class _TorrentScreenState extends State<TorrentScreen> {
                               formatSize: _size,
                               canFetchMetadata: _desktop,
                             ),
-                          if (_ready)
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                CbSpacing.md,
-                                CbSpacing.md,
-                                CbSpacing.md,
-                                CbSpacing.md +
-                                    (_desktop && selection.isSelectionMode
-                                        ? SelectionSummaryTooltip.height
-                                        : 0),
-                              ),
-                              child: _pagination(),
+                          if (_desktop && selection.isSelectionMode)
+                            const SizedBox(
+                              height: SelectionSummaryTooltip.height,
                             ),
                         ],
                       ),
@@ -2111,127 +2218,79 @@ class _TorrentScreenState extends State<TorrentScreen> {
     ),
   );
 
-  void _changePage(int delta) {
-    _offset += delta;
-    _clearSelection();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    unawaited(_load());
+  bool get _canLoadMore =>
+      !_loading &&
+      !_fetching &&
+      _lastLoadError == null &&
+      _data.entries.length < _data.total;
+
+  bool _onBrowserScroll(Notification notification) {
+    final origin = switch (notification) {
+      ScrollUpdateNotification(:final context) => context,
+      ScrollMetricsNotification(:final context) => context,
+      _ => null,
+    };
+    if (origin == null) return false;
+    final scrollable = Scrollable.maybeOf(origin);
+    if (scrollable == null) return false;
+    final position = scrollable.position;
+    // Tree and columns have their own scrollables. Ignore the preview pane
+    // and any other scrollable that does not contain the torrent results.
+    if (!_scroll.positions.contains(position) &&
+        (position.axis != Axis.vertical ||
+            (origin.findAncestorWidgetOfExactType<FileTreeView>() == null &&
+                origin.findAncestorWidgetOfExactType<MillerColumnsView>() ==
+                    null))) {
+      return false;
+    }
+    _resultsScrollable = scrollable;
+    if (notification is ScrollUpdateNotification && _refresh != null) {
+      _refresh!.cancel();
+      _refresh = null;
+      _scheduleRefresh();
+    }
+    _scheduleLoadMore(scrollable);
+    return false;
   }
 
-  void _changePageSize(int value) {
-    if (!_pageSizes.contains(value) || value == _pageSize) return;
-    setState(() {
-      _pageSize = value;
-      _offset = 0;
+  void _scheduleLoadMore(ScrollableState scrollable) {
+    final position = scrollable.position;
+    if (_loadMoreScheduled ||
+        !_canLoadMore ||
+        !position.hasContentDimensions ||
+        position.extentAfter > _loadAheadDistance) {
+      return;
+    }
+
+    _loadMoreScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMoreScheduled = false;
+      if (!mounted || !scrollable.mounted || !_canLoadMore) return;
+      if (scrollable.position.extentAfter > _loadAheadDistance) return;
+      _visibleLimit = _data.entries.length + _batchSize;
+      unawaited(_load(append: true));
     });
-    _clearSelection();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    unawaited(_preferences?.setInt('torrent.pageSize', value));
-    unawaited(_load());
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  Widget _pagination() => LayoutBuilder(
-    builder: (context, constraints) {
-      final sizePicker = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(l.torrentFilesPerPage),
-          const SizedBox(width: CbSpacing.sm),
-          CbSelect<int>(
-            key: const ValueKey('torrent-page-size'),
-            value: _pageSize,
-            tooltip: l.torrentFilesPerPage,
-            size: CbSelectSize.sm,
-            width: 104,
-            items: [
-              for (final size in _pageSizes)
-                CbSelectItem(value: size, label: '$size'),
-            ],
-            onChanged: _loading ? null : _changePageSize,
-          ),
-        ],
-      );
-      final navigation = Row(
-        children: [
-          Expanded(
-            child: Text(
-              l.torrentPageSummary(
-                _data.total == 0 ? 0 : _offset + 1,
-                _offset + _data.entries.length,
-                _data.total,
-              ),
-            ),
-          ),
-          CbButton.icon(
-            icon: PhosphorIconsLight.caretLeft,
-            tooltip: l.previousPage,
-            onPressed: _offset == 0 || _loading
-                ? null
-                : () => _changePage(-_pageSize),
-          ),
-          CbButton.icon(
-            icon: PhosphorIconsLight.caretRight,
-            tooltip: l.nextPage,
-            onPressed: _offset + _pageSize >= _data.total || _loading
-                ? null
-                : () => _changePage(_pageSize),
-          ),
-        ],
-      );
-      if (constraints.maxWidth < 560) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: CbSpacing.sm,
-          children: [sizePicker, navigation],
-        );
-      }
-      return Row(
-        children: [
-          sizePicker,
-          const SizedBox(width: CbSpacing.xl),
-          Expanded(child: navigation),
-        ],
-      );
-    },
-  );
-
-  Widget _scanProgress() {
-    final scan = _service.scan;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l.torrentScanSummary(
-              scan.visited,
-              scan.imported,
-              scan.duplicates,
-              scan.failed,
-            ),
-          ),
-          if (scan.running)
-            Text(
-              scan.currentPath,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          Wrap(
-            spacing: 8,
-            children: [
-              if (scan.running)
-                CbButton(label: l.cancel, onPressed: _service.cancelScan),
-              if (scan.failed > 0)
-                CbButton(
-                  label: l.torrentScanLog,
-                  onPressed: () => _run(() async {
-                    await OpenFilex.open(_service.scanLogPath);
-                  }),
-                ),
-            ],
-          ),
-        ],
+  Widget _scanProgress(TorrentScanProgress scan) {
+    final summary = l.torrentScanSummary(
+      scan.visited,
+      scan.imported,
+      scan.duplicates,
+      scan.failed,
+    );
+    return CbTooltip(
+      message: scan.running && scan.currentPath.isNotEmpty
+          ? '$summary\n${scan.currentPath}'
+          : summary,
+      child: Text(
+        summary,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: CbTypography.caption.copyWith(
+          color: context.cbColors.textSecondary,
+        ),
       ),
     );
   }

@@ -11,6 +11,8 @@ import 'package:cb_file_manager/design_system/fluent_chrome_surface.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_panel_reveal.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_loading_text.dart';
 import 'package:cb_file_manager/design_system/cb_tokens.dart';
+import 'package:cb_file_manager/design_system/primitives/cb_decorations.dart';
+import 'package:cb_file_manager/design_system/tokens/cb_geometry_tokens.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:cb_file_manager/config/translation_helper.dart';
 import 'package:cb_file_manager/ui/widgets/operation_activity.dart';
@@ -257,6 +259,8 @@ class _StatusCenterToolbarButtonState extends State<StatusCenterToolbarButton>
         _controller.entries.isNotEmpty ||
         AppUpdateStatusCard.isVisible(_updates);
     final hasUnread = unseenCount > 0;
+    final active = _panelOpen || hasUnread || runningCount > 0;
+    final desktop = CbDecorations.desktop;
 
     return Padding(
       padding: const EdgeInsets.only(right: 4.0),
@@ -302,17 +306,25 @@ class _StatusCenterToolbarButtonState extends State<StatusCenterToolbarButton>
                 hasWork
                     ? PhosphorIconsLight.bellRinging
                     : PhosphorIconsLight.bell,
-                color: hasUnread || runningCount > 0
+                color: desktop
+                    ? context.cbColors.icon
+                    : hasUnread || runningCount > 0
                     ? theme.colorScheme.primary
                     : theme.colorScheme.onSurfaceVariant,
-                size: 20,
+                size: desktop ? CbSizes.iconMd : 20,
               ),
               style: IconButton.styleFrom(
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16.0),
+                  borderRadius: desktop
+                      ? CbRadii.buttonAll
+                      : BorderRadius.circular(16.0),
                 ),
-                backgroundColor: _panelOpen || hasUnread || runningCount > 0
-                    ? theme.colorScheme.primary.withValues(alpha: 0.10)
+                backgroundColor: active
+                    ? desktop
+                          ? CbDecorations.selectionFill(context.cb)
+                          : theme.colorScheme.primary.withValues(alpha: 0.10)
+                    : desktop
+                    ? null
                     : Colors.transparent,
               ),
               onPressed: _openStatusCenter,

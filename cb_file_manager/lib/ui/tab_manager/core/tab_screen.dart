@@ -35,6 +35,8 @@ import 'package:cb_file_manager/ui/screens/system_screen_router.dart'; // Import
 import 'package:cb_file_manager/helpers/files/archive_path_utils.dart';
 import 'package:cb_file_manager/ui/components/common/app_toast.dart';
 import 'package:cb_file_manager/design_system/primitives/cb_dialog.dart';
+import 'package:cb_file_manager/design_system/cb_tokens.dart';
+import 'package:cb_file_manager/design_system/primitives/cb_decorations.dart';
 import 'package:cb_file_manager/design_system/fluent_chrome_surface.dart';
 import 'package:cb_file_manager/design_system/fluent_surface_tokens.dart';
 import 'package:cb_file_manager/design_system/tokens/cb_geometry_tokens.dart';
@@ -496,6 +498,15 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
     final theme = Theme.of(context);
     final isDarkMode = theme.brightness == Brightness.dark;
     final tooltip = MaterialLocalizations.of(context).openAppDrawerTooltip;
+    final icon = Icon(
+      PhosphorIconsLight.list,
+      color: _isDesktop
+          ? context.cbColors.icon
+          : isDarkMode
+          ? Colors.white.withValues(alpha: 0.9)
+          : theme.colorScheme.onSurface,
+      size: _isDesktop ? CbSizes.iconMd : 20,
+    );
     void onPressed() {
       _scaffoldKey.currentState?.openDrawer();
     }
@@ -504,21 +515,10 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
       return CbFluentTooltip(
         message: tooltip,
         child: fluent.IconButton(
-          icon: Icon(
-            PhosphorIconsLight.list,
-            color: isDarkMode
-                ? Colors.white.withValues(alpha: 0.9)
-                : theme.colorScheme.onSurface,
-            size: 20,
-          ),
-          style: fluent.ButtonStyle(
-            shape: const WidgetStatePropertyAll(
+          icon: icon,
+          style: const fluent.ButtonStyle(
+            shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
-            ),
-            backgroundColor: WidgetStatePropertyAll(
-              isDarkMode
-                  ? Colors.white.withValues(alpha: 0.04)
-                  : theme.colorScheme.onSurface.withValues(alpha: 0.05),
             ),
           ),
           iconButtonMode: fluent.IconButtonMode.small,
@@ -530,16 +530,12 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
     return Tooltip(
       message: tooltip,
       child: IconButton(
-        icon: Icon(
-          PhosphorIconsLight.list,
-          color: isDarkMode
-              ? Colors.white.withValues(alpha: 0.9)
-              : theme.colorScheme.onSurface,
-          size: 20,
-        ),
+        icon: icon,
         style: IconButton.styleFrom(
           shape: const RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
-          backgroundColor: isDarkMode
+          backgroundColor: _isDesktop
+              ? null
+              : isDarkMode
               ? Colors.white.withValues(alpha: 0.04)
               : theme.colorScheme.onSurface.withValues(alpha: 0.05),
         ),
@@ -554,25 +550,37 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
     required VoidCallback onPressed,
   }) {
     final theme = Theme.of(context);
-    final iconColor = isOpen
+    final iconColor = _isDesktop
+        ? context.cbColors.icon
+        : isOpen
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurfaceVariant;
+    final icon = Icon(
+      PhosphorIconsLight.sparkle,
+      color: iconColor,
+      size: _isDesktop ? CbSizes.iconMd : 20,
+    );
+    final background = isOpen
+        ? _isDesktop
+              ? CbDecorations.selectionFill(context.cb)
+              : theme.colorScheme.primary.withValues(alpha: 0.12)
+        : _isDesktop
+        ? null
+        : Colors.transparent;
     final tooltip = context.tr.cbAgent;
 
     if (_useFluentDesktopShell) {
       return CbFluentTooltip(
         message: tooltip,
         child: fluent.IconButton(
-          icon: Icon(PhosphorIconsLight.sparkle, color: iconColor, size: 20),
+          icon: icon,
           style: fluent.ButtonStyle(
             shape: const WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
             ),
-            backgroundColor: WidgetStatePropertyAll(
-              isOpen
-                  ? theme.colorScheme.primary.withValues(alpha: 0.12)
-                  : Colors.transparent,
-            ),
+            backgroundColor: background == null
+                ? null
+                : WidgetStatePropertyAll(background),
           ),
           iconButtonMode: fluent.IconButtonMode.small,
           onPressed: onPressed,
@@ -583,12 +591,10 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
     return Tooltip(
       message: tooltip,
       child: IconButton(
-        icon: Icon(PhosphorIconsLight.sparkle, color: iconColor, size: 20),
+        icon: icon,
         style: IconButton.styleFrom(
           shape: const RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
-          backgroundColor: isOpen
-              ? theme.colorScheme.primary.withValues(alpha: 0.12)
-              : Colors.transparent,
+          backgroundColor: background,
         ),
         onPressed: onPressed,
       ),
@@ -598,13 +604,15 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
   Widget _buildTabOptionsButton(BuildContext context) {
     final theme = Theme.of(context);
     const tooltip = 'Tab options';
-    final backgroundColor = theme.colorScheme.primary.withValues(
-      alpha: theme.brightness == Brightness.dark ? 0.06 : 0.07,
-    );
+    final backgroundColor = _isDesktop
+        ? null
+        : theme.colorScheme.primary.withValues(
+            alpha: theme.brightness == Brightness.dark ? 0.06 : 0.07,
+          );
     final icon = Icon(
       PhosphorIconsLight.dotsThree,
-      color: theme.colorScheme.primary,
-      size: 22,
+      color: _isDesktop ? context.cbColors.icon : theme.colorScheme.primary,
+      size: _isDesktop ? CbSizes.iconMd : 22,
     );
     void onPressed() {
       _showTabOptions(context);
@@ -619,7 +627,9 @@ class _TabScreenState extends State<TabScreen> with TickerProviderStateMixin {
             shape: const WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: CbRadii.buttonAll),
             ),
-            backgroundColor: WidgetStatePropertyAll(backgroundColor),
+            backgroundColor: backgroundColor == null
+                ? null
+                : WidgetStatePropertyAll(backgroundColor),
           ),
           iconButtonMode: fluent.IconButtonMode.small,
           onPressed: onPressed,
