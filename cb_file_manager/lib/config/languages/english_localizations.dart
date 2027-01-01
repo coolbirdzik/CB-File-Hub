@@ -7160,7 +7160,8 @@ class EnglishLocalizations implements AppLocalizations {
   @override
   String subtitleBatchFailureTitle(String kind) => switch (kind) {
     'slowRead' => 'File reads too slow',
-    'fileMissing' => 'File not found',
+    'fileMissing' => 'Source video not found',
+    'outputPathTooLong' => 'SRT filename or path is too long',
     'unreadable' => 'Cannot read the audio',
     'noAudio' => 'No audio track',
     'language' => 'Language not recognized',
@@ -7169,6 +7170,7 @@ class EnglishLocalizations implements AppLocalizations {
     'runtimeMissing' => 'Subtitle runtime missing',
     'runtimeCrashed' => 'Subtitle worker stopped',
     'stalledIdle' => 'Stuck before the end',
+    'timelineInvalid' => '100% reached but subtitle timing is invalid',
     'stalledSlow' => 'No progress for 10 minutes',
     'unknown' => 'Unknown error',
     _ => 'Unknown error',
@@ -7178,7 +7180,9 @@ class EnglishLocalizations implements AppLocalizations {
     'slowRead' =>
       'Reading this part of the file took too long: a busy drive, or a large file that is slow to seek. New failures are retried automatically; press Retry.',
     'fileMissing' =>
-      'The file was moved, renamed or deleted, or its drive is not connected.',
+      'The video could not be found at the saved location. It may have been moved, renamed or deleted, or its drive may be disconnected.',
+    'outputPathTooLong' =>
+      'The subtitles were generated, but Windows could not write the SRT because its filename or path was too long.',
     'unreadable' =>
       'The file is damaged or uses an audio format that is not supported.',
     'noAudio' => 'This video has no audio track to recognize.',
@@ -7193,6 +7197,8 @@ class EnglishLocalizations implements AppLocalizations {
       'Usually RAM or VRAM ran out, or the GPU was overloaded. It was retried automatically; run fewer videos at once.',
     'stalledIdle' =>
       'The rest of the video was never scheduled. Retry: the finished part is kept.',
+    'timelineInvalid' =>
+      'The app could not verify continuous processing from 0 ms to the end of the video. A negative start time or a gap can stop SRT export at 100%.',
     'stalledSlow' =>
       'The computer is overloaded (a game or another app is using the GPU). Retry when it is less busy.',
     'unknown' => 'See the technical details below.',

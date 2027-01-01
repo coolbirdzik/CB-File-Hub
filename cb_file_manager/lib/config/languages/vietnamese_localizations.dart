@@ -7145,7 +7145,8 @@ class VietnameseLocalizations implements AppLocalizations {
   @override
   String subtitleBatchFailureTitle(String kind) => switch (kind) {
     'slowRead' => 'Đọc file quá chậm',
-    'fileMissing' => 'Không tìm thấy file',
+    'fileMissing' => 'Không tìm thấy video nguồn',
+    'outputPathTooLong' => 'Tên hoặc đường dẫn file SRT quá dài',
     'unreadable' => 'Không đọc được âm thanh',
     'noAudio' => 'Video không có âm thanh',
     'language' => 'Không nhận ra ngôn ngữ',
@@ -7154,6 +7155,7 @@ class VietnameseLocalizations implements AppLocalizations {
     'runtimeMissing' => 'Thiếu bộ xử lý phụ đề',
     'runtimeCrashed' => 'Bộ xử lý phụ đề bị dừng',
     'stalledIdle' => 'Bị kẹt trước khi xong',
+    'timelineInvalid' => 'Đạt 100% nhưng mốc thời gian chưa hợp lệ',
     'stalledSlow' => 'Không tiến triển trong 10 phút',
     'unknown' => 'Lỗi không xác định',
     _ => 'Lỗi không xác định',
@@ -7163,7 +7165,9 @@ class VietnameseLocalizations implements AppLocalizations {
     'slowRead' =>
       'Đọc đoạn này của file mất quá lâu: ổ đĩa đang bận, hoặc file lớn khó tua tới. Lỗi mới sẽ được tự thử lại; bấm Thử lại.',
     'fileMissing' =>
-      'File đã bị chuyển, đổi tên hoặc xoá, hoặc ổ đĩa chưa kết nối.',
+      'Không tìm thấy video ở đường dẫn đã lưu. Video có thể đã bị chuyển, đổi tên, xoá hoặc ổ đĩa chưa kết nối.',
+    'outputPathTooLong' =>
+      'Phụ đề đã được tạo nhưng Windows không ghi được file SRT vì tên hoặc đường dẫn quá dài.',
     'unreadable' => 'File bị hỏng hoặc dùng định dạng âm thanh chưa hỗ trợ.',
     'noAudio' => 'Video này không có rãnh âm thanh để nhận dạng.',
     'language' => 'Chọn ngôn ngữ nói trong quy tắc thay vì Tự nhận diện.',
@@ -7176,6 +7180,8 @@ class VietnameseLocalizations implements AppLocalizations {
       'Thường do hết RAM/VRAM hoặc GPU quá tải. Ứng dụng đã tự thử lại; hãy giảm số video chạy cùng lúc.',
     'stalledIdle' =>
       'Phần còn lại của video không được xếp lịch. Bấm Thử lại: phần đã làm được giữ lại.',
+    'timelineInvalid' =>
+      'Ứng dụng chưa thể xác nhận phụ đề phủ liên tục từ mốc 0 ms đến hết video. Mốc bắt đầu âm hoặc khoảng trống có thể khiến quá trình xuất SRT dừng ở 100%.',
     'stalledSlow' =>
       'Máy đang quá tải (game hoặc ứng dụng khác đang dùng GPU). Thử lại khi máy rảnh hơn.',
     'unknown' => 'Xem chi tiết kỹ thuật bên dưới.',

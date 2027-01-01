@@ -717,10 +717,10 @@ class _SubtitleQueueScreenState extends State<SubtitleQueueScreen> {
     final message = job.message;
     if (message == null || message.isEmpty) return null;
     return switch (job.status) {
-      SubtitleBatchStatus.failed => SubtitleBatchFailure.kind(message),
+      SubtitleBatchStatus.failed => SubtitleBatchFailure.displayKind(message),
       SubtitleBatchStatus.pending || SubtitleBatchStatus.running
           when SubtitleBatchFailure.transient(message) =>
-        SubtitleBatchFailure.kind(message),
+        SubtitleBatchFailure.displayKind(message),
       _ => null,
     };
   }

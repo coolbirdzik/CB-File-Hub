@@ -244,6 +244,50 @@ void main() {
       },
     );
 
+    test('describes stored full-progress stalls and Windows SRT path errors', () {
+      const stalled = '${SubtitleBatchFailure.stalledIdle} 100%';
+      final stem = "video's title".padRight(242, 'x');
+      String writeError(String name, int code) =>
+          "PathNotFoundException: Cannot open file, path = "
+          "'E:\\videos\\Subs\\$name' (OS Error: Cannot open file, errno = $code)";
+
+      for (final (message, expected) in [
+        (stalled, SubtitleBatchFailureKind.timelineInvalid),
+        (
+          '$stalled (covered from -17 ms)',
+          SubtitleBatchFailureKind.timelineInvalid,
+        ),
+        (
+          '${SubtitleBatchFailure.stalledIdle} 99%',
+          SubtitleBatchFailureKind.stalledIdle,
+        ),
+        ('File not found', SubtitleBatchFailureKind.fileMissing),
+        (
+          writeError('$stem.vi.srt.cbpart', 123),
+          SubtitleBatchFailureKind.outputPathTooLong,
+        ),
+        (
+          writeError('$stem.vi.srt.cbpart', 5),
+          SubtitleBatchFailureKind.unknown,
+        ),
+        (
+          writeError('video.vi.srt.cbpart', 123),
+          SubtitleBatchFailureKind.unknown,
+        ),
+        (
+          writeError('video.vi.srt.cbpart', 206),
+          SubtitleBatchFailureKind.outputPathTooLong,
+        ),
+      ]) {
+        expect(SubtitleBatchFailure.displayKind(message), expected);
+      }
+      expect(SubtitleBatchFailure.transient(stalled), isTrue);
+      expect(
+        SubtitleBatchFailure.transient(writeError('$stem.vi.srt.cbpart', 123)),
+        isFalse,
+      );
+    });
+
     test('details drop the exception prefix', () {
       expect(
         SubtitleBatchFailure.detail('Bad state: Audio read failed'),

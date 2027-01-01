@@ -7205,7 +7205,8 @@ class TurkishLocalizations implements AppLocalizations {
   @override
   String subtitleBatchFailureTitle(String kind) => switch (kind) {
     'slowRead' => 'Dosya okuma çok yavaş',
-    'fileMissing' => 'Dosya bulunamadı',
+    'fileMissing' => 'Kaynak video bulunamadı',
+    'outputPathTooLong' => 'SRT dosyasının adı veya yolu çok uzun',
     'unreadable' => 'Ses okunamıyor',
     'noAudio' => 'Ses parçası yok',
     'language' => 'Dil tanınamadı',
@@ -7214,6 +7215,7 @@ class TurkishLocalizations implements AppLocalizations {
     'runtimeMissing' => 'Altyazı çalışma zamanı eksik',
     'runtimeCrashed' => 'Altyazı işlemi durdu',
     'stalledIdle' => 'Bitmeden takıldı',
+    'timelineInvalid' => 'İlerleme %100, ancak altyazı zamanlaması geçersiz',
     'stalledSlow' => '10 dakikadır ilerleme yok',
     'unknown' => 'Bilinmeyen hata',
     _ => 'Bilinmeyen hata',
@@ -7223,7 +7225,9 @@ class TurkishLocalizations implements AppLocalizations {
     'slowRead' =>
       'Dosyanın bu kısmını okumak çok uzun sürdü: meşgul bir sürücü veya atlaması yavaş büyük bir dosya. Yeni hatalar otomatik yeniden denenir; Yeniden dene\'ye basın.',
     'fileMissing' =>
-      'Dosya taşındı, yeniden adlandırıldı veya silindi ya da sürücüsü bağlı değil.',
+      'Video kayıtlı konumunda bulunamadı. Taşınmış, yeniden adlandırılmış veya silinmiş olabilir ya da sürücüsü bağlı olmayabilir.',
+    'outputPathTooLong' =>
+      'Altyazı oluşturuldu ancak Windows, dosya adı veya yolu çok uzun olduğu için SRT dosyasını yazamadı.',
     'unreadable' =>
       'Dosya bozuk veya desteklenmeyen bir ses biçimi kullanıyor.',
     'noAudio' => 'Bu videoda tanınacak ses parçası yok.',
@@ -7237,6 +7241,8 @@ class TurkishLocalizations implements AppLocalizations {
       'Genellikle RAM/VRAM bitti veya GPU aşırı yüklendi. Otomatik olarak yeniden denendi; aynı anda daha az video çalıştırın.',
     'stalledIdle' =>
       'Videonun geri kalanı hiç planlanmadı. Yeniden deneyin: biten kısım korunur.',
+    'timelineInvalid' =>
+      'Uygulama, videonun 0 ms noktasından sonuna kadar kesintisiz işlendiğini doğrulayamadı. Negatif başlangıç zamanı veya işlenmemiş bir aralık, SRT dışa aktarmasını %100’de durdurabilir.',
     'stalledSlow' =>
       'Bilgisayar aşırı yüklü (bir oyun veya başka bir uygulama GPU kullanıyor). Daha az meşgulken yeniden deneyin.',
     'unknown' => 'Aşağıdaki teknik ayrıntılara bakın.',

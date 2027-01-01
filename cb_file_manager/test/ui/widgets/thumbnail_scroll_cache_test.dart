@@ -310,6 +310,11 @@ void main() {
         );
         final folderFinder = find.byType(FolderThumbnail).first;
         final folderState = tester.state(folderFinder);
+        final firstVideo = find.descendant(
+          of: find.byKey(ValueKey('file-grid-item-${videos.first.path}')),
+          matching: find.byType(LazyVideoThumbnail),
+        );
+        final videoState = tester.state(firstVideo);
         void expectFrames() {
           for (final key in [
             'folder-grid-item-${folder.path}',
@@ -328,6 +333,7 @@ void main() {
         controller.jumpTo(controller.position.maxScrollExtent);
         await tester.pump();
         expect(folderState.mounted, isFalse);
+        expect(videoState.mounted, isFalse);
         controller.jumpTo(0);
         await tester.pump();
         expectFrames();

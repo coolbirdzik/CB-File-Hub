@@ -311,10 +311,18 @@ class SubtitleBatchJobRunner {
           // percentage rounds to 100. reachedEnd uses the same millisecond
           // precision as the scheduler and cache.
           if (idle >= idleTimeout) {
+            final coverage = progress.completed;
+            final timeline = percent == 100
+                ? ' (covered from ${coverage.first.start.inMilliseconds} ms '
+                      'to ${coverage.last.end.inMilliseconds} ms in '
+                      '${coverage.length} ranges, video duration '
+                      '${progress.duration.inMilliseconds} ms)'
+                : '';
             result.complete(
               SubtitleBatchOutcome(
                 SubtitleBatchOutcomeKind.failed,
-                message: '${SubtitleBatchFailure.stalledIdle} $percent%',
+                message:
+                    '${SubtitleBatchFailure.stalledIdle} $percent%$timeline',
               ),
             );
           }

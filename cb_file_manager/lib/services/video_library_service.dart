@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:cb_native/cb_native.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
@@ -212,9 +213,14 @@ class VideoLibraryService {
     if (config == null) return;
 
     final seen = <String>{};
-    for (final root in config.directoriesList.toSet()) {
-      if (root.isEmpty) continue;
-      yield* _streamVideos(root, config.includeSubdirectories).where(seen.add);
+    final roots = config.directoriesList
+        .where((root) => root.isNotEmpty)
+        .toSet();
+    if (roots.isNotEmpty) {
+      yield* _streamDirectoryVideos(
+        roots,
+        config.includeSubdirectories,
+      ).where(seen.add);
     }
 
     // Yield individually-added files from DB
@@ -231,7 +237,70 @@ class VideoLibraryService {
     }
   }
 
-  Stream<String> _streamVideos(String root, bool recursive) async* {
+  Stream<String> _streamDirectoryVideos(
+    Set<String> roots,
+    bool recursive,
+  ) async* {
+    final replies = ReceivePort();
+    Isolate? worker;
+    try {
+      worker = await Isolate.spawn(
+        _scanVideoDirectories,
+        (replies.sendPort, roots, recursive),
+        onError: replies.sendPort,
+        onExit: replies.sendPort,
+        debugName: 'video-library-scan',
+      );
+      // `yield*` forwards cancellation even if the worker is waiting on disk.
+      yield* replies.takeWhile((message) => message != true).expand<String>((
+        message,
+      ) {
+        if (message case (paths: final List<String> paths)) return paths;
+        if (message is List && message.length == 2) {
+          throw RemoteError(message[0].toString(), message[1].toString());
+        }
+        throw StateError('Video library scan stopped unexpectedly');
+      });
+    } finally {
+      replies.close();
+      worker?.kill(priority: Isolate.immediate);
+    }
+  }
+
+  static Future<void> _scanVideoDirectories(
+    (SendPort, Set<String>, bool) args,
+  ) async {
+    final (output, roots, recursive) = args;
+    var batch = <String>[];
+    Timer? flushTimer;
+    void flush() {
+      flushTimer?.cancel();
+      flushTimer = null;
+      if (batch.isEmpty) return;
+      output.send((paths: batch));
+      batch = <String>[];
+    }
+
+    // Native polling can return thousands of records at once. Decode them
+    // here and send small batches so the UI can build and process input.
+    try {
+      for (final root in roots) {
+        await for (final path in _streamVideos(root, recursive)) {
+          batch.add(path);
+          if (batch.length == 64) {
+            flush();
+          } else {
+            flushTimer ??= Timer(const Duration(milliseconds: 32), flush);
+          }
+        }
+      }
+    } finally {
+      flush();
+    }
+    Isolate.exit(output, true);
+  }
+
+  static Stream<String> _streamVideos(String root, bool recursive) async* {
     final batches = StreamController<List<NativeWalkEntry>>();
     var nativeAvailable = false;
     Future<void> scan() async {

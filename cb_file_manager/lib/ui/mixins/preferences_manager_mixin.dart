@@ -52,8 +52,9 @@ mixin PreferencesManagerMixin<T extends StatefulWidget> on State<T> {
   /// Whether to show file tags
   bool showFileTags = true; // Default value to prevent LateInitializationError
 
-  /// Whether to show the preview pane in grid preview mode
-  bool isPreviewPaneVisible = true;
+  /// Keep the pane closed while a cold window reads its default.
+  bool isPreviewPaneVisible =
+      UserPreferences.instance.cachedPreviewPaneVisible ?? false;
 
   /// Width of the preview pane in grid preview mode
   double previewPaneWidth = UserPreferences.defaultPreviewPaneWidth;
@@ -77,13 +78,16 @@ mixin PreferencesManagerMixin<T extends StatefulWidget> on State<T> {
       );
       // Preview pane state is not per folder: visibility comes from the host
       // session (e.g. the tab) and falls back to the stored default.
-      final loadedPreviewPaneVisible =
-          sessionPreviewPaneVisible ?? await prefs.getPreviewPaneVisible();
       final loadedPreviewPaneWidth = await prefs.getPreviewPaneWidth();
+      final loadedPreviewPaneVisible =
+          sessionPreviewPaneVisible ??
+          prefs.cachedPreviewPaneVisible ??
+          await prefs.getPreviewPaneVisible();
 
       if (mounted) {
         setState(() {
-          isPreviewPaneVisible = loadedPreviewPaneVisible;
+          isPreviewPaneVisible =
+              sessionPreviewPaneVisible ?? loadedPreviewPaneVisible;
           previewPaneWidth = loadedPreviewPaneWidth;
         });
         applyDisplaySettings(settings);

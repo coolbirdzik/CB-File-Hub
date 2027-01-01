@@ -6658,7 +6658,8 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String subtitleBatchFailureTitle(String kind) => switch (kind) {
     'slowRead' => '读取文件太慢',
-    'fileMissing' => '找不到文件',
+    'fileMissing' => '找不到源视频',
+    'outputPathTooLong' => 'SRT 文件名或路径过长',
     'unreadable' => '无法读取音频',
     'noAudio' => '视频没有音轨',
     'language' => '无法识别语言',
@@ -6667,6 +6668,7 @@ class ChineseLocalizations implements AppLocalizations {
     'runtimeMissing' => '缺少字幕运行时',
     'runtimeCrashed' => '字幕进程已停止',
     'stalledIdle' => '在结束前卡住',
+    'timelineInvalid' => '进度已达 100%，但字幕时间轴无效',
     'stalledSlow' => '10 分钟没有进展',
     'unknown' => '未知错误',
     _ => '未知错误',
@@ -6674,7 +6676,8 @@ class ChineseLocalizations implements AppLocalizations {
   @override
   String subtitleBatchFailureHint(String kind) => switch (kind) {
     'slowRead' => '读取文件的这一部分耗时过长：磁盘繁忙，或文件过大难以跳转。新的失败会自动重试；请点击重试。',
-    'fileMissing' => '文件已被移动、重命名或删除，或其磁盘未连接。',
+    'fileMissing' => '在已保存的路径中找不到视频。视频可能已被移动、重命名或删除，也可能是磁盘未连接。',
+    'outputPathTooLong' => '字幕已生成，但 Windows 无法写入 SRT 文件，因为文件名或路径过长。',
     'unreadable' => '文件已损坏或使用了不支持的音频格式。',
     'noAudio' => '此视频没有可识别的音轨。',
     'language' => '请在规则中选择具体的语音语言，而不是自动检测。',
@@ -6683,6 +6686,8 @@ class ChineseLocalizations implements AppLocalizations {
     'runtimeMissing' => '请重新安装或重新构建应用。',
     'runtimeCrashed' => '通常是内存/显存耗尽或 GPU 过载。已自动重试；请减少同时处理的视频数。',
     'stalledIdle' => '视频的剩余部分没有被安排处理。重试即可，已完成的部分会保留。',
+    'timelineInvalid' =>
+      '无法确认从 0 毫秒到视频结束的时间段均已处理。负的开始时间或未处理的片段可能导致 SRT 导出停在 100%。',
     'stalledSlow' => '电脑负载过高（游戏或其他应用正在使用 GPU）。请在空闲时重试。',
     'unknown' => '请查看下方的技术详情。',
     _ => '请查看下方的技术详情。',

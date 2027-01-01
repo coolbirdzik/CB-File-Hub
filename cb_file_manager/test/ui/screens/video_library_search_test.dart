@@ -6,6 +6,7 @@ import 'package:cb_file_manager/helpers/core/user_preferences.dart';
 import 'package:cb_file_manager/helpers/tags/tag_manager.dart';
 import 'package:cb_file_manager/models/database/database_manager.dart';
 import 'package:cb_file_manager/models/database/sqlite_database_provider.dart';
+import 'package:cb_file_manager/services/video_library_cache_service.dart';
 import 'package:cb_file_manager/services/video_library_service.dart';
 import 'package:cb_file_manager/models/objectbox/video_library.dart';
 import 'package:cb_file_manager/ui/screens/system_screen_router.dart';
@@ -144,6 +145,9 @@ void main() {
         350,
       );
       final state = tester.state(find.byType(VideoLibraryFilesScreen));
+      await tester.pumpWidget(destination());
+      expect(tester.state(find.byType(VideoLibraryFilesScreen)), same(state));
+      expect(surface().visiblePaths, files);
       tester.view.physicalSize = const Size(900, 500);
       await tester.pump();
       expect(tester.state(find.byType(VideoLibraryFilesScreen)), same(state));
@@ -158,6 +162,57 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('rebuilding an open library tab keeps its file screen mounted', (
+    tester,
+  ) async {
+    final library = (await tester.runAsync(() async {
+      final library = (await VideoLibraryService().createLibrary(
+        name: 'Stable gallery route',
+      ))!;
+      final cached = await File(path.join(root.path, 'stable.test')).create();
+      await VideoLibraryCacheService.instance.saveFiles(library.id, [
+        cached.path,
+      ]);
+      return library;
+    }))!;
+    final tabs = TabManagerBloc();
+    addTearDown(tabs.close);
+    final libraryPath = '#video-library/${library.id}';
+    tabs.add(AddTab(path: libraryPath));
+    await tester.pump();
+    final tabId = tabs.state.activeTabId!;
+    Widget destination() => host(
+      BlocProvider.value(
+        value: tabs,
+        child: Builder(
+          builder: (context) =>
+              SystemScreenRouter.routeSystemPath(context, libraryPath, tabId)!,
+        ),
+      ),
+    );
+    await tester.pumpWidget(destination());
+    final screen = find.byType(VideoLibraryFilesScreen);
+    for (var i = 0; i < 50 && screen.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    final state = tester.state(screen);
+    await tester.pumpWidget(destination());
+    expect(tester.state(screen), same(state));
+    final cached = find.text('stable.test');
+    for (var i = 0; i < 50 && cached.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(cached, findsWidgets);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
+  });
 
   testWidgets(
     'desktop video libraries select on click and open on double click',

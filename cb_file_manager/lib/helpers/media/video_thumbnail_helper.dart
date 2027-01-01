@@ -409,12 +409,28 @@ class VideoThumbnailHelper {
   );
 
   static bool get _isWindows => Platform.isWindows;
+  static int _coldLibraryLoads = 0;
 
   /// Parallel generation limit for the current mode and platform.
-  static int get _effectiveMaxConcurrency =>
-      (_thumbnailMode == ThumbnailMode.custom && _isWindows)
-      ? min(_maxConcurrency, _customModeWindowsMaxConcurrency)
-      : _maxConcurrency;
+  static int get _effectiveMaxConcurrency {
+    if (_coldLibraryLoads > 0) return 1;
+    return _thumbnailMode == ThumbnailMode.custom && _isWindows
+        ? min(_maxConcurrency, _customModeWindowsMaxConcurrency)
+        : _maxConcurrency;
+  }
+
+  /// While a library is discovering files, let thumbnails appear without
+  /// starting several video decoders alongside the scan and first frames.
+  static VoidCallback limitConcurrencyDuringLibraryScan() {
+    _coldLibraryLoads++;
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      _coldLibraryLoads--;
+      if (_coldLibraryLoads == 0) _wakeQueue();
+    };
+  }
 
   /// Whether [thumbnailPath] was written by a build that predates the
   /// versioned cache file name.

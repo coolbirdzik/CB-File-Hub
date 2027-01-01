@@ -106,6 +106,31 @@ void main() {
   );
 
   test(
+    'video library display reads overrides with current global fallbacks',
+    () async {
+      final prefs = UserPreferences.instance;
+      const id = 127;
+      await prefs.setViewMode(ViewMode.details);
+      await prefs.setSortOption(SortOption.dateDesc);
+      await prefs.setGridZoomLevel(7);
+      await prefs.setShowFileTags(false);
+      await prefs.setVideoLibraryViewMode(id, ViewMode.gridPreview);
+      await manager.saveIntPreference('video_library_sort_option_$id', -1);
+      final initial = await prefs.getVideoLibraryDisplaySettings(id);
+      expect(initial.viewMode, ViewMode.grid);
+      expect(initial.sortOption, SortOption.dateDesc);
+      expect(initial.gridZoomLevel, 7);
+      expect(initial.showFileTags, isFalse);
+
+      await manager.saveIntPreference('video_library_view_mode_$id', -1);
+      await prefs.setVideoLibrarySortOption(id, SortOption.nameDesc);
+      final updated = await prefs.getVideoLibraryDisplaySettings(id);
+      expect(updated.viewMode, ViewMode.details);
+      expect(updated.sortOption, SortOption.nameDesc);
+    },
+  );
+
+  test(
     'writing a preloaded folder before first display keeps its other overrides',
     () async {
       final db = await manager.getDatabase();

@@ -26,6 +26,7 @@ import 'package:cb_file_manager/helpers/core/filesystem_sorter.dart';
 import 'package:cb_file_manager/helpers/tags/tag_manager.dart';
 import 'package:cb_file_manager/ui/dialogs/open_with_dialog.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_bloc.dart';
+import 'package:cb_file_manager/ui/screens/folder_list/folder_display_preferences.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_state.dart';
 import 'package:cb_file_manager/ui/utils/video_playback_launcher.dart';
 import 'package:cb_file_manager/ui/screens/video_library/video_library_navigation_bloc.dart';
@@ -307,51 +308,31 @@ class _VideoLibraryFilesScreenState extends State<VideoLibraryFilesScreen> {
     super.dispose();
   }
 
-  Future<void> _loadPreferences() async {
+  Future<void> _loadPreferencesThenLibrary() async {
+    final bloc = _bloc;
+    FolderDisplaySettings? settings;
     try {
-      await _preferences.init();
-      final globalViewMode = await _preferences.getViewMode();
-      final viewMode = await _preferences.getVideoLibraryViewMode(
+      settings = await _preferences.getVideoLibraryDisplaySettings(
         widget.library.id,
-        fallback: globalViewMode,
       );
-      final effectiveViewMode = viewMode == ViewMode.gridPreview
-          ? ViewMode.grid
-          : viewMode;
-      final globalSortOption = await _preferences.getSortOption();
-      final sortOption = await _preferences.getVideoLibrarySortOption(
-        widget.library.id,
-        fallback: globalSortOption,
-      );
-      final showFileTags = await _preferences.getShowFileTags();
-      final gridZoomLevel = await _preferences.getGridZoomLevel();
-      final columnVisibility = await _preferences.getColumnVisibility();
-
-      if (!mounted) return;
-
-      // Apply to bloc first
-      _bloc.add(FileNavigationSetViewMode(effectiveViewMode));
-      _bloc.add(FileNavigationSetSortOption(sortOption, persist: false));
-      _bloc.add(FileNavigationSetGridZoom(gridZoomLevel));
-
-      setState(() {
-        _showFileTags = showFileTags;
-        _columnVisibility = columnVisibility;
-      });
     } catch (e) {
       // Keep defaults if preferences cannot be loaded.
     }
-  }
-
-  /// Applies view mode, sort and zoom, then loads the files. Reading them
-  /// after the first file list showed every freshly opened library (a new tab,
-  /// or a tab moved to another window) in the default view and order, then
-  /// switched.
-  Future<void> _loadPreferencesThenLibrary() async {
-    final bloc = _bloc;
-    await _loadPreferences();
     if (!mounted || !identical(bloc, _bloc)) return;
-    setState(() => _preferencesReady = true);
+    if (settings != null) {
+      bloc.add(FileNavigationSetViewMode(settings.viewMode));
+      bloc.add(
+        FileNavigationSetSortOption(settings.sortOption, persist: false),
+      );
+      bloc.add(FileNavigationSetGridZoom(settings.gridZoomLevel));
+    }
+    setState(() {
+      if (settings != null) {
+        _showFileTags = settings.showFileTags;
+        _columnVisibility = settings.columnVisibility;
+      }
+      _preferencesReady = true;
+    });
     bloc.loadLibrary();
   }
 

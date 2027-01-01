@@ -57,6 +57,15 @@ void main() {
       ))!;
       await service.addFileToLibrary(library.id, video.path);
       await service.addFileToLibrary(library.id, manual.path);
+      // Ending a preview early must release its scan and leave the library
+      // available for a new reader.
+      expect(
+        await service
+            .streamLibraryFiles(library.id)
+            .first
+            .timeout(const Duration(seconds: 5)),
+        video.path,
+      );
       expect(
         await service.streamLibraryFiles(library.id).toList(),
         unorderedEquals([video.path, manual.path]),

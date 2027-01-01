@@ -20,6 +20,7 @@ import 'package:cb_file_manager/helpers/media/video_thumbnail_helper.dart';
 import 'package:cb_file_manager/services/directory_watcher_service.dart';
 import 'package:cb_file_manager/services/permission_state_service.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
+import 'package:cb_file_manager/ui/utils/view_mode_utils.dart';
 
 import 'package:cb_file_manager/utils/app_logger.dart';
 import 'package:cb_file_manager/ui/widgets/thumbnail_loader.dart';
@@ -84,14 +85,7 @@ class FileNavigationBloc
     _lastBrowserOptions = _browserOptions.value;
     _browserOptions.addListener(_onBrowserOptionsChanged);
     _directoryWatcherSubscription = _directoryWatcher.onDirectoryRefresh.listen(
-      (path) {
-        // Invalidate the directory listing cache so the next navigation
-        // to this folder triggers a fresh scan instead of returning stale data.
-        DirectoryListingCacheService.instance.invalidate(path);
-        if (path == state.currentPath.path) {
-          add(FileNavigationRefresh(path));
-        }
-      },
+      _onWatchedDirectoryRefresh,
     );
   }
 
@@ -205,13 +199,15 @@ class FileNavigationBloc
   void resumeWatching() {
     if (_directoryWatcherSubscription != null) return;
     _directoryWatcherSubscription = _directoryWatcher.onDirectoryRefresh.listen(
-      (path) {
-        DirectoryListingCacheService.instance.invalidate(path);
-        if (path == state.currentPath.path) {
-          add(FileNavigationRefresh(path));
-        }
-      },
+      _onWatchedDirectoryRefresh,
     );
+  }
+
+  void _onWatchedDirectoryRefresh(String path) {
+    DirectoryListingCacheService.instance.invalidate(path);
+    if (path == state.currentPath.path) {
+      add(_WatchedDirectoryRefresh(path));
+    }
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -541,9 +537,15 @@ class FileNavigationBloc
     FileNavigationRefresh event,
     Emitter<FileNavigationState> emit,
   ) async {
-    // Use isRefreshing instead of isLoading so the existing file list
-    // is not cleared/rebuilt — only the status bar indicator changes.
-    emit(state.copyWith(isRefreshing: true));
+    // Background writes should not trigger a grid rebuild or progress bar
+    // before there is a listing change to show.
+    final quietGridRefresh =
+        event is _WatchedDirectoryRefresh &&
+        _hasDirectoryListing &&
+        !state.isLoading &&
+        state.error == null &&
+        ViewModeUtils.isGridLike(state.viewMode);
+    if (!quietGridRefresh) emit(state.copyWith(isRefreshing: true));
 
     // Invalidate cache so refresh always hits disk (user explicitly wants fresh data).
     DirectoryListingCacheService.instance.invalidate(event.path);
@@ -590,20 +592,30 @@ class FileNavigationBloc
       if (isClosed || state.currentPath.path != event.path) return;
 
       _hasDirectoryListing = true;
-      emit(
-        state.copyWith(
-          isRefreshing: false,
-          viewMode: listingDisplay?.viewMode,
-          folders: sortedFolders,
-          files: sortedFiles,
-          filteredFiles: state.currentFilter == null
-              ? null
-              : _filterFilesByType(sortedFiles, state.currentFilter!),
-          currentPath: Directory(event.path),
-          sortOption: sortOption,
-          error: null,
-        ),
-      );
+      final listingUnchanged =
+          quietGridRefresh &&
+          !_refreshNameSearchForVisibility &&
+          ViewModeUtils.isGridLike(state.viewMode) &&
+          (listingDisplay?.viewMode ?? state.viewMode) == state.viewMode &&
+          state.sortOption == sortOption &&
+          _sameOrderedPaths(state.folders, sortedFolders) &&
+          _sameOrderedPaths(state.files, sortedFiles);
+      if (!listingUnchanged) {
+        emit(
+          state.copyWith(
+            isRefreshing: false,
+            viewMode: listingDisplay?.viewMode,
+            folders: sortedFolders,
+            files: sortedFiles,
+            filteredFiles: state.currentFilter == null
+                ? null
+                : _filterFilesByType(sortedFiles, state.currentFilter!),
+            currentPath: Directory(event.path),
+            sortOption: sortOption,
+            error: null,
+          ),
+        );
+      }
 
       // Re-cache after refresh so navigating back is still instant.
       DirectoryListingCacheService.instance.storeListing(
@@ -612,6 +624,8 @@ class FileNavigationBloc
         folders: rawFolders,
         stats: const {},
       );
+
+      if (listingUnchanged) return;
 
       // Update thumbnail priority map so loading respects display (sort) order.
       ThumbnailLoader.updateDisplayIndexMap(
@@ -1419,6 +1433,21 @@ class FileNavigationBloc
       return null;
     }
   }
+}
+
+class _WatchedDirectoryRefresh extends FileNavigationRefresh {
+  const _WatchedDirectoryRefresh(super.path);
+}
+
+bool _sameOrderedPaths(
+  List<FileSystemEntity> previous,
+  List<FileSystemEntity> next,
+) {
+  if (previous.length != next.length) return false;
+  for (var i = 0; i < previous.length; i++) {
+    if (previous[i].path != next[i].path) return false;
+  }
+  return true;
 }
 
 // ── Isolate worker ───────────────────────────────────────────────────────────

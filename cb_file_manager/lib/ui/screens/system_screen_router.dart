@@ -294,30 +294,10 @@ class SystemScreenRouter {
     final libraryIdStr = path.substring('#video-library/'.length);
     final libraryId = int.tryParse(libraryIdStr);
     if (libraryId != null) {
-      final metadata = TabWindowTransfer.peekInitial(tabId)['library'];
-      if (metadata is Map && metadata['id'] == libraryId) {
-        return VideoLibraryFilesScreen(
-          library: VideoLibrary.fromDatabaseMap(
-            Map<String, Object?>.from(metadata),
-          ),
-          tabId: tabId,
-        );
-      }
-      return FutureBuilder<VideoLibrary?>(
-        future: VideoLibraryService().getLibraryById(libraryId),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CbLoadingText());
-          }
-          if (snapshot.hasData && snapshot.data != null) {
-            _syncTabName(context, tabId, snapshot.data!.name);
-            return VideoLibraryFilesScreen(
-              library: snapshot.data!,
-              tabId: tabId,
-            );
-          }
-          return Center(child: Text(context.tr.videoLibraryNotFound));
-        },
+      return _VideoLibraryRoute(
+        key: ValueKey('$tabId:$path'),
+        libraryId: libraryId,
+        tabId: tabId,
       );
     }
     return Builder(
@@ -535,5 +515,55 @@ class SystemScreenRouter {
       // Clear all caches
       clearWidgetCache();
     }
+  }
+}
+
+class _VideoLibraryRoute extends StatefulWidget {
+  const _VideoLibraryRoute({
+    super.key,
+    required this.libraryId,
+    required this.tabId,
+  });
+
+  final int libraryId;
+  final String tabId;
+
+  @override
+  State<_VideoLibraryRoute> createState() => _VideoLibraryRouteState();
+}
+
+class _VideoLibraryRouteState extends State<_VideoLibraryRoute> {
+  // The destination consumes the transfer on mount. Keep its metadata and the
+  // database future stable when the tab rebuilds around the file screen.
+  late final VideoLibrary? _transferredLibrary = _readTransferredLibrary();
+  late final Future<VideoLibrary?> _library = VideoLibraryService()
+      .getLibraryById(widget.libraryId);
+
+  VideoLibrary? _readTransferredLibrary() {
+    final metadata = TabWindowTransfer.peekInitial(widget.tabId)['library'];
+    if (metadata is! Map || metadata['id'] != widget.libraryId) return null;
+    return VideoLibrary.fromDatabaseMap(Map<String, Object?>.from(metadata));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final transferred = _transferredLibrary;
+    if (transferred != null) {
+      return VideoLibraryFilesScreen(library: transferred, tabId: widget.tabId);
+    }
+    return FutureBuilder<VideoLibrary?>(
+      future: _library,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CbLoadingText());
+        }
+        final library = snapshot.data;
+        if (library == null) {
+          return Center(child: Text(context.tr.videoLibraryNotFound));
+        }
+        SystemScreenRouter._syncTabName(context, widget.tabId, library.name);
+        return VideoLibraryFilesScreen(library: library, tabId: widget.tabId);
+      },
+    );
   }
 }

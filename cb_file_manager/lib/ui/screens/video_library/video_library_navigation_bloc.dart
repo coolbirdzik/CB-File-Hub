@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show compute, listEquals;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cb_file_manager/helpers/core/filesystem_sorter.dart';
 import 'package:cb_file_manager/helpers/core/text_utils.dart';
@@ -9,6 +10,7 @@ import 'package:cb_file_manager/services/video_library_service.dart';
 import 'package:cb_file_manager/services/video_library_cache_service.dart';
 import 'package:cb_file_manager/utils/app_logger.dart';
 import 'package:cb_file_manager/ui/utils/file_type_utils.dart';
+import 'package:cb_file_manager/ui/utils/scroll_velocity_notifier.dart';
 
 import 'package:cb_file_manager/ui/screens/folder_list/bloc/file_navigation_event.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/bloc/file_navigation_state.dart';
@@ -30,10 +32,10 @@ class VideoLibraryNavigationBloc
   final int libraryId;
   int _request = 0;
   bool _scanning = false;
+  void Function()? _releaseThumbnailLimit;
 
-  /// In-memory cache: libraryId → cached files list (mirrors disk cache).
-  /// Used for fast in-session reuse. Disk cache is the source of truth.
-  static final Map<int, List<File>> _memoryCache = {};
+  /// The last complete listing and its order in this window.
+  static final _memoryCache = <int, ({List<File> files, SortOption sort})>{};
 
   VideoLibraryNavigationBloc({
     required this.libraryId,
@@ -74,6 +76,12 @@ class VideoLibraryNavigationBloc
     await VideoLibraryCacheService.instance.invalidateLibrary(libraryId);
   }
 
+  @override
+  Future<void> close() {
+    _releaseThumbnailLimit?.call();
+    return super.close();
+  }
+
   // ── Event handlers ──────────────────────────────────────────────
 
   Future<void> _onLoad(
@@ -99,11 +107,22 @@ class VideoLibraryNavigationBloc
   }) async {
     final request = ++_request;
     bool active() => request == _request && !isClosed && !emit.isDone;
+    _releaseThumbnailLimit?.call();
+    _releaseThumbnailLimit = null;
+    void Function()? releaseThumbnailLimit;
+    final cached = refresh ? null : _memoryCache[libraryId];
+    final warmFiles =
+        cached != null &&
+            cached.files.isNotEmpty &&
+            cached.sort == state.sortOption
+        ? cached.files
+        : null;
     _scanning = true;
     emit(
       state.copyWith(
-        isLoading: true,
+        isLoading: warmFiles == null,
         currentPath: Directory(path),
+        files: warmFiles,
         error: null,
       ),
     );
@@ -122,15 +141,28 @@ class VideoLibraryNavigationBloc
       emit(state.copyWith(files: List<File>.of(files), folders: const []));
     }
 
-    Future<void> read(Stream<String> paths) async {
+    Future<void> read(Stream<String> paths, {bool fromCache = false}) async {
+      var received = 0;
       await emit.onEach<String>(
-        paths.takeWhile((_) => active()),
+        paths.takeWhile((_) => active()).asyncMap<String>((entry) {
+          // A ready stream can deliver all paths as microtasks. Yield to
+          // input and frame events between small groups of entries.
+          if (++received % 64 == 0) {
+            return Future<String>.delayed(Duration.zero, () => entry);
+          }
+          return entry;
+        }),
         onData: (entry) {
+          if (!active()) return;
           files.add(File(entry));
           if (!showPreview) return;
           if (displayed == 0 && files.length == 48) {
             preview();
-          } else {
+          } else if (!fromCache ||
+              displayed == 0 ||
+              files.length - displayed >= 256) {
+            // Beyond the first screen, publish cache validation in larger
+            // chunks than a live scan to avoid repeatedly rebuilding the grid.
             previewTimer ??= Timer(
               Duration(milliseconds: displayed == 0 ? 50 : 200),
               preview,
@@ -146,15 +178,17 @@ class VideoLibraryNavigationBloc
         await _cacheService.invalidateLibrary(libraryId);
         if (!active()) return;
       }
-      final cached = refresh ? null : _memoryCache[libraryId];
-      if (cached != null && cached.isNotEmpty) {
-        files.addAll(cached);
+      if (cached != null && cached.files.isNotEmpty) {
+        files.addAll(cached.files);
       } else if (!refresh) {
-        await read(_cacheService.loadCachedFiles(libraryId));
+        await read(_cacheService.loadCachedFiles(libraryId), fromCache: true);
         if (!active()) return;
       }
       final scan = files.isEmpty;
       if (scan) {
+        releaseThumbnailLimit =
+            VideoThumbnailHelper.limitConcurrencyDuringLibraryScan();
+        _releaseThumbnailLimit = releaseThumbnailLimit;
         await read(_libraryService.streamLibraryFiles(libraryId));
         if (!active()) return;
       }
@@ -163,19 +197,54 @@ class VideoLibraryNavigationBloc
       // Show the first results while it runs, and sort the full list only once
       // unless the user changes the order during the sort.
       previewTimer?.cancel();
-      if (files.length > 48 || FileSystemSorter.needsStats(state.sortOption)) {
+      if (scan ||
+          (displayed == 0 &&
+              cached == null &&
+              (files.length > 48 ||
+                  FileSystemSorter.needsStats(state.sortOption)))) {
         preview();
       }
       late List<File> sorted;
       SortOption option;
       do {
         option = state.sortOption;
-        sorted = await FileSystemSorter.sortFiles(files, option);
+        if (cached != null &&
+            cached.files.isNotEmpty &&
+            cached.sort == option &&
+            !FileSystemSorter.needsStats(option)) {
+          sorted = cached.files;
+        } else if (scan &&
+            files.length >= 512 &&
+            option.metadataColumn == null) {
+          // Includes wire decoding and the Dart fallback for standard sorts.
+          sorted = await compute(_sortScannedFiles, (
+            paths: [for (final file in files) file.path],
+            sort: option,
+          ));
+        } else {
+          sorted = await FileSystemSorter.sortFiles(files, option);
+        }
         if (!active()) return;
+        // The full discovery order is already usable. Apply the final order
+        // once scrolling stops so tiles do not shift under the pointer.
+        while (scan &&
+            displayed > 0 &&
+            ScrollVelocityNotifier.instance.isScrolling) {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          if (!active()) return;
+        }
       } while (option != state.sortOption);
 
+      // Metadata sorts can change on disk. Recheck them after showing the
+      // warm list, and keep that list when its order is still current.
+      if (warmFiles != null && listEquals(warmFiles, sorted)) {
+        sorted = warmFiles;
+      }
+      releaseThumbnailLimit?.call();
       _scanning = false;
-      _memoryCache[libraryId] = sorted;
+      if (sorted.isNotEmpty) {
+        _memoryCache[libraryId] = (files: sorted, sort: option);
+      }
       emit(state.copyWith(isLoading: false, files: sorted, folders: const []));
       if (regenerate) {
         VideoThumbnailHelper.regenerateThumbnailsForDirectory(path);
@@ -200,6 +269,10 @@ class VideoLibraryNavigationBloc
       emit(state.copyWith(isLoading: false, error: e.toString()));
     } finally {
       previewTimer?.cancel();
+      releaseThumbnailLimit?.call();
+      if (identical(_releaseThumbnailLimit, releaseThumbnailLimit)) {
+        _releaseThumbnailLimit = null;
+      }
       if (request == _request) _scanning = false;
     }
   }
@@ -229,14 +302,18 @@ class VideoLibraryNavigationBloc
       return;
     }
     final request = ++_request;
+    final files = state.files;
     emit(state.copyWith(isLoading: true, sortOption: event.sortOption));
 
     final sortedFiles = await FileSystemSorter.sortFiles(
-      state.files.cast<File>(),
+      files.cast<File>(),
       event.sortOption,
     );
 
     if (request != _request || isClosed || emit.isDone) return;
+    if (identical(_memoryCache[libraryId]?.files, files)) {
+      _memoryCache[libraryId] = (files: sortedFiles, sort: event.sortOption);
+    }
     emit(
       state.copyWith(
         isLoading: false,
@@ -305,3 +382,9 @@ class VideoLibraryNavigationBloc
     );
   }
 }
+
+Future<List<File>> _sortScannedFiles(
+  ({List<String> paths, SortOption sort}) input,
+) => FileSystemSorter.sortFiles([
+  for (final path in input.paths) File(path),
+], input.sort);

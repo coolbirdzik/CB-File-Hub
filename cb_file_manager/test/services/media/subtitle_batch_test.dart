@@ -1496,6 +1496,28 @@ void main() {
       expect(srt, contains('[vi] line 7200'));
     });
 
+    test('a stall at 100% records the invalid cached timing', () async {
+      final path = await video('movie.mkv');
+      final settings = SubtitleBatchSettings.fromJson({
+        ..._settings.toJson(),
+        'output': SubtitleFileMode.appOnly.name,
+      });
+      final runner = jobRunner(idleTimeout: const Duration(milliseconds: 150));
+      final batchJob = job(path, settings: settings);
+      final first = await runner.run(batchJob, abort: SubtitleBatchAbort());
+      expect(first.kind, SubtitleBatchOutcomeKind.done);
+      final key = first.metadata!.cacheKey!;
+      expect(await cache.save(key, await cache.revision(), -17, 0, []), isTrue);
+
+      final again = await runner.run(batchJob, abort: SubtitleBatchAbort());
+      expect(again.kind, SubtitleBatchOutcomeKind.failed);
+      expect(again.message, contains('100% (covered from -17 ms to 16000 ms'));
+      expect(
+        SubtitleBatchFailure.displayKind(again.message!),
+        SubtitleBatchFailureKind.timelineInvalid,
+      );
+    });
+
     test('a slow later chunk is neither idle nor finished', () async {
       final path = await video('movie.mkv');
       final gate = workerGate = Completer<void>();

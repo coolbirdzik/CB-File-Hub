@@ -26,8 +26,8 @@ class _ThumbnailOnlyState extends State<ThumbnailOnly>
   @override
   bool get wantKeepAlive {
     final extension = p.extension(widget.file.path).toLowerCase();
-    final category = FileTypeRegistry.getCategory(extension);
-    return category == FileCategory.video || category == FileCategory.image;
+    // Let the sliver recycle video tiles outside its cache extent.
+    return FileTypeRegistry.getCategory(extension) == FileCategory.image;
   }
 
   @override
@@ -115,6 +115,7 @@ class _ThumbnailOnlyState extends State<ThumbnailOnly>
               filePath: widget.file.path,
               isVideo: isVideo,
               isImage: isImage,
+              keepAlive: !isVideo,
               width: double.infinity,
               height: double.infinity,
               fit: fitMode == FileThumbnailFitMode.contain

@@ -403,7 +403,7 @@ Future<String?> existingSubtitleSidecar(
 }
 
 /// Why a job failed, from its stored message. The raw message stays in the
-/// database; screens show [SubtitleBatchFailure.kind] in plain words.
+/// database; screens translate [SubtitleBatchFailure.displayKind].
 enum SubtitleBatchFailureKind {
   /// Reading the audio took too long: a busy or slow drive.
   slowRead,
@@ -426,12 +426,19 @@ enum SubtitleBatchFailureKind {
   /// No progress for a long time.
   stalledSlow,
   unknown,
+  timelineInvalid,
+  outputPathTooLong,
 }
 
 class SubtitleBatchFailure {
   static const stalledIdle = 'Stalled: nothing left to schedule at';
   static const stalledSlow = 'Stalled: no progress for 10 minutes at';
   static const openTimedOut = 'Audio read timed out: opening the video';
+
+  static final _windowsSrtWriteError = RegExp(
+    r"\bpath = '((?:[A-Za-z]:[\\/]|\\\\)[^\r\n]*\.srt\.cbpart)' "
+    r'\(OS Error: [^\r\n]*, errno = (123|206)\)',
+  );
 
   /// Attempts for a [transient] failure before the job is marked failed.
   static const maxAttempts = 3;
@@ -508,6 +515,23 @@ class SubtitleBatchFailure {
       if (needles.any(message.contains)) return kind;
     }
     return SubtitleBatchFailureKind.unknown;
+  }
+
+  /// Refines stored messages for display without affecting queue retries.
+  static SubtitleBatchFailureKind displayKind(String message) {
+    const fullProgressStall = '$stalledIdle 100%';
+    if (message == fullProgressStall ||
+        message.startsWith('$fullProgressStall ')) {
+      return SubtitleBatchFailureKind.timelineInvalid;
+    }
+    final writeError = _windowsSrtWriteError.firstMatch(message);
+    if (writeError != null &&
+        (writeError[2] == '206' ||
+            pathlib.windows.basename(writeError[1]!).length > 255)) {
+      // Windows can report an invalid name (123) for an oversized component.
+      return SubtitleBatchFailureKind.outputPathTooLong;
+    }
+    return kind(message);
   }
 
   /// Failures caused by load rather than by the file; worth another try.

@@ -71,6 +71,10 @@ class UserPreferences {
   bool _initialized = false;
   Future<void>? _pendingInit;
   StartupWorkspace? _startupWorkspace;
+  bool? _cachedPreviewPaneVisible;
+
+  /// The default for new tabs, if storage has been read in this window.
+  bool? get cachedPreviewPaneVisible => _cachedPreviewPaneVisible;
 
   /// Only the first main shell may use the startup read. Later windows and
   /// reopened shells need their current settings.
@@ -244,7 +248,10 @@ class UserPreferences {
           _rememberTabWorkspaceKey,
           _lastOpenedTabsListKey,
           _lastOpenedTabPathKey,
+          _previewPaneVisibleKey,
         ]);
+        _cachedPreviewPaneVisible =
+            settings.read<bool>(_previewPaneVisibleKey) ?? true;
         showHomeKeyboardTip.value =
             settings.read<bool>(_showHomeKeyboardTipKey) ?? true;
         _homeTipLoaded = true;
@@ -982,6 +989,43 @@ class UserPreferences {
   Future<bool> setSortOption(SortOption sortOption) =>
       _saveDisplayDefault(_sortOptionKey, sortOption.index);
 
+  /// Load one library's display settings and their fallbacks in one read.
+  Future<FolderDisplaySettings> getVideoLibraryDisplaySettings(
+    int libraryId,
+  ) async {
+    await init();
+    final viewModeKey = '$_videoLibraryViewModePrefix$libraryId';
+    final sortOptionKey = '$_videoLibrarySortOptionPrefix$libraryId';
+    final values = await _PreferenceSnapshot.load(_databaseManager!, [
+      viewModeKey,
+      sortOptionKey,
+      _viewModeKey,
+      _sortOptionKey,
+      _gridZoomLevelKey,
+      _showFileTagsKey,
+      _columnVisibilityKey,
+    ]);
+    final view = values.read<int>(viewModeKey);
+    final sort = values.read<int>(sortOptionKey);
+    final viewMode = view != null && view >= 0 && view < ViewMode.values.length
+        ? ViewMode.values[view]
+        : _parseViewMode(values.read<int>(_viewModeKey) ?? 0);
+    final sortOption =
+        sort != null && sort >= 0 && sort < SortOption.values.length
+        ? SortOption.values[sort]
+        : _parseSortOption(values.read<int>(_sortOptionKey) ?? 0);
+    return FolderDisplaySettings(
+      viewMode: ViewModeUtils.normalize(viewMode),
+      sortOption: sortOption,
+      gridZoomLevel:
+          values.read<int>(_gridZoomLevelKey) ?? defaultGridZoomLevel,
+      showFileTags: values.read<bool>(_showFileTagsKey) ?? true,
+      columnVisibility: _parseColumnVisibility(
+        values.read<String>(_columnVisibilityKey),
+      ),
+    );
+  }
+
   Future<ViewMode> getVideoLibraryViewMode(
     int libraryId, {
     ViewMode? fallback,
@@ -1578,16 +1622,21 @@ class UserPreferences {
 
   /// Get preview pane visibility
   Future<bool> getPreviewPaneVisible() async {
-    return await _getPreference<bool>(
+    final visible =
+        await _getPreference<bool>(
           _previewPaneVisibleKey,
           defaultValue: true,
         ) ??
         true;
+    _cachedPreviewPaneVisible = visible;
+    return visible;
   }
 
   /// Save preview pane visibility
   Future<bool> setPreviewPaneVisible(bool visible) async {
-    return await _savePreference<bool>(_previewPaneVisibleKey, visible);
+    final saved = await _savePreference<bool>(_previewPaneVisibleKey, visible);
+    if (saved) _cachedPreviewPaneVisible = visible;
+    return saved;
   }
 
   /// Get preview pane width

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cb_file_manager/core/service_locator.dart';
 import 'package:cb_file_manager/services/directory_listing_cache_service.dart';
+import 'package:cb_file_manager/services/directory_watcher_service.dart';
 import 'package:cb_file_manager/ui/controllers/operation_progress_controller.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_bloc.dart';
 import 'package:cb_file_manager/ui/screens/folder_list/folder_list_event.dart';
@@ -62,6 +63,73 @@ void main() {
       }
     }
   });
+
+  test(
+    'a watched grid only updates when its listing or order changes',
+    () async {
+      final root = await Directory.systemTemp.createTemp('cb_nav_watch_grid_');
+      final bloc = FolderListBloc();
+      final watcher = DirectoryWatcherService.instance;
+      final cache = DirectoryListingCacheService.instance;
+      final first = File('${root.path}${Platform.pathSeparator}first.cfg');
+      final second = File('${root.path}${Platform.pathSeparator}second.cfg');
+      final states = <FolderListState>[];
+      final subscription = bloc.stream.listen(states.add);
+      const timeout = Duration(seconds: 10);
+
+      try {
+        await first.writeAsString('one');
+        await second.writeAsString('two');
+        await first.setLastModified(DateTime.utc(2025, 1, 2));
+        await second.setLastModified(DateTime.utc(2025, 1, 1));
+        final loaded = bloc.stream.firstWhere(
+          (state) => !state.isLoading && state.files.length == 2,
+        );
+        bloc.add(FolderListLoad(root.path));
+        expect((await loaded.timeout(timeout)).files.first.path, first.path);
+
+        final grid = bloc.stream.firstWhere(
+          (state) => state.viewMode == ViewMode.grid,
+        );
+        bloc.add(const SetViewMode(ViewMode.grid));
+        await grid.timeout(timeout);
+        await watcher.startWatching(root.path);
+        states.clear();
+
+        final watched = watcher.onDirectoryRefresh.firstWhere(
+          (path) => path == root.path,
+        );
+        await first.writeAsString('updated, still the newest');
+        await watched.timeout(timeout);
+        final elapsed = Stopwatch()..start();
+        while (cache.getListing(root.path) == null &&
+            elapsed.elapsed < timeout) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(cache.getListing(root.path), isNotNull);
+        expect(states, isEmpty);
+
+        final reordered = bloc.stream.firstWhere(
+          (state) => state.files.first.path == second.path,
+        );
+        await second.setLastModified(
+          DateTime.now().add(const Duration(days: 1)),
+        );
+        await reordered.timeout(timeout);
+        expect(states, hasLength(1));
+        expect(states.single.isRefreshing, isFalse);
+
+        final manual = bloc.stream.firstWhere((state) => state.isRefreshing);
+        bloc.add(FolderListRefresh(root.path));
+        await manual.timeout(timeout);
+      } finally {
+        await subscription.cancel();
+        await bloc.close();
+        cache.clearAll();
+        await root.delete(recursive: true);
+      }
+    },
+  );
 
   test(
     'Windows folder access denied is distinct from a missing folder',
