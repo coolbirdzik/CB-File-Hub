@@ -157,14 +157,14 @@ void main() {
     tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    late Database db;
     late SubtitleBatchStore store;
     late SubtitleBatchQueue queue;
     late SubtitleServices services;
     final tabs = TabManagerBloc();
     addTearDown(tabs.close);
     await tester.runAsync(() async {
-      db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      addTearDown(db.close);
       store = SubtitleBatchStore(openDatabase: () async => db);
       onStore?.call(store);
       SubtitleBatchQueue create({
@@ -227,6 +227,7 @@ void main() {
           ),
         ),
       );
+      addTearDown(queue.dispose);
       SharedPreferences.setMockInitialValues(initialPrefs);
       final prefs = await SharedPreferences.getInstance();
       final models = LocalAiAdvisorService(
@@ -383,10 +384,6 @@ void main() {
       });
     }
     await tester.pumpWidget(const SizedBox());
-    await tester.runAsync(() async {
-      queue.dispose();
-      await db.close();
-    });
   }
 
   for (final size in [
@@ -453,6 +450,14 @@ void main() {
       withData: true,
       interact: () async {
         expect(find.byType(ThumbnailLoader), findsNothing);
+        final frame = FileImage(File(p.join(thumbnailRoot.path, 'frame.png')));
+        final context = tester.element(find.byType(SubtitleQueueScreen));
+        await tester.runAsync(() async {
+          // Earlier layout tests can leave this image decoding in their test zone.
+          await frame.evict();
+          await precacheImage(frame, context);
+        });
+        await tester.pump();
         await tester.tap(find.byKey(const ValueKey('shared-view-mode-menu')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Grid'));
@@ -484,14 +489,11 @@ void main() {
           ),
           findsOneWidget,
         );
-        await tester.runAsync(() async {
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        });
-        await tester.pump();
-        expect(
-          find.descendant(of: card, matching: find.byType(RawImage)),
-          findsWidgets,
+        final image = find.descendant(
+          of: card,
+          matching: find.byType(RawImage),
         );
+        expect(tester.widget<RawImage>(image).image, isNotNull);
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getString('subtitle_queue.viewMode'), 'grid');
 

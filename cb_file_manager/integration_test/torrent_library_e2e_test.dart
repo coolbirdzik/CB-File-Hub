@@ -305,15 +305,14 @@ void main() {
           await f.start(tester);
           await et.init('Torrent Library F5 load more views search sort');
           await refresh(tester, f, 85);
-          int loadedCount() => tester
+          List<FileSystemEntity> loadedFiles() => tester
               .widget<BrowserLikeFileSurface>(
                 find.byType(BrowserLikeFileSurface),
               )
               .keyboardFolderListState!
-              .files
-              .length;
+              .files;
           expect(find.text('85 torrents'), findsOneWidget);
-          expect(loadedCount(), 80);
+          expect(loadedFiles(), hasLength(80));
           expect(find.byKey(const ValueKey('torrent-toolbar')), findsOneWidget);
           final results = tester
               .stateList<ScrollableState>(
@@ -327,7 +326,7 @@ void main() {
           results.jumpTo(results.maxScrollExtent);
           await waitForTorrentCondition(
             tester,
-            () => loadedCount() == 85,
+            () => loadedFiles().length == 85,
             reason: 'Scrolling should load the remaining torrents',
           );
           results.jumpTo(0);
@@ -351,7 +350,7 @@ void main() {
           expect(f.service.scan.failed, 0);
           expect(f.service.scan.duplicates, greaterThanOrEqualTo(85));
           expect(find.text('87 torrents'), findsOneWidget);
-          expect(loadedCount(), 87);
+          expect(loadedFiles(), hasLength(87));
           await waitForFileRowVisible(
             tester,
             (await f.entry(newest)).torrentPath,
@@ -406,16 +405,14 @@ void main() {
           await tester.enterText(search, 'Item042');
           await waitForTorrentWidget(tester, find.text('1 / 87 torrents'));
           expect(find.text('Item042.bin'), findsWidgets);
-          await tester.enterText(search, '');
-          await waitForTorrentWidget(tester, find.text('87 torrents'));
-          expect(loadedCount(), 80);
-          // Duplicate checks still include entries beyond the loaded results.
+          expect(loadedFiles(), hasLength(1));
+          // The active filter keeps this duplicate out of the loaded results.
           final unloaded = await f.entry(
             File(p.join(f.sources, 'Item084.bin.torrent')),
           );
           expect(
-            find.byKey(ValueKey('file-item-${unloaded.torrentPath}')),
-            findsNothing,
+            loadedFiles().map((file) => file.path),
+            isNot(contains(unloaded.torrentPath)),
           );
           await f.launch(
             tester,
@@ -424,6 +421,8 @@ void main() {
           await tap(tester, 'torrent-merge-cancel');
           expect((await f.repository.page()).total, 87);
           expect(find.byType(TorrentDownloadDialog), findsNothing);
+          await tester.enterText(search, '');
+          await waitForTorrentWidget(tester, find.text('87 torrents'));
           await et.screenshot('shared browser controls and load more');
         } finally {
           await f.close(tester);
@@ -487,6 +486,16 @@ void main() {
             tester.element(find.byType(TorrentScreen)),
           )!;
           Future<void> chooseMove() async {
+            await waitForTorrentWidget(
+              tester,
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is CbButton &&
+                    widget.key == const ValueKey('torrent-organize-action') &&
+                    widget.onPressed != null,
+                description: 'enabled torrent Organize button',
+              ),
+            );
             await tap(tester, 'torrent-organize-action');
             await tap(tester, 'torrent-storage-mode');
             final move = find.text(l.torrentStorageMode('move'));
