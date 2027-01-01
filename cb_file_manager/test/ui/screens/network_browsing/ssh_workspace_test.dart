@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cb_file_manager/ui/components/common/grid_list_collection.dart';
 import 'package:cb_file_manager/ui/widgets/adaptive_file_list.dart';
 import 'package:cb_file_manager/design_system/cb_design_system.dart';
@@ -21,6 +22,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'network_recovery_test.dart' show host;
 import 'ssh_connection_dialog_test.dart' show FixtureSshDiscovery;
 import 'package:cb_file_manager/services/ssh/local_ssh_discovery.dart';
+
+class _SlowProfileStore extends SshProfileStore {
+  final firstRead = Completer<void>();
+
+  @override
+  Future<void> load() async {
+    await firstRead.future;
+    await super.load();
+  }
+}
 
 /// Opens a folder-like section entry with a double click and checks that the
 /// tab moved to the section's path.
@@ -80,6 +91,63 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
   });
+  testWidgets(
+    'hosts appear after a slow first read and refresh picks up another import',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 750);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final other = SshProfileStore();
+      Future<SshImportSummary> importHost(String name) => other.importProfiles(
+        profiles: [
+          SshProfile(
+            id: name,
+            name: name,
+            host: '$name.test',
+            username: 'user',
+          ),
+        ],
+        keys: const [],
+      );
+      await importHost('First');
+      final store = _SlowProfileStore();
+      final tabs = TabManagerBloc();
+      addTearDown(tabs.close);
+      final change = tabs.stream.first;
+      tabs.add(AddTab(path: '#ssh'));
+      await change;
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: tabs,
+          child: host(
+            SshWorkspaceScreen(
+              tabId: tabs.state.activeTabId!,
+              store: store,
+              viewController: GridListViewController(),
+              sortController: SshHostSortController(),
+              discovery: FixtureSshDiscovery(
+                Future.value(const LocalSshSnapshot()),
+              ),
+            ),
+          ),
+        ),
+      );
+      // Let the initial empty collection render before the vault responds.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('First'), findsNothing);
+      store.firstRead.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsOneWidget);
+
+      await importHost('Second');
+      expect(store.profiles, hasLength(1));
+      await tester.tap(find.byKey(const ValueKey('shared-refresh-action')));
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+    },
+  );
   for (final language in ['en', 'vi']) {
     for (final width in [320.0, 1200.0]) {
       for (final sftp in [false, true]) {

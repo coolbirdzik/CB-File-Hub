@@ -197,7 +197,8 @@ class SshProfileStore extends ChangeNotifier {
   Future<void> load() => _loading ??= _load();
   Future<void> _load() async {
     try {
-      await _refresh();
+      // The workspace may already have rendered an empty host collection.
+      if (await _refresh()) notifyListeners();
     } catch (_) {
       _loading = null;
       rethrow;
@@ -237,13 +238,28 @@ class SshProfileStore extends ChangeNotifier {
 
   String? _lastRaw;
 
+  /// Re-read on workspace open or manual refresh, including edits made by
+  /// another instance. The first load already reads the vault.
+  Future<void> refresh() => _withLatest();
+
+  /// Serialize refreshes with writes so a read cannot replace an in-flight edit.
+  Future<void> _withLatest([Future<void> Function()? apply]) {
+    final operation = _writes.then((_) async {
+      // A cold refresh can use the initial read. Always recheck before edits.
+      final recheck = apply != null || _loading != null;
+      await load();
+      if (recheck && await _refresh()) notifyListeners();
+      if (apply != null) await apply();
+    });
+    _writes = operation.catchError((Object _) {});
+    return operation;
+  }
+
   /// Read-modify-write: the change is applied to the vault as stored, not to
   /// the snapshot taken at launch, so it cannot erase another instance's
   /// edits. A failed read aborts the change and nothing is written.
   Future<void> _change(void Function() change) {
-    final operation = _writes.then((_) async {
-      await load();
-      if (await _refresh()) notifyListeners();
+    return _withLatest(() async {
       final oldProfiles = List<SshProfile>.of(_profiles);
       final oldKeys = List<SshStoredKey>.of(_keys);
       final oldProxies = List<SshProxy>.of(_proxies);
@@ -270,8 +286,6 @@ class SshProfileStore extends ChangeNotifier {
         rethrow;
       }
     });
-    _writes = operation.catchError((Object _) {});
-    return operation;
   }
 
   /// An edit keeps the stored creation and last-use dates: the dialogs that

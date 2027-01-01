@@ -184,6 +184,50 @@ void main() {
     expect(profile.toJson().containsKey('createdAt'), isFalse);
   });
 
+  test('refresh waits for an already queued first save', () async {
+    final store = SshProfileStore();
+    var saved = false;
+    final save = store
+        .saveProfile(
+          const SshProfile(id: '1', name: 'first', host: 'a', username: 'u'),
+        )
+        .then((_) => saved = true);
+    await store.refresh();
+    expect(saved, isTrue);
+    expect(store.profiles.single.id, '1');
+    await save;
+  });
+
+  test(
+    'refresh keeps the last good hosts on failure and retries without writing',
+    () async {
+      final storage = _UnreadableVault();
+      final store = SshProfileStore(storage: storage);
+      final other = SshProfileStore(storage: storage);
+      await other.saveProfile(
+        const SshProfile(id: '1', name: 'first', host: 'a', username: 'u'),
+      );
+      var notifications = 0;
+      store.addListener(() => notifications++);
+      await store.refresh();
+      expect(notifications, 1);
+      await other.saveProfile(
+        const SshProfile(id: '2', name: 'second', host: 'b', username: 'u'),
+      );
+      final writes = storage.writes;
+      storage.failReads = true;
+      await expectLater(store.refresh(), throwsStateError);
+      expect(store.profiles.single.id, '1');
+      expect(notifications, 1);
+      storage.failReads = false;
+      await store.refresh();
+      expect(store.profiles.map((p) => p.id), ['1', '2']);
+      await store.refresh();
+      expect(notifications, 2);
+      expect(storage.writes, writes);
+    },
+  );
+
   test('a failed vault read aborts the change without writing', () async {
     final storage = _UnreadableVault();
     final store = SshProfileStore(storage: storage);

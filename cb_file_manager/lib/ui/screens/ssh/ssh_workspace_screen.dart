@@ -304,7 +304,7 @@ class _SshWorkspaceScreenState extends State<SshWorkspaceScreen> {
 
   Future<void> _load() async {
     try {
-      await store.load();
+      await store.refresh();
       if (mounted) setState(() => _loaded = true);
       final local = await _discovery.scan();
       if (mounted) {
